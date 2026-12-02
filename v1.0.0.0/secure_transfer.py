@@ -9,13 +9,12 @@ import threading
 import queue
 import hashlib
 import base64
-import tempfile
 import traceback
-import urllib.request
-import urllib.parse
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog, scrolledtext
+
+import haomi
 
 try:
     from tkinterdnd2 import TkinterDnD, DND_FILES
@@ -39,6 +38,8 @@ CHUNK = 65536
 ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 b64e = lambda b: base64.b64encode(b).decode()
 b64d = lambda s: base64.b64decode(s)
+EMOJI_A = ("😀", "😄", "😁", "😂", "🥹", "😊", "😍", "🤔", "😎", "😴", "😭", "😡")
+EMOJI_B = ("👍", "👏", "🙏", "💪", "🎉", "❤️", "🔥", "⭐", "✅", "❌", "📎", "🔒")
 
 
 def excepthook(et, e, tb):
@@ -115,25 +116,6 @@ def make_listener(port):
     return s
 
 
-def rand_perm():
-    p = list(range(256))
-    for i in range(255, 0, -1):
-        j = int.from_bytes(os.urandom(1), "little") % (i + 1)
-        p[i], p[j] = p[j], p[i]
-    return bytes(p)
-
-
-def merge_tables(my_pub, my_perm, my_base, peer_pub, peer_perm, peer_base):
-    if my_pub < peer_pub:
-        lo, hi = my_perm, peer_perm
-    else:
-        lo, hi = peer_perm, my_perm
-    perm = bytes(hi[lo[i]] for i in range(256))
-    inv = bytes(perm.index(i) for i in range(256))
-    base = bytes(a ^ b for a, b in zip(my_base, peer_base))
-    return perm, inv, base
-
-
 class Session:
     def __init__(self, app, sock, outbound):
         self.app = app
@@ -145,9 +127,9 @@ class Session:
         self.wlock = threading.Lock()
         self.priv = x25519.X25519PrivateKey.generate()
         self.my_pub = self.priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-        self.my_perm = rand_perm()
-        self.my_base = os.urandom(32)
-        self.perm = self.inv = self.base = None
+        self.vault = haomi.Vault(str(APP_DIR / "haomi-vault.json"))
+        self.my_book = self.vault.own()
+        self.peer_book = None
         self.sctr = self.rctr = 0
         self.host = norm_host(sock.getpeername()[0])
         self.pname = None
@@ -203,7 +185,7 @@ class Session:
         try:
             self._handshake()
             self._send_ctrl({"t": "id", "n": self.app.name, "p": self.app.port, "id": self.app.uid})
-            self._send_ctrl({"t": "tab", "pm": b64e(self.my_perm), "bs": b64e(self.my_base)})
+            self._send_ctrl({"t": "book", "b": self.my_book})
             threading.Thread(target=self._writer, daemon=True).start()
             threading.Thread(target=self._heartbeat, daemon=True).start()
             while self.alive:
@@ -233,17 +215,9 @@ class Session:
                 return
 
     def _check_ready(self):
-        if self.puid and self.perm is not None and not self.ready_evt.is_set():
+        if self.puid and self.peer_book is not None and not self.ready_evt.is_set():
             self.ready_evt.set()
             self.app.event(("ready", self))
-
-    def _haomi_enc(self, data):
-        perm, base, n = self.perm, self.base, len(self.base)
-        return bytes((perm[b] + base[i % n]) & 255 for i, b in enumerate(data))
-
-    def _haomi_dec(self, data):
-        inv, base, n = self.inv, self.base, len(self.base)
-        return bytes(inv[(b - base[i % n]) & 255] for i, b in enumerate(data))
 
     def _dispatch(self, pt):
         if pt[:1] != b"J":
@@ -280,17 +254,15 @@ class Session:
             self._check_ready()
             if self.accepted is None:
                 self.app.event(("pair", self))
-        elif t == "tab":
-            self.perm, self.inv, self.base = merge_tables(
-                self.my_pub, self.my_perm, self.my_base,
-                self.peer_pub, b64d(o["pm"]), b64d(o["bs"]))
+        elif t == "book":
+            self.peer_book = dict(o["b"])
             self._check_ready()
         elif t == "bye":
             self.alive = False
         elif t == "ack":
             self.app.event(("ack", self, o.get("k")))
         elif t == "text" and self.accepted and self.ready_evt.is_set():
-            raw = self._haomi_dec(b64d(o["d"]))
+            raw = haomi.decipher(o["d"], self.peer_book, self.vault).encode("utf-8")
             self.app.event(("msg", self, raw.decode("utf-8", "replace")))
             self._send_ctrl({"t": "ack", "k": o.get("k")})
         elif t == "fbegin" and self.accepted:
@@ -341,8 +313,7 @@ class Session:
                         return
                 if job[0] == "text":
                     _, s, key = job
-                    raw = self._haomi_enc(s.encode("utf-8"))
-                    self._send_ctrl({"t": "text", "d": b64e(raw), "k": key})
+                    self._send_ctrl({"t": "text", "d": haomi.encipher(s, self.my_book, self.vault), "k": key})
                     self.app.event(("sent", self, key))
                 elif job[0] == "file":
                     _, path, disp, cleanup, key = job
@@ -534,21 +505,35 @@ class App:
 
         irow = ttk.Frame(right)
         irow.pack(fill="x")
+        self.plus = ttk.Menubutton(irow, text="＋", width=3)
+        self.menu = tk.Menu(self.plus, tearoff=False)
+        self.menu.add_command(label="文件", command=self._pick_files)
+        self.menu.add_separator()
+        for row in (EMOJI_A, EMOJI_B):
+            self.menu.add_command(label=" ".join(row), command=lambda r=row: self._emoji(r))
+        self.plus["menu"] = self.menu
+        self.plus.pack(side="left")
         self.inp = ttk.Entry(irow)
-        self.inp.pack(side="left", fill="x", expand=True)
+        self.inp.pack(side="left", fill="x", expand=True, padx=4)
         self.inp.bind("<Return>", lambda _e: self._send_text())
-        ttk.Button(irow, text="发送消息", command=self._send_text).pack(side="left", padx=4)
-
-        frow = ttk.Frame(right)
-        frow.pack(fill="x", pady=(4, 0))
-        ttk.Button(frow, text="发送文件", command=self._pick_files).pack(side="left")
-        self.path_inp = ttk.Entry(frow)
-        self.path_inp.pack(side="left", fill="x", expand=True, padx=4)
-        self.path_inp.bind("<Return>", lambda _e: (self._send_paths([self.path_inp.get()]), self.path_inp.delete(0, "end")))
-        ttk.Label(right, text="可拖文件进窗口 / 点“发送文件” / 输入本地路径或 http(s) 网址后回车；对方 ● 在线才能送达",
+        ttk.Button(irow, text="发送", width=6, command=self._send_text).pack(side="left")
+        ttk.Label(right, text="对方 ● 在线才能送达；拖文件进窗口也可发送",
                   foreground="#888").pack(anchor="w", pady=(2, 0))
         if not HAS_DND:
             self._log("未检测到 tkinterdnd2，拖放关闭，其余正常（pip install tkinterdnd2）")
+        self.root.after(4000, self._haomi_check)
+
+    def _emoji(self, row):
+        self.inp.insert("insert", "".join(row))
+        self.inp.focus_set()
+
+    def _haomi_check(self):
+        st = haomi.Vault(str(APP_DIR / "haomi-vault.json")).status()
+        if st["span"] and st["remaining"] <= haomi.LOW and st["stale"]:
+            messagebox.showwarning(
+                "豪密乱码表不足",
+                f"本机豪密乱码表只剩 {st['remaining']} 张，且已超过 7 天没有和对端交换新册。\n"
+                "继续离线发送可能耗尽乱码表。请尽快连上对端，程序会自动换册。")
 
     def _chat_add(self, text, tag=None):
         self.chat.configure(state="normal")
@@ -762,10 +747,6 @@ class App:
             if not p:
                 continue
             key = self._next_key()
-            if p.lower().startswith(("http://", "https://")):
-                self._outgoing_line(c, f"网址文件：{p}", key)
-                threading.Thread(target=self._send_url, args=(s, p, key), daemon=True).start()
-                continue
             fp = Path(p)
             if fp.is_file():
                 s.send_file_job(str(fp), fp.name, key)
@@ -778,26 +759,6 @@ class App:
                         self._outgoing_line(c, f"[文件] {f.name}（{human(f.stat().st_size)}）", k2)
             else:
                 self._fail_box(f"路径不存在：{p}")
-
-    def _send_url(self, s, url, key):
-        try:
-            name = urllib.parse.unquote(url.split("?", 1)[0].rstrip("/").split("/")[-1]) or "download"
-            tmp_dir = APP_DIR / ".tmp_dl"
-            tmp_dir.mkdir(exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=tmp_dir)
-            os.close(fd)
-            total = 0
-            with urllib.request.urlopen(url, timeout=30) as resp, open(tmp, "wb") as out:
-                while True:
-                    chunk = resp.read(CHUNK)
-                    if not chunk:
-                        break
-                    out.write(chunk)
-                    total += len(chunk)
-            s.send_file_job(tmp, name, key, cleanup=True)
-            self.event(("log", f"[系统] 网址文件已下载并排队：{name}（{human(total)}）"))
-        except Exception as e:
-            self.event(("ferr", None, key, f"网址下载失败：{e}"))
 
     def _drain(self):
         while True:
