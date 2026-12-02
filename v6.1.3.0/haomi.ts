@@ -1,34 +1,98 @@
 /**
- * 豪密层（HaoMi cipher）
+ * 豪密层 v2：一表一用，按册轮换
  *
- * 复刻红军豪密“底本 + 乱码表”思路的现代实现，仅作用于文字信息：
- *   1. 底本：对 Base32 符号表做一次随机置换（代换表），每次握手生成；
- *   2. 乱码表：以种子派生命令置换，对每块符号的位置做置乱（换位表）。
- * 每次会话握手生成新的底本与乱码表，仅在该次加密通道内有效。
- * 豪密层输出仍是文本，随后再送入 AES-256-GCM 通道，与文件走同一通道。
+ * 与 v1 的区别：底本不再“一次握手一张、用完不换”，而是按册管理。
+ *   · 一册 = 一个随机种子派生出的一叠表，册长随机 256–512 张，用完自动换册；
+ *   · 每发一条文字消耗一张表（底本置换 + 乱码位置置换都由该表的密钥派生）；
+ *   · 表号随密文一起走，收方按表号取表，不要求两端计数严格同步；
+ *   · 收发各占半册，避免两个方向撞到同一张表；
+ *   · 剩余张数与最近一次用表时间写入本地册库，离线超过 7 天且剩余不足 64 张时弹窗。
+ *
+ * 密文格式：H2.<册号>.<代>.<表号>.<填充>.<正文>
+ * v1 旧密文（<填充>.<正文>）仍可解，保证旧记录能读。
  */
 import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const BLOCK = 128;
+const LOW = 64;
+const STALE_MS = 7 * 864e5;
 
 export interface HaoMiBook {
-  /** 底本：Base32 符号的随机置换，32 个互不相同的字符 */
+  /** v1 兼容字段；v2 由表密钥派生，不再使用 */
   alpha: string;
-  /** 乱码表种子：64 位十六进制（32 字节随机） */
+  /** 册种子，32 字节 hex */
   seed: string;
+  /** 册号；缺省按 v1 旧册处理 */
+  id?: string;
+  /** 代：一册内底本换代 */
+  g?: number;
+  /** 下一张表号（本方发送用） */
+  i?: number;
+  /** 一册多少张表 */
+  span?: number;
 }
 
-export function createBook(): HaoMiBook {
-  const arr = B32.split('');
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(i + 1);
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+interface OwnState {
+  id: string;
+  seed: string;
+  g: number;
+  i: number;
+  span: number;
+  last: number;
+}
+
+interface SeenState {
+  g: number;
+  i: number;
+  span: number;
+  last: number;
+}
+
+interface Vault {
+  own?: OwnState;
+  seen: Record<string, SeenState>;
+  warned?: number;
+}
+
+let vaultFile = '';
+
+function storePath(): string {
+  if (vaultFile) return vaultFile;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { app } = require('electron');
+    vaultFile = path.join(app.getPath('userData'), 'haomi-vault.json');
+  } catch {
+    vaultFile = path.join(process.env.APPDATA || process.cwd(), 'haomi-vault.json');
   }
-  return { alpha: arr.join(''), seed: crypto.randomBytes(32).toString('hex') };
+  return vaultFile;
 }
 
-/** UTF-8 文本 → 无填充 Base32 文本 */
+function load(): Vault {
+  try {
+    const v = JSON.parse(fs.readFileSync(storePath(), 'utf-8'));
+    if (!v.seen || typeof v.seen !== 'object') v.seen = {};
+    return v as Vault;
+  } catch {
+    return { seen: {} };
+  }
+}
+
+function save(v: Vault): void {
+  try {
+    fs.mkdirSync(path.dirname(storePath()), { recursive: true });
+    fs.writeFileSync(storePath(), JSON.stringify(v), 'utf-8');
+  } catch {}
+}
+
+function newSpan(): number {
+  return 256 + crypto.randomInt(257);
+}
+
+/** UTF-8 → 无填充 Base32 */
 function base32Encode(buf: Buffer): string {
   let bits = 0;
   let value = 0;
@@ -64,7 +128,38 @@ function base32Decode(s: string): Buffer {
   return Buffer.from(out);
 }
 
-/** 种子 + 块号 → 确定性 PRNG（mulberry32，仅用于乱码位置置换） */
+/** 表密钥 → 字节流（每次不够就再散列一轮） */
+function stream(key: Buffer): () => number {
+  let buf = key;
+  let off = 0;
+  return () => {
+    if (off + 4 > buf.length) {
+      buf = crypto.createHash('sha256').update(buf).digest();
+      off = 0;
+    }
+    const v = buf.readUInt32BE(off);
+    off += 4;
+    return v;
+  };
+}
+
+/** 种子 + 代 + 表号 → 该页密钥 */
+function tableKey(seed: Buffer, g: number, i: number): Buffer {
+  return crypto.createHmac('sha256', seed).update(`haomi/v2/${g}/${i}`).digest();
+}
+
+/** 页密钥 → 底本（Base32 符号的随机置换） */
+function alphaOf(key: Buffer): string {
+  const arr = B32.split('');
+  const rnd = stream(key);
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = rnd() % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr.join('');
+}
+
+/** 种子 + 块号 → 乱码位置置换（mulberry32） */
 function prng(seed: string, blockIndex: number): () => number {
   const h = crypto.createHash('sha256').update(seed).update(':' + blockIndex).digest();
   let a = h.readUInt32LE(0) >>> 0;
@@ -77,43 +172,29 @@ function prng(seed: string, blockIndex: number): () => number {
   };
 }
 
-/** 文字 → 豪密密文（Base32 文本） */
-export function haomiEncipher(text: string, book: HaoMiBook): string {
-  if (book.alpha.length !== 32 || new Set(book.alpha.split('')).size !== 32) {
-    throw new Error('无效的豪密底本');
-  }
-  // 代换：标准 Base32 符号 → 底本符号
+function seal(text: string, alpha: string, shuf: string): { pad: number; body: string } {
   let s = '';
-  for (const ch of base32Encode(Buffer.from(text, 'utf-8'))) {
-    s += book.alpha[B32.indexOf(ch)];
-  }
-  // 置乱：块内 Fisher–Yates 位置置换
+  for (const ch of base32Encode(Buffer.from(text, 'utf-8'))) s += alpha[B32.indexOf(ch)];
   const pad = (BLOCK - (s.length % BLOCK)) % BLOCK;
   s += B32[0].repeat(pad);
-  let out = '';
+  let body = '';
   for (let b = 0; b < s.length; b += BLOCK) {
     const block = s.slice(b, b + BLOCK).split('');
-    const rnd = prng(book.seed, b / BLOCK);
+    const rnd = prng(shuf, b / BLOCK);
     for (let i = block.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1));
       [block[i], block[j]] = [block[j], block[i]];
     }
-    out += block.join('');
+    body += block.join('');
   }
-  return pad.toString(36) + '.' + out;
+  return { pad, body };
 }
 
-/** 豪密密文 → 文字 */
-export function haomiDecipher(cipher: string, book: HaoMiBook): string {
-  const dot = cipher.indexOf('.');
-  if (dot < 0) throw new Error('无效的豪密密文');
-  const pad = parseInt(cipher.slice(0, dot), 36);
-  const body = cipher.slice(dot + 1);
-  // 逆置乱
+function unseal(body: string, pad: number, alpha: string, shuf: string): string {
   let restored = '';
   for (let b = 0; b < body.length; b += BLOCK) {
     const block = body.slice(b, b + BLOCK).split('');
-    const rnd = prng(book.seed, b / BLOCK);
+    const rnd = prng(shuf, b / BLOCK);
     const swaps: [number, number][] = [];
     for (let i = block.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1));
@@ -126,12 +207,162 @@ export function haomiDecipher(cipher: string, book: HaoMiBook): string {
     restored += block.join('');
   }
   if (pad > 0) restored = restored.slice(0, -pad);
-  // 逆代换：底本符号 → 标准 Base32 符号
   let s = '';
   for (const ch of restored) {
-    const idx = book.alpha.indexOf(ch);
+    const idx = alpha.indexOf(ch);
     if (idx < 0) throw new Error('豪密密文含未知符号');
     s += B32[idx];
   }
   return base32Decode(s).toString('utf-8');
 }
+
+/** 取一册：手里的没用完就接着用，用完换新册（换册即换底本与乱码表） */
+export function createBook(): HaoMiBook {
+  const v = load();
+  let own = v.own;
+  if (!own || own.i + own.span / 2 >= own.span) {
+    own = {
+      id: crypto.randomBytes(8).toString('hex'),
+      seed: crypto.randomBytes(32).toString('hex'),
+      g: 0,
+      i: 0,
+      span: newSpan(),
+      last: Date.now(),
+    };
+    v.own = own;
+    v.seen = {};
+    save(v);
+  }
+  return { alpha: '', seed: own.seed, id: own.id, g: own.g, i: own.i, span: own.span };
+}
+
+function advance(book: HaoMiBook, used: number): void {
+  const span = book.span || 256;
+  let g = book.g || 0;
+  let i = used + 1;
+  if (i >= span) {
+    g += 1;
+    i = Math.floor(span / 2);
+  }
+  book.g = g;
+  book.i = i;
+}
+
+/** 文字 → 豪密密文 */
+export function haomiEncipher(text: string, book: HaoMiBook): string {
+  if (!book.id) {
+    // v1 旧册：固定底本 + 固定乱码表
+    if (book.alpha.length !== 32 || new Set(book.alpha.split('')).size !== 32) {
+      throw new Error('无效的豪密底本');
+    }
+    const { pad, body } = seal(text, book.alpha, book.seed);
+    return pad.toString(36) + '.' + body;
+  }
+  const v = load();
+  const own = v.own && v.own.id === book.id ? v.own : null;
+  const span = book.span || 256;
+  // 被连接方用下半册，发起方用上半册，两个方向不会撞表
+  if (!own && book.i == null) book.i = Math.floor(span / 2);
+  if (!own && (book.i as number) < Math.floor(span / 2)) book.i = Math.floor(span / 2);
+  const g = book.g || 0;
+  const idx = own ? own.i : (book.i as number);
+  const key = tableKey(Buffer.from(book.seed, 'hex'), g, idx);
+  const { pad, body } = seal(text, alphaOf(key), key.subarray(0, 16).toString('hex'));
+
+  if (own) {
+    own.i += 1;
+    own.last = Date.now();
+    // 本方只用下半册，上半册留给对端
+    if (own.i >= own.span / 2) {
+      own.g += 1;
+      own.i = 0;
+      own.span = newSpan();
+    }
+    book.g = own.g;
+    book.i = own.i;
+    book.span = own.span;
+  } else {
+    advance(book, idx);
+    const s = v.seen[book.id] || { g, i: idx, span, last: 0 };
+    s.g = book.g || 0;
+    s.i = book.i as number;
+    s.span = span;
+    s.last = Date.now();
+    v.seen[book.id] = s;
+  }
+  save(v);
+  warnIfLow(v);
+  return `H2.${book.id}.${g.toString(36)}.${idx.toString(36)}.${pad.toString(36)}.${body}`;
+}
+
+/** 豪密密文 → 文字 */
+export function haomiDecipher(cipher: string, book: HaoMiBook): string {
+  if (cipher.startsWith('H2.')) {
+    const p = cipher.split('.');
+    if (p.length !== 6) throw new Error('无效的豪密密文');
+    const seed = Buffer.from(book.seed, 'hex');
+    const key = tableKey(seed, parseInt(p[2], 36), parseInt(p[3], 36));
+    const text = unseal(p[5], parseInt(p[4], 36), alphaOf(key), key.subarray(0, 16).toString('hex'));
+    const v = load();
+    const id = p[1];
+    const s = v.seen[id] || { g: 0, i: 0, span: book.span || 256, last: 0 };
+    s.g = parseInt(p[2], 36);
+    s.i = parseInt(p[3], 36);
+    s.last = Date.now();
+    v.seen[id] = s;
+    save(v);
+    return text;
+  }
+  const dot = cipher.indexOf('.');
+  if (dot < 0) throw new Error('无效的豪密密文');
+  return unseal(cipher.slice(dot + 1), parseInt(cipher.slice(0, dot), 36), book.alpha, book.seed);
+}
+
+export interface HaoMiStatus {
+  remaining: number;
+  span: number;
+  stale: boolean;
+  last: number;
+}
+
+/** 当前册剩余张数（供界面显示、启动自检） */
+export function haomiStatus(): HaoMiStatus {
+  const v = load();
+  if (v.own) {
+    return {
+      remaining: Math.max(0, v.own.span - v.own.i),
+      span: v.own.span,
+      stale: Date.now() - v.own.last > STALE_MS,
+      last: v.own.last,
+    };
+  }
+  return { remaining: 0, span: 0, stale: false, last: 0 };
+}
+
+function warnIfLow(v: Vault): void {
+  const own = v.own;
+  if (!own) return;
+  if (own.span - own.i > LOW) return;
+  if (Date.now() - own.last < STALE_MS) return;
+  if (v.warned && Date.now() - v.warned < 864e5) return;
+  v.warned = Date.now();
+  save(v);
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { app, dialog } = require('electron');
+    const show = () =>
+      dialog.showMessageBox({
+        type: 'warning',
+        title: '豪密乱码表不足',
+        message: '本机豪密乱码表只剩 ' + (own.span - own.i) + ' 张，且已超过 7 天没有和对端交换新册。',
+        detail: '继续离线发送可能耗尽乱码表。请尽快连上对端，程序会自动换册。',
+        buttons: ['知道了'],
+        noLink: true,
+      });
+    if (app.isReady()) setTimeout(show, 1200);
+    else app.whenReady().then(() => setTimeout(show, 2000));
+  } catch {}
+}
+
+// 启动自检：离线过久且余量不足时提醒一次
+setTimeout(() => warnIfLow(load()), 20_000).unref?.();
