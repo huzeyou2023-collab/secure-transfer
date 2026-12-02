@@ -65,7 +65,11 @@
     },
     "executableName": "SecureTransfer",
     "afterPack": "build/afterPack.js",
-    "buildVersion": "6.1.6.0"
+    "buildVersion": "6.1.6.0",
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ]
   },
   "keywords": [
     "file-sharing",
