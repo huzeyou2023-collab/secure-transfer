@@ -33,6 +33,8 @@ export interface HaoMiBook {
   i?: number;
   /** 一册多少张表 */
   span?: number;
+  /** 每连接盐值，避免同一册被多个对端复用同一张表 */
+  salt?: string;
 }
 
 interface OwnState {
@@ -143,9 +145,10 @@ function stream(key: Buffer): () => number {
   };
 }
 
-/** 种子 + 代 + 表号 → 该页密钥 */
-function tableKey(seed: Buffer, g: number, i: number): Buffer {
-  return crypto.createHmac('sha256', seed).update(`haomi/v2/${g}/${i}`).digest();
+/** 种子 + 代 + 表号（+ 连接盐）→ 该页密钥 */
+function tableKey(seed: Buffer, g: number, i: number, salt?: string): Buffer {
+  const info = salt ? `haomi/v2/${g}/${i}/${salt}` : `haomi/v2/${g}/${i}`;
+  return crypto.createHmac('sha256', seed).update(info).digest();
 }
 
 /** 页密钥 → 底本（Base32 符号的随机置换） */
@@ -220,7 +223,7 @@ function unseal(body: string, pad: number, alpha: string, shuf: string): string 
 export function createBook(): HaoMiBook {
   const v = load();
   let own = v.own;
-  if (!own || own.i + own.span / 2 >= own.span) {
+  if (!own) {
     own = {
       id: crypto.randomBytes(8).toString('hex'),
       seed: crypto.randomBytes(32).toString('hex'),
@@ -230,22 +233,9 @@ export function createBook(): HaoMiBook {
       last: Date.now(),
     };
     v.own = own;
-    v.seen = {};
     save(v);
   }
   return { alpha: '', seed: own.seed, id: own.id, g: own.g, i: own.i, span: own.span };
-}
-
-function advance(book: HaoMiBook, used: number): void {
-  const span = book.span || 256;
-  let g = book.g || 0;
-  let i = used + 1;
-  if (i >= span) {
-    g += 1;
-    i = Math.floor(span / 2);
-  }
-  book.g = g;
-  book.i = i;
 }
 
 /** 文字 → 豪密密文 */
@@ -261,34 +251,47 @@ export function haomiEncipher(text: string, book: HaoMiBook): string {
   const v = load();
   const own = v.own && v.own.id === book.id ? v.own : null;
   const span = book.span || 256;
-  // 被连接方用下半册，发起方用上半册，两个方向不会撞表
-  if (!own && book.i == null) book.i = Math.floor(span / 2);
-  if (!own && (book.i as number) < Math.floor(span / 2)) book.i = Math.floor(span / 2);
-  const g = book.g || 0;
-  const idx = own ? own.i : (book.i as number);
-  const key = tableKey(Buffer.from(book.seed, 'hex'), g, idx);
+  const half = Math.floor(span / 2);
+  let g: number;
+  let idx: number;
+  if (own) {
+    // 本方只用下半册，上半册留给对端
+    g = own.g;
+    idx = own.i;
+  } else {
+    // 对端的册：接着上次用到的位置往下用，重连/多端连接都不回头
+    const s = v.seen[book.id];
+    g = Math.max(book.g || 0, s?.g || 0);
+    idx = Math.max(book.i ?? half, s?.i ?? half, half);
+    if (idx >= span) {
+      g += 1;
+      idx = half;
+    }
+  }
+  const key = tableKey(Buffer.from(book.seed, 'hex'), g, idx, book.salt);
   const { pad, body } = seal(text, alphaOf(key), key.subarray(0, 16).toString('hex'));
 
   if (own) {
     own.i += 1;
     own.last = Date.now();
-    // 本方只用下半册，上半册留给对端
-    if (own.i >= own.span / 2) {
+    if (own.i >= half) {
       own.g += 1;
       own.i = 0;
-      own.span = newSpan();
     }
     book.g = own.g;
     book.i = own.i;
     book.span = own.span;
   } else {
-    advance(book, idx);
-    const s = v.seen[book.id] || { g, i: idx, span, last: 0 };
-    s.g = book.g || 0;
-    s.i = book.i as number;
-    s.span = span;
-    s.last = Date.now();
-    v.seen[book.id] = s;
+    let ng = g;
+    let ni = idx + 1;
+    if (ni >= span) {
+      ng += 1;
+      ni = half;
+    }
+    book.g = ng;
+    book.i = ni;
+    book.span = span;
+    v.seen[book.id] = { g: ng, i: ni, span, last: Date.now() };
   }
   save(v);
   warnIfLow(v);
@@ -301,17 +304,8 @@ export function haomiDecipher(cipher: string, book: HaoMiBook): string {
     const p = cipher.split('.');
     if (p.length !== 6) throw new Error('无效的豪密密文');
     const seed = Buffer.from(book.seed, 'hex');
-    const key = tableKey(seed, parseInt(p[2], 36), parseInt(p[3], 36));
-    const text = unseal(p[5], parseInt(p[4], 36), alphaOf(key), key.subarray(0, 16).toString('hex'));
-    const v = load();
-    const id = p[1];
-    const s = v.seen[id] || { g: 0, i: 0, span: book.span || 256, last: 0 };
-    s.g = parseInt(p[2], 36);
-    s.i = parseInt(p[3], 36);
-    s.last = Date.now();
-    v.seen[id] = s;
-    save(v);
-    return text;
+    const key = tableKey(seed, parseInt(p[2], 36), parseInt(p[3], 36), book.salt);
+    return unseal(p[5], parseInt(p[4], 36), alphaOf(key), key.subarray(0, 16).toString('hex'));
   }
   const dot = cipher.indexOf('.');
   if (dot < 0) throw new Error('无效的豪密密文');
@@ -329,9 +323,10 @@ export interface HaoMiStatus {
 export function haomiStatus(): HaoMiStatus {
   const v = load();
   if (v.own) {
+    const half = Math.floor(v.own.span / 2);
     return {
-      remaining: Math.max(0, v.own.span - v.own.i),
-      span: v.own.span,
+      remaining: Math.max(0, half - v.own.i),
+      span: half,
       stale: Date.now() - v.own.last > STALE_MS,
       last: v.own.last,
     };
@@ -342,7 +337,8 @@ export function haomiStatus(): HaoMiStatus {
 function warnIfLow(v: Vault): void {
   const own = v.own;
   if (!own) return;
-  if (own.span - own.i > LOW) return;
+  const remaining = Math.floor(own.span / 2) - own.i;
+  if (remaining > LOW) return;
   if (Date.now() - own.last < STALE_MS) return;
   if (v.warned && Date.now() - v.warned < 864e5) return;
   v.warned = Date.now();
@@ -354,7 +350,7 @@ function warnIfLow(v: Vault): void {
       dialog.showMessageBox({
         type: 'warning',
         title: '豪密乱码表不足',
-        message: '本机豪密乱码表只剩 ' + (own.span - own.i) + ' 张，且已超过 7 天没有和对端交换新册。',
+        message: '本机豪密乱码表只剩 ' + remaining + ' 张，且已超过 7 天没有和对端交换新册。',
         detail: '继续离线发送可能耗尽乱码表。请尽快连上对端，程序会自动换册。',
         buttons: ['知道了'],
         noLink: true,

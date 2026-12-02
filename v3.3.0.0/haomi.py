@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import secrets
+import threading
 import time
 
 B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
@@ -118,11 +119,16 @@ def _unseal(body: str, pad: int, alpha: str, shuf: str) -> str:
 
 
 class Vault:
+    _lock = threading.Lock()
+
     def __init__(self, path):
         self.path = path
         self.data = {"seen": {}}
+        self.reload()
+
+    def reload(self):
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(self.path, "r", encoding="utf-8") as f:
                 v = json.load(f)
             if isinstance(v.get("seen"), dict):
                 self.data = v
@@ -138,24 +144,23 @@ class Vault:
             pass
 
     def own(self):
-        own = self.data.get("own")
-        span = own.get("span", 256) if own else 0
-        if not own or own["i"] + span / 2 >= span:
-            own = {"id": secrets.token_hex(8), "seed": secrets.token_hex(32),
-                   "g": 0, "i": 0, "span": 256 + secrets.randbelow(257), "last": time.time()}
-            self.data["own"] = own
-            self.data["seen"] = {}
-            self.save()
-        return dict(own)
+        with Vault._lock:
+            self.reload()
+            own = self.data.get("own")
+            if not own:
+                own = {"id": secrets.token_hex(8), "seed": secrets.token_hex(32),
+                       "g": 0, "i": 0, "span": 256 + secrets.randbelow(257), "last": time.time()}
+                self.data["own"] = own
+                self.save()
+            return dict(own)
 
     def advance(self):
         own = self.data["own"]
         own["i"] += 1
         own["last"] = time.time()
-        if own["i"] >= own["span"] / 2:
+        if own["i"] >= own["span"] // 2:
             own["g"] += 1
             own["i"] = 0
-            own["span"] = 256 + secrets.randbelow(257)
         self.save()
         return dict(own)
 
@@ -166,11 +171,14 @@ class Vault:
         self.save()
 
     def status(self):
-        own = self.data.get("own")
-        if not own:
-            return {"remaining": 0, "span": 0, "stale": False}
-        return {"remaining": max(0, own["span"] - own["i"]), "span": own["span"],
-                "stale": time.time() - own["last"] > STALE}
+        with Vault._lock:
+            self.reload()
+            own = self.data.get("own")
+            if not own:
+                return {"remaining": 0, "span": 0, "stale": False}
+            half = own["span"] // 2
+            return {"remaining": max(0, half - own["i"]), "span": half,
+                    "stale": time.time() - own["last"] > STALE}
 
 
 def _b36(n: int) -> str:
@@ -185,20 +193,38 @@ def _b36(n: int) -> str:
 
 
 def encipher(text: str, book: dict, vault: Vault) -> str:
+    with Vault._lock:
+        vault.reload()
+        return _encipher(text, book, vault)
+
+
+def _encipher(text: str, book: dict, vault: Vault) -> str:
     seed = bytes.fromhex(book["seed"])
     own = vault.data.get("own")
     is_own = bool(own and own["id"] == book["id"])
     span = book.get("span") or 256
-    g = book.get("g") or 0
-    idx = own["i"] if is_own else int(book.get("i") if book.get("i") is not None else span // 2)
-    if not is_own and idx < span // 2:
-        idx = span // 2
+    half = span // 2
+    if is_own:
+        g = own["g"]
+        idx = own["i"]
+    else:
+        seen = vault.data.get("seen", {}).get(book["id"]) or {}
+        g = max(book.get("g") or 0, seen.get("g", 0))
+        idx = max(book.get("i") if book.get("i") is not None else half,
+                  seen.get("i", half), half)
+        if idx >= span:
+            g += 1
+            idx = half
     key = _table_key(seed, g, idx)
     pad, body = _seal(text, _alpha(key), key[:16].hex())
     if is_own:
         vault.advance()
     else:
-        vault.seen(book["id"], g, idx + 1, span)
+        ng, ni = g, idx + 1
+        if ni >= span:
+            ng += 1
+            ni = half
+        vault.seen(book["id"], ng, ni, span)
     return f"H2.{book['id']}.{_b36(g)}.{_b36(idx)}.{_b36(pad)}.{body}"
 
 
@@ -208,9 +234,7 @@ def decipher(cipher: str, book: dict, vault: Vault) -> str:
         if len(p) != 6:
             raise ValueError("无效的豪密密文")
         key = _table_key(bytes.fromhex(book["seed"]), int(p[2], 36), int(p[3], 36))
-        text = _unseal(p[5], int(p[4], 36), _alpha(key), key[:16].hex())
-        vault.seen(p[1], int(p[2], 36), int(p[3], 36), book.get("span") or 256)
-        return text
+        return _unseal(p[5], int(p[4], 36), _alpha(key), key[:16].hex())
     dot = cipher.find(".")
     if dot < 0:
         raise ValueError("无效的豪密密文")

@@ -170,6 +170,8 @@ export class PeerManager extends EventEmitter {
   private lastDialAttempt = new Map<string, number>();
   /** 当前加密配置：强度 + 全局自定义密钥种子与材料（null = 默认 ECDH 派生） */
   private cryptoConfig: { strength: Strength; pskSeed: Buffer | null; psk: Buffer | null } = { strength: DEFAULT_STRENGTH, pskSeed: null, psk: null };
+  /** 文字通道位置：0 = 与文件同一通道，1..100 = 独立通道（越大越独立） */
+  private textChannel = 0;
 
   constructor(store: Store, discovery: DiscoveryService) {
     super();
@@ -371,6 +373,11 @@ export class PeerManager extends EventEmitter {
     return { strength: this.cryptoConfig.strength, hasCustomKey: !!this.cryptoConfig.psk };
   }
 
+  /** 文字通道位置 0..100（0 = 与文件同通道，100 = 全独立） */
+  setTextChannel(v: number): void {
+    this.textChannel = Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
+  }
+
   /** 某个好友应使用的密钥：好友单独设置的优先，否则用全局密钥 */
   private pskForContact(contact?: ContactRecord): Buffer | null {
     if (contact?.pskSeed) {
@@ -439,7 +446,8 @@ export class PeerManager extends EventEmitter {
 
   private async onInbound(socket: net.Socket): Promise<void> {
     try {
-      const book = createBook();
+      const base = createBook();
+      const book: HaoMiBook = { ...base, salt: crypto.randomBytes(8).toString('hex') };
       const r = await serverHandshake(
         socket, this.identity, { ...this.self, port: this.listenPort }, book,
         { strength: this.cryptoConfig.strength, psk: null },
@@ -715,7 +723,7 @@ export class PeerManager extends EventEmitter {
     const pendingText = this.outbox.filter((o) => o.peer === conn.id);
     for (const o of pendingText) {
       try {
-        conn.channel.send({ json: { t: 'TEXT', id: o.id, ts: o.ts, name: o.name, text: haomiEncipher(o.text, conn.book) } });
+        conn.channel.sendText({ t: 'TEXT', id: o.id, ts: o.ts, name: o.name, text: haomiEncipher(o.text, conn.book) }, this.textChannel);
         this.updateOutHistory(conn.id, o.id, 'sent');
       } catch {}
     }
@@ -842,9 +850,10 @@ export class PeerManager extends EventEmitter {
       return;
     }
     try {
-      conn.channel.send({
-        json: { t: 'TEXT', id, ts, name: this.self.name, text: haomiEncipher(trimmed, conn.book) },
-      });
+      conn.channel.sendText(
+        { t: 'TEXT', id, ts, name: this.self.name, text: haomiEncipher(trimmed, conn.book) },
+        this.textChannel,
+      );
       this.updateOutHistory(peerId, id, 'sent');
     } catch {
       this.emit('chat-status', { peer: peerId, id, status: 'failed' });
@@ -854,19 +863,24 @@ export class PeerManager extends EventEmitter {
   private onText(conn: Conn, body: { id: string; ts: number; name: string; text: string }): void {
     // 非好友（申请未通过）的消息一律丢弃，避免陌生内容进入聊天记录
     if (!this.contacts.find((c) => c.id === conn.id)) return;
-    conn.channel.send({ json: { t: 'TACK', id: body.id } });
-    if (this.seen.includes(body.id)) return;
-    this.seen.push(body.id);
-    if (this.seen.length > SEEN_CAP) this.seen = this.seen.slice(-SEEN_CAP);
-    this.store.writeJson('seen.json', this.seen);
+    if (this.seen.includes(body.id)) {
+      conn.channel.send({ json: { t: 'TACK', id: body.id } });
+      return;
+    }
 
     let text: string;
     try {
       text = haomiDecipher(body.text, conn.book);
     } catch {
+      // 解不开先不回执，保留发送方待投队列；旧格式/密钥不一致时不会静默丢消息
       this.emit('secwarn', { id: conn.id, name: conn.name });
       return;
     }
+    conn.channel.send({ json: { t: 'TACK', id: body.id } });
+    this.seen.push(body.id);
+    if (this.seen.length > SEEN_CAP) this.seen = this.seen.slice(-SEEN_CAP);
+    this.store.writeJson('seen.json', this.seen);
+
     const msg: ChatMsg = {
       id: body.id, peer: conn.id, dir: 'in', ts: body.ts, text,
       status: 'delivered', name: body.name || conn.name,
