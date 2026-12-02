@@ -446,8 +446,7 @@ export class PeerManager extends EventEmitter {
 
   private async onInbound(socket: net.Socket): Promise<void> {
     try {
-      const base = createBook();
-      const book: HaoMiBook = { ...base, salt: crypto.randomBytes(8).toString('hex') };
+      const book: HaoMiBook = createBook();
       const r = await serverHandshake(
         socket, this.identity, { ...this.self, port: this.listenPort }, book,
         { strength: this.cryptoConfig.strength, psk: null },

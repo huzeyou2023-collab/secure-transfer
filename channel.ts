@@ -29,7 +29,17 @@ import {
   openLayers,
   pskMaterial,
   sealLayers,
+  textMaterial,
+  toLayers,
 } from './keys';
+
+/** 文本通道材料（方向各一），用于独立加密通道 */
+export interface TextKeys {
+  sendMat: Buffer;
+  recvMat: Buffer;
+  seedSend: Buffer;
+  seedRecv: Buffer;
+}
 
 export interface IdentityKey {
   priv: string; // base64 X25519 私钥
@@ -148,15 +158,28 @@ export class SecureChannel extends EventEmitter {
   private recvLayers: AesLayer[];
   private sendCounter = 0;
   private recvCounter = 0;
+  private textKeys?: TextKeys;
+  private textStrength: Strength = 256;
+  private textSendCounter = 0;
+  private textRecvCounter = 0;
+  private textLayerCache = new Map<string, AesLayer[]>();
   private recvBuf = Buffer.alloc(0);
   private closed = false;
   private closeEmitted = false;
 
-  constructor(socket: net.Socket, keys: { send: AesLayer[]; recv: AesLayer[] }) {
+  constructor(
+    socket: net.Socket,
+    keys: { send: AesLayer[]; recv: AesLayer[] },
+    text?: TextKeys & { strength: Strength },
+  ) {
     super();
     this.socket = socket;
     this.sendLayers = keys.send;
     this.recvLayers = keys.recv;
+    if (text) {
+      this.textKeys = { sendMat: text.sendMat, recvMat: text.recvMat, seedSend: text.seedSend, seedRecv: text.seedRecv };
+      this.textStrength = text.strength;
+    }
     this.socket.setKeepAlive(true, 10_000);
     // 关键：清除连接超时残留，避免空闲 recv 抛超时杀死会话
     this.socket.setTimeout(0);
@@ -184,11 +207,46 @@ export class SecureChannel extends EventEmitter {
     this.socket.write(Buffer.concat([len, frame]));
   }
 
+  /** 文本：mode 0 = 与文件同一通道；1..100 = 独立通道（占比递增） */
+  sendText(payload: any, mode: number): void {
+    const m = Math.min(100, Math.max(0, Math.round(mode || 0)));
+    if (m === 0 || !this.textKeys) {
+      this.send({ json: payload });
+      return;
+    }
+    if (this.closed) throw new Error('通道已关闭');
+    const plain = encodeMessage({ json: payload });
+    const layers = this.textLayers('send', m);
+    const sealed = sealLayers(layers, this.textSendCounter++, plain, 'text');
+    const body = Buffer.concat([Buffer.from([m]), sealed]);
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE((body.length | 0x80000000) >>> 0, 0);
+    this.socket.write(Buffer.concat([len, body]));
+  }
+
+  private textLayers(dir: 'send' | 'recv', mode: number): AesLayer[] {
+    const key = `${dir}|${mode}`;
+    const hit = this.textLayerCache.get(key);
+    if (hit) return hit;
+    const tk = this.textKeys!;
+    const mat = textMaterial(
+      dir === 'send' ? tk.sendMat : tk.recvMat,
+      dir === 'send' ? tk.seedSend : tk.seedRecv,
+      this.textStrength,
+      mode,
+    );
+    const layers = toLayers(mat, this.textStrength);
+    this.textLayerCache.set(key, layers);
+    return layers;
+  }
+
   private onData(chunk: Buffer): void {
     this.recvBuf = Buffer.concat([this.recvBuf, chunk]);
     for (;;) {
       if (this.recvBuf.length < 4) return;
-      const len = this.recvBuf.readUInt32BE(0);
+      const raw = this.recvBuf.readUInt32BE(0);
+      const isText = (raw & 0x80000000) !== 0;
+      const len = raw & 0x7fffffff;
       if (len > 16 * 1024 * 1024 + 512) {
         this.destroy(new Error('密文帧过大'));
         return;
@@ -197,6 +255,14 @@ export class SecureChannel extends EventEmitter {
       const frame = this.recvBuf.subarray(4, 4 + len);
       this.recvBuf = this.recvBuf.subarray(4 + len);
       try {
+        if (isText) {
+          if (!this.textKeys || len < 2) throw new Error('文本通道异常');
+          const mode = frame[0];
+          if (mode < 1 || mode > 100) throw new Error('文本通道参数异常');
+          const plain = openLayers(this.textLayers('recv', mode), this.textRecvCounter++, frame.subarray(1), 'text');
+          this.emit('message', decodeMessage(plain));
+          continue;
+        }
         const plain = openLayers(this.recvLayers, this.recvCounter, frame, 'frame');
         this.recvCounter++;
         this.emit('message', decodeMessage(plain));
@@ -257,6 +323,7 @@ export async function clientHandshake(
       port: self.port || 0,
       s,
       k: p ? 1 : 0,
+      hc: 1, // 支持每连接盐（book.salt）；旧版忽略此字段
     };
   };
 
@@ -296,7 +363,8 @@ export async function clientHandshake(
     const epPriv = epk.privateKey;
     const s1 = crypto.diffieHellman({ privateKey: epPriv, publicKey: importPub(h2a.epk) });
     const s2 = crypto.diffieHellman({ privateKey: importPriv(identity.priv), publicKey: importPub(h2a.epk) });
-    const { kCs, kSc } = deriveSessionKeys(s1, s2, strength, psk);
+    const k = deriveSessionKeys(s1, s2, strength, psk);
+    const { kCs, kSc } = k;
 
     const h2bFrame = await readRawFrame(socket);
     let h2: any;
@@ -305,7 +373,9 @@ export async function clientHandshake(
     } catch {
       throw new Error('密钥不一致：双方自定义密钥不同，请确认两端填写完全相同的密钥');
     }
-    const channel = new SecureChannel(socket, { send: kCs, recv: kSc });
+    const channel = new SecureChannel(socket, { send: kCs, recv: kSc }, {
+      sendMat: k.matCs, recvMat: k.matSc, seedSend: k.seedCs, seedRecv: k.seedSc, strength,
+    });
 
     channel.send({ json: { t: 'H3', id: self.id, name: self.name, port: self.port || 0, ok: true, s: strength } });
     return {
@@ -363,7 +433,8 @@ export async function serverHandshake(
   const epPub = (epk.publicKey.export({ type: 'spki', format: 'der' }) as Buffer).toString('base64');
   const s1 = crypto.diffieHellman({ privateKey: epPriv, publicKey: importPub(h1.epk) });
   const s2 = crypto.diffieHellman({ privateKey: epPriv, publicKey: importPub(h1.spk) });
-  const { kCs, kSc } = deriveSessionKeys(s1, s2, strength, psk);
+  const k = deriveSessionKeys(s1, s2, strength, psk);
+  const { kCs, kSc } = k;
 
   writeRawFrame(socket, Buffer.from(JSON.stringify({
     v: PROTO_VERSION,
@@ -372,11 +443,15 @@ export async function serverHandshake(
     s: strength,
     k: psk ? 1 : 0,
   }), 'utf-8'));
+  // 仅对支持 hc 的新客户端启用每连接盐，旧版仍用无盐表密钥
+  if (h1.hc === 1) book.salt = crypto.randomBytes(8).toString('hex');
   const h2 = { id: self.id, name: self.name, port: self.port || 0, spk: identity.pub, book };
   writeRawFrame(socket, sealLayers(kCs, 0, Buffer.from(JSON.stringify(h2), 'utf-8'), 'hs'));
 
   // 服务端：发送 kSc，接收 kCs
-  const channel = new SecureChannel(socket, { send: kSc, recv: kCs });
+  const channel = new SecureChannel(socket, { send: kSc, recv: kCs }, {
+    sendMat: k.matSc, recvMat: k.matCs, seedSend: k.seedSc, seedRecv: k.seedCs, strength,
+  });
   await new Promise<any>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('握手超时')), 10_000);
     channel.once('message', (m: WireMessage) => {
