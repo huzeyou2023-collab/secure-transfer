@@ -195,7 +195,7 @@ def _b36(n: int) -> str:
 
 
 def fits_table(text: str) -> bool:
-    return len(text) <= TABLE_CHARS
+    return len(_b32e(text.encode("utf-8"))) <= TABLE_CHARS
 
 
 def encipher(text: str, book: dict, vault: Vault) -> str:

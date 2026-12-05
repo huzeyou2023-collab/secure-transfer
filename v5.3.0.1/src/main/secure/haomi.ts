@@ -17,7 +17,7 @@ import * as path from 'path';
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const BLOCK = 128;
-/** 单张表最多承载 128 个字；超出改走文件通道，不做豪密二次加密 */
+/** 单张表最多承载 128 个 Base32 符号（约 80 字节）；超出改走文件通道，不做豪密二次加密 */
 const TABLE_CHARS = BLOCK;
 const PLAIN_PREFIX = 'H2P.';
 const LOW = 64;
@@ -243,7 +243,7 @@ export function createBook(): HaoMiBook {
 
 /** 单张豪密表是否放得下这段文字 */
 export function haomiFitsTable(text: string): boolean {
-  return Array.from(text).length <= TABLE_CHARS;
+  return base32Encode(Buffer.from(text, 'utf-8')).length <= TABLE_CHARS;
 }
 
 /** 文字 → 豪密密文 */
