@@ -60,6 +60,12 @@ interface ChatMsg {
   text: string;
   status: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
   name?: string;
+  /** 气泡消息：voice=语音气泡 / file=文件气泡（均经文件通道传输，聊天流以气泡呈现） */
+  kind?: 'voice' | 'file';
+  file?: string;
+  secs?: number;
+  /** 文件大小（字节，气泡展示用） */
+  size?: number;
 }
 
 export interface FileProgress {
@@ -104,6 +110,9 @@ interface TransferRecord {
   sent: number;
   /** 发送缓存镜像的基准偏移（镜像内 offset k 对应原文件 offset base+k）；旧记录缺省为 0 */
   base?: number;
+  /** 气泡标记：随 FOFFER 带给接收方，接收方落盘后生成对应气泡 */
+  kind?: 'voice' | 'file';
+  secs?: number;
 }
 
 interface Conn {
@@ -129,6 +138,8 @@ interface RecvState {
   fd: number | null;
   hash: crypto.Hash;
   lastAck: number;
+  kind?: 'voice' | 'file';
+  secs?: number;
 }
 
 function fingerprint(pubB64: string): string {
@@ -925,7 +936,7 @@ export class PeerManager extends EventEmitter {
   }
 
   /** 返回是否受理：离线/非好友/文件无效等路径直接以失败传输记录结束（与 v5.4.1.0 机制一致） */
-  async sendFile(peerId: string, filePath: string): Promise<{ ok: boolean; error?: string }> {
+  async sendFile(peerId: string, filePath: string, opts?: { kind?: 'voice'; secs?: number }): Promise<{ ok: boolean; error?: string }> {
     const contact = this.contacts.find((c) => c.id === peerId);
     // 非好友（申请未通过）不能发文件
     if (!contact) {
@@ -962,14 +973,25 @@ export class PeerManager extends EventEmitter {
     const id = uuidv4();
     const record: TransferRecord = {
       id, peer: peerId, path: localPath, name: displayName, size: stat.size, sent: 0,
+      kind: opts?.kind === 'voice' ? 'voice' : 'file',
     };
+    if (record.kind === 'voice') record.secs = Math.max(1, Math.round(opts?.secs || 1));
     this.transfers.push(record);
     this.saveTransfers();
     this.emitFile({
       id, name: displayName, percent: 0, bytes: 0, size: stat.size,
       direction: 'out', status: 'waiting', peerName: conn.name,
     });
-    conn.channel.send({ json: { t: 'FOFFER', id, name: displayName, size: stat.size } });
+    conn.channel.send({ json: { t: 'FOFFER', id, name: displayName, size: stat.size, kind: record.kind, secs: record.secs } });
+    // 发送侧同步落一条气泡消息（语音/文件），聊天流呈现气泡，双击打开本地文件
+    const msg: ChatMsg = {
+      id, peer: peerId, dir: 'out', ts: Date.now(), text: '',
+      status: 'sending', name: this.self.name,
+      kind: record.kind, file: localPath, secs: record.secs,
+      size: stat.size,
+    };
+    this.pushHistory(peerId, msg);
+    this.emit('chat', msg);
     this.store.log('info', `发送开始 ${displayName} (${stat.size}B) → ${conn.name}`);
     this.streamOut(conn, record, localPath).catch((e) => this.failTransfer(id, e.message));
     return { ok: true };
@@ -1057,7 +1079,7 @@ export class PeerManager extends EventEmitter {
       }
       return;
     }
-    conn.channel.send({ json: { t: 'FOFFER', id: tr.id, name: tr.name, size: tr.size } });
+    conn.channel.send({ json: { t: 'FOFFER', id: tr.id, name: tr.name, size: tr.size, kind: tr.kind, secs: tr.secs } });
     this.store.log('info', `续传发起 ${tr.name} 从 ${tr.sent}/${tr.size}`);
     this.streamOut(conn, tr, src).catch((e) => this.failTransfer(tr.id, e.message));
   }
@@ -1214,6 +1236,7 @@ export class PeerManager extends EventEmitter {
       id: tr.id, name: tr.name, percent: 100, bytes: tr.size, size: tr.size,
       direction: 'out', status: 'done', peerName,
     });
+    if (tr.kind) this.updateOutHistory(tr.peer, tr.id, 'sent');
     this.store.log('info', `发送完成 ${tr.name}`);
   }
 
@@ -1260,30 +1283,35 @@ export class PeerManager extends EventEmitter {
       id, name: tr?.name || id, percent: 0, bytes: 0, size: tr?.size || 0,
       direction: 'out', status: 'failed', error,
     });
+    if (tr?.kind) this.updateOutHistory(tr.peer, id, 'failed');
   }
 
   // ── 文件：接收 ─────────────────────────────────────────────────
   // 好友之间免二次确认：文件/语音到达后直接自动接收（只有通过好友申请的对端才能建立连接）
 
-  private async onFileOffer(conn: Conn, body: { id: string; name: string; size: number }): Promise<void> {
+  private async onFileOffer(conn: Conn, body: { id: string; name: string; size: number; kind?: 'voice' | 'file'; secs?: number }): Promise<void> {
     // 只有已同意的好友才能自动接收；非好友（申请未通过）一律拒绝，不做任何二次确认弹窗
     if (!this.contacts.find((c) => c.id === conn.id)) {
       conn.channel.send({ json: { t: 'FREJECT', id: body.id } });
       return;
     }
+    // 气泡类型仅来自 FOFFER 显式声明：语音按钮发的=voice（语音气泡），手动发文件=file（文件气泡）；
+    // 旧版本不带标记，按 file 气泡呈现
+    const kind = body.kind === 'voice' ? 'voice' as const : 'file' as const;
+    const secs = kind === 'voice' ? Math.max(1, Math.round(body.secs || 1)) : undefined;
     const partPath = this.store.partPath(body.id);
     if (fs.existsSync(partPath)) {
       // 断点续传：此前已接收过，自动续传
       const resume = fs.statSync(partPath).size;
-      await this.openRecv(body.id, body.name, body.size, partPath, resume);
+      await this.openRecv(body.id, body.name, body.size, partPath, resume, kind, secs);
       conn.channel.send({ json: { t: 'FACCEPT', id: body.id, from: resume } });
       return;
     }
-    await this.openRecv(body.id, body.name, body.size, partPath, 0);
+    await this.openRecv(body.id, body.name, body.size, partPath, 0, kind, secs);
     conn.channel.send({ json: { t: 'FACCEPT', id: body.id, from: 0 } });
   }
 
-  private async openRecv(id: string, name: string, size: number, partPath: string, resume: number): Promise<void> {
+  private async openRecv(id: string, name: string, size: number, partPath: string, resume: number, kind?: 'voice' | 'file', secs?: number): Promise<void> {
     const fd = fs.openSync(partPath, resume > 0 ? 'a' : 'w');
     const hash = crypto.createHash('sha256');
     if (resume > 0) {
@@ -1295,7 +1323,7 @@ export class PeerManager extends EventEmitter {
       });
     }
     this.recv.set(id, {
-      name, size, received: resume, partPath, fd, hash, lastAck: resume,
+      name, size, received: resume, partPath, fd, hash, lastAck: resume, kind, secs,
     });
   }
 
@@ -1356,6 +1384,16 @@ export class PeerManager extends EventEmitter {
       id: body.id, name: st.name, percent: 100, bytes: st.size, size: st.size,
       direction: 'in', status: 'done', peerName: conn.name, savePath: dest,
     });
+    // 落盘后生成气泡消息（语音/文件），聊天流呈现气泡，双击打开已下载文件
+    if (st.kind) {
+      const msg: ChatMsg = {
+        id: body.id, peer: conn.id, dir: 'in', ts: Date.now(), text: '',
+        status: 'delivered', name: conn.name,
+        kind: st.kind, file: dest, secs: st.secs, size: st.size,
+      };
+      this.pushHistory(conn.id, msg);
+      this.emit('chat', msg);
+    }
     this.store.log('info', `接收完成 ${st.name} → ${dest}`);
   }
 
@@ -1389,5 +1427,17 @@ export class PeerManager extends EventEmitter {
   /** 语音临时文件路径（统一缓存目录） */
   voicePath(name: string): string {
     return this.store.voicePath(name);
+  }
+
+  /** 双击语音气泡打开文件：只允许打开下载目录与语音缓存内的现存文件 */
+  resolveOpenable(p: string): string | null {
+    try {
+      const rp = path.resolve(p);
+      const roots = [path.resolve(this.getDownloadsDir()), path.resolve(this.store.voiceDir)];
+      const ok = roots.some((r) => rp === r || rp.startsWith(r + path.sep));
+      return ok && fs.existsSync(rp) && fs.statSync(rp).isFile() ? rp : null;
+    } catch {
+      return null;
+    }
   }
 }

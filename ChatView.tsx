@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import type { Contact, ChatMessage, FileProgress, EncryptionStrength } from '../types';
 import { ENCRYPTION_STRENGTHS } from '../types';
 import { getInitials, getAvatarGradient } from '../services/device';
+import { WavRecorder } from '../services/wav';
 import { Icon } from './Icons';
 import { EMOJI_LIST, emojiUrl, splitRich, getRecent, pushRecent } from '../emoji';
 
@@ -38,7 +39,78 @@ const StatusTag: React.FC<{ status: ChatMessage['status'] }> = ({ status }) => {
   return <span className="msg-tag tag-failed">发送失败</span>;
 };
 
+/** 语音气泡：微信式麦克风图标 + 时长；双击用系统默认方式打开对应的 WAV 文件 */
+const VoiceBubble: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
+  const time = new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const mine = msg.dir === 'out';
+  const open = async () => {
+    if (!msg.file) return;
+    const r = await (window.api as any).openPath(msg.file);
+    if (!r?.success) alert('语音文件不存在或已被清理');
+  };
+  return (
+    <div className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
+      <div className="bubble voice" onDoubleClick={open} title="双击打开语音文件">
+        {!mine && <div className="bubble-name">{msg.name}</div>}
+        <div className="voice-body" style={{ width: Math.min(96 + (msg.secs || 0) * 4, 230) }}>
+          <span className="voice-icon"><Icon name="mic" size={16} /></span>
+          <span className="voice-secs">{msg.secs || 0}″</span>
+        </div>
+        <div className="bubble-meta">
+          {time}
+          {mine && <StatusTag status={msg.status} />}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** 从绝对路径取文件名（跨 Windows / POSIX 分隔符） */
+function baseName(p: string): string {
+  return p.split(/[\\/]/).pop() || p;
+}
+
+/** 文件大小显示（气泡用） */
+function fmtBytes(n?: number): string {
+  if (n == null || n < 0) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+
+/** 文件气泡：文件图标 + 文件名 + 大小；双击用系统默认方式打开（微信/QQ 同款交互） */
+const FileBubble: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
+  const time = new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const mine = msg.dir === 'out';
+  const open = async () => {
+    if (!msg.file) return;
+    const r = await (window.api as any).openPath(msg.file);
+    if (!r?.success) alert(mine ? '源文件已不在原位置' : '文件不存在或已被清理');
+  };
+  return (
+    <div className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
+      <div className="bubble file" onDoubleClick={open} title="双击打开文件">
+        {!mine && <div className="bubble-name">{msg.name}</div>}
+        <div className="file-body">
+          <span className="file-icon"><Icon name="file" size={18} /></span>
+          <span className="file-info">
+            <span className="file-name">{msg.file ? baseName(msg.file) : '文件'}</span>
+            <span className="file-size">{fmtBytes(msg.size)}</span>
+          </span>
+        </div>
+        <div className="bubble-meta">
+          {time}
+          {mine && <StatusTag status={msg.status} />}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const Bubble: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
+  if (msg.kind === 'voice') return <VoiceBubble msg={msg} />;
+  if (msg.kind === 'file') return <FileBubble msg={msg} />;
   const time = new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const mine = msg.dir === 'out';
   return (
@@ -102,14 +174,16 @@ interface Props {
   myStrength: EncryptionStrength;
   onBack: () => void;
   onSend: (text: string) => void;
-  onFile: (path: string) => Promise<boolean>;
+  onFile: (path: string, opts?: { kind?: 'voice'; secs?: number }) => Promise<boolean>;
   onConnect: (peerId: string) => Promise<{ success: boolean; pending?: boolean; error?: string }>;
 }
 
 export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKeyMode, myStrength, onBack, onSend, onFile, onConnect }) => {
   const [text, setText] = useState('');
   const [dragging, setDragging] = useState(false);
-  const [recording, setRecording] = useState(false);
+  /** 录音三段式：idle 未开始 → ready 已点语音、待确认开始 → recording 录制中 */
+  const [recState, setRecState] = useState<'idle' | 'ready' | 'recording'>('idle');
+  const recording = recState === 'recording';
   const [micFlash, setMicFlash] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectErr, setConnectErr] = useState<{ text: string; ok?: boolean } | null>(null);
@@ -122,8 +196,7 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
   const [pendingFiles, setPendingFiles] = useState<{ path: string; name: string }[]>([]);
   const [pendingVoices, setPendingVoices] = useState<{ path: string; size: number; secs: number }[]>([]);
   const [recSecs, setRecSecs] = useState(0);
-  const recRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const recRef = useRef<WavRecorder | null>(null);
   const recStartRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -214,7 +287,8 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
     if (files.length) setPendingFiles([]);
     if (voices.length) setPendingVoices([]);
     for (const f of files) await onFile(f.path);
-    for (const v of voices) await onFile(v.path);
+    // 语音走文件通道但带语音标记：双方聊天流呈现语音气泡；手动发的音频文件无标记，仍是普通文件
+    for (const v of voices) await onFile(v.path, { kind: 'voice', secs: v.secs });
   };
 
   /** 表情点击：在光标处插入 [表情名]，并关闭面板（与抖音一致，选中即收起） */
@@ -278,41 +352,49 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
     setPendingFiles((prev) => prev.filter((_, idx) => idx !== i));
   };
 
-  const toggleRec = useCallback(async () => {
-    if (recording) {
-      recRef.current?.stop();
-      return;
-    }
-    // 点击语音：零点几秒的启动动画后停留在聊天界面直接录；录音状态只显示在输入框这一行内
+  /** 点「语音」：先进入待确认态，出现「开始录制」按钮，时间起点由用户自己掌握 */
+  const openRec = useCallback(() => {
     setMicFlash(true);
     window.setTimeout(() => setMicFlash(false), 450);
+    setRecState('ready');
+  }, []);
+
+  const cancelRec = useCallback(() => {
+    recRef.current?.cancel();
+    recRef.current = null;
+    setRecState('idle');
+  }, []);
+
+  /** 确认开始录制：此时才申请麦克风并开始计时（WAV 无损 PCM） */
+  const startRec = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const started = Date.now();
-      const rec = new MediaRecorder(stream);
-      chunksRef.current = [];
-      rec.ondataavailable = (e) => chunksRef.current.push(e.data);
-      rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
-        const b64 = await new Promise<string>((res) => {
-          const r = new FileReader();
-          r.onload = () => res(r.result as string);
-          r.readAsDataURL(blob);
-        });
-        // 只存缓存：挂到输入框待发区，按发送键确认才发出；连录多条即多条消息
-        const r = await (window as any).api.saveVoice(contact.id, b64, '语音.webm');
-        if (r?.success) setPendingVoices((prev) => [...prev, { path: r.path, size: r.size || blob.size, secs }]);
-        setRecording(false);
-      };
-      rec.start();
+      const rec = new WavRecorder();
+      await rec.start();
       recRef.current = rec;
-      setRecording(true);
+      setRecState('recording');
     } catch {
+      setRecState('idle');
       alert('无法访问麦克风');
     }
-  }, [recording, contact.id]);
+  }, []);
+
+  /** 结束录制：编码 WAV 存缓存，挂到输入框待发区，按发送键才发出 */
+  const stopRec = useCallback(async () => {
+    const rec = recRef.current;
+    recRef.current = null;
+    if (!rec) { setRecState('idle'); return; }
+    const secs = Math.max(1, Math.round((Date.now() - recStartRef.current) / 1000));
+    const wav = rec.stop();
+    setRecState('idle');
+    const blob = new Blob([wav], { type: 'audio/wav' });
+    const b64 = await new Promise<string>((res) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result as string);
+      r.readAsDataURL(blob);
+    });
+    const r = await (window as any).api.saveVoice(contact.id, b64, '语音.wav');
+    if (r?.success) setPendingVoices((prev) => [...prev, { path: r.path, size: r.size || blob.size, secs }]);
+  }, [contact.id]);
 
   return (
     <div className="chat-view"
@@ -467,14 +549,25 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
                   </div>
                 </div>
               )}
-              {/* 录音状态只在输入框这一行内显示（脉冲圆点 + 秒数 + 结束按钮），不再出现整行红色横条 */}
-              {recording && (
+              {/* 录音状态只在输入框这一行内显示：先「开始录制」确认，确认后脉冲圆点 + 秒数 + 结束按钮 */}
+              {recState !== 'idle' && (
                 <span className={`rec-inline ${micFlash ? 'flash' : ''}`}>
-                  <span className="rec-inline-dot" />
-                  <span className="rec-inline-text">{recSecs}s</span>
-                  <button className="rec-inline-stop" onClick={toggleRec} title="结束录音">
-                    <Icon name="stop" size={12} /> 结束录音
-                  </button>
+                  {recording ? (
+                    <>
+                      <span className="rec-inline-dot" />
+                      <span className="rec-inline-text">{recSecs}s</span>
+                      <button className="rec-inline-stop" onClick={stopRec} title="结束录音">
+                        <Icon name="stop" size={12} /> 结束录音
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="rec-inline-start" onClick={startRec} title="确认开始录制">
+                        <Icon name="mic" size={12} /> 开始录制
+                      </button>
+                      <button className="rec-inline-cancel" onClick={cancelRec} title="取消录音">×</button>
+                    </>
+                  )}
                 </span>
               )}
               {plusOpen && (
@@ -483,11 +576,17 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
                     <span className="plus-icon"><Icon name="paperclip" size={18} /></span><span>文件</span>
                   </button>
                   <button
-                    className={`plus-item ${recording ? 'recording' : ''}`}
-                    onClick={(e) => { e.stopPropagation(); setPlusOpen(false); toggleRec(); }}
+                    className={`plus-item ${recState !== 'idle' ? 'recording' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPlusOpen(false);
+                      if (recording) stopRec();
+                      else if (recState === 'ready') cancelRec();
+                      else openRec();
+                    }}
                   >
                     <span className="plus-icon"><Icon name={recording ? 'stop' : 'mic'} size={18} /></span>
-                    <span>{recording ? '结束录音' : '语音'}</span>
+                    <span>{recording ? '结束录音' : recState === 'ready' ? '取消录音' : '语音'}</span>
                   </button>
                   <button className="plus-item" onClick={(e) => { e.stopPropagation(); setPlusOpen(false); setEmojiOpen(true); }}>
                     <span className="plus-icon"><Icon name="emoji" size={18} /></span><span>表情</span>
@@ -554,7 +653,7 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
             </span>
             <button
               className={`btn btn-primary send-btn ${micFlash ? 'mic-flash' : ''}`}
-              onClick={recording ? toggleRec : handleSend}
+              onClick={recording ? stopRec : handleSend}
               disabled={!recording && !text.trim() && !pendingFiles.length && !pendingVoices.length}
             >{recording ? '结束录音' : '发送'}</button>
           </div>

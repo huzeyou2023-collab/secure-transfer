@@ -1,6 +1,6 @@
 {
   "name": "secure-transfer",
-  "version": "6.1.6.0",
+  "version": "6.1.7.0",
   "description": "安全传输：豪密 + AES-256-GCM 端到端加密的局域网/公网文字与文件传输",
   "main": "dist/main/index.js",
   "scripts": {
@@ -45,7 +45,7 @@
       ],
       "icon": "resources/icon.ico",
       "artifactName": "安全传输-${version}-${target}.${ext}",
-      "signAndEditExecutable": true
+      "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,
@@ -65,11 +65,12 @@
     },
     "executableName": "SecureTransfer",
     "afterPack": "build/afterPack.js",
-    "buildVersion": "6.1.6.0",
+    "buildVersion": "6.1.7.0",
     "electronLanguages": [
       "zh-CN",
       "en-US"
-    ]
+    ],
+    "electronDist": "D:\\hzy\\AI工作区\\安全传输-v5.0.0.0\\node_modules\\electron\\dist"
   },
   "keywords": [
     "file-sharing",

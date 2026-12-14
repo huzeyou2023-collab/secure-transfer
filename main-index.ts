@@ -13,7 +13,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v6.1.6.0'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v6.1.7.0'; }
 })();
 
 interface AppearanceSettings {
@@ -61,8 +61,12 @@ interface AppSettings {
   encStrength: Strength;
   /** 自定义密钥种子（PBKDF2-SHA512 结果 base64，空串 = 使用默认 ECDH 派生密钥）。落盘时经 safeStorage 加密 */
   encSecret: string;
+  /** 文字通道位置：0 = 与文件同一通道，1..100 = 独立加密通道 */
+  textChannel: number;
   /** 首次启动简介页是否已跳过 */
   onboardingDone: boolean;
+  /** 深色模式纯黑提示：用户勾选「不再提示」后为 true */
+  darkNoticeOff: boolean;
 }
 
 const DEFAULT_PHYSICS: PhysicsSettings = {
@@ -103,7 +107,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   sendKey: 'enter',
   encStrength: DEFAULT_STRENGTH,
   encSecret: '',
+  textChannel: 100,
   onboardingDone: false,
+  darkNoticeOff: false,
 };
 
 // 便携版：resources/app 下存在 portable.flag 或由 electron-builder portable 启动器注入环境变量。
@@ -485,6 +491,7 @@ async function bootstrap(): Promise<void> {
       if (next.encStrength !== prev.encStrength || next.encSecret !== prev.encSecret) {
         peers.setCryptoConfig({ strength: next.encStrength, pskSeed: next.encSecret });
       }
+      if (next.textChannel !== prev.textChannel) peers.setTextChannel(next.textChannel);
       return next;
     },
     /** 设置加密强度 / 自定义密钥（password 为 null 表示不改动，空串表示清除）
@@ -554,6 +561,7 @@ async function bootstrap(): Promise<void> {
     strength: readSettings().encStrength,
     pskSeed: readSettings().encSecret,
   });
+  peers.setTextChannel(readSettings().textChannel);
   peers.start();
 
   // 安装版：按设置决定是否启用托盘；便携版：永不创建托盘

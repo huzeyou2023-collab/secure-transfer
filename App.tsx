@@ -208,9 +208,9 @@ export default function App() {
   const friends = useMemo(() => contacts.filter((c) => !c.lan), [contacts]);
   const lan = useMemo(() => contacts.filter((c) => c.lan), [contacts]);
 
-  const sendFile = async (filePath: string): Promise<boolean> => {
+  const sendFile = async (filePath: string, opts?: { kind?: 'voice'; secs?: number }): Promise<boolean> => {
     if (!selectedId) return false;
-    const r = await window.api.sendFile(selectedId, filePath);
+    const r = await window.api.sendFile(selectedId, filePath, opts);
     return !!r?.success;
   };
 
@@ -453,7 +453,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v6.1.6.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.1.7.0'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>

@@ -108,7 +108,7 @@ const AppearancePreview: React.FC<{ ap: Appearance }> = ({ ap }) => {
         <div className="preview-pill glass-demo">悬浮玻璃按钮</div>
       </div>
       <div className="settings-hint">
-        迷你窗口预览：背景颜色与浓度、不透明度、玻璃模糊、圆角、高光、投影全部实时联动，深色模式同步压深。
+        迷你窗口预览：背景颜色与浓度、不透明度、玻璃模糊、圆角、高光、投影全部实时联动；深色模式背景锁定纯黑。
       </div>
     </>
   );
@@ -124,6 +124,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [sendKey, setSendKey] = useState<SendKeyMode>('enter');
   const [resetConfirm, setResetConfirm] = useState(false);
   const [encStrength, setEncStrength] = useState<EncryptionStrength>(DEFAULT_ENCRYPTION_STRENGTH);
+  const [textChannel, setTextChannel] = useState(100);
   const [hasEncSecret, setHasEncSecret] = useState(false);
   const [keyInput, setKeyInput] = useState('');
   const [keyVisible, setKeyVisible] = useState(false);
@@ -140,6 +141,10 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [cacheBusy, setCacheBusy] = useState(false);
   /** 窗口控制键切换确认（切换会重建窗口） */
   const [controlsConfirm, setControlsConfirm] = useState(false);
+  /** 深色模式纯黑提示：不再提示标记 / 弹窗开关 / 弹窗内勾选态 */
+  const [darkNoticeOff, setDarkNoticeOff] = useState(false);
+  const [darkNoticeOpen, setDarkNoticeOpen] = useState(false);
+  const [darkNoticeNoMore, setDarkNoticeNoMore] = useState(false);
   const apRef = useRef<Appearance>(DEFAULT_APPEARANCE);
   const saveTimer = useRef<number | undefined>(undefined);
 
@@ -167,11 +172,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
       setMinToTray(!!r.settings?.minimizeToTray);
       setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
       setEncStrength(r.settings?.encStrength || DEFAULT_ENCRYPTION_STRENGTH);
+      setTextChannel(typeof r.settings?.textChannel === 'number' ? r.settings.textChannel : 100);
       setHasEncSecret(!!r.settings?.hasEncSecret);
       const appearance = normalizeAppearance(r.settings?.appearance);
       apRef.current = appearance;
       setAp(appearance);
       applyAppearance(appearance);
+      setDarkNoticeOff(!!r.settings?.darkNoticeOff);
       if (!r.isPortable) {
         (window as any).api.getLoginItem().then((v: boolean) => setAutoStart(v));
       }
@@ -208,8 +215,17 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
     (window as any).api.setSettings(next);
   };
 
-  /** 回车键行为：立即持久化，并同步给聊天输入框 */
-  const changeSendKey = (mode: SendKeyMode) => {
+  /** 文字通道滑块：拖动即生效，200ms 防抖落盘 */
+  const tcTimer = useRef<number | undefined>(undefined);
+  const changeTextChannel = (v: number) => {
+    setTextChannel(v);
+    window.clearTimeout(tcTimer.current);
+    tcTimer.current = window.setTimeout(() => {
+      (window as any).api.setSettings({ textChannel: v });
+    }, 200);
+  };
+
+  /** 回车键行为：立即持久化，并同步给聊天输入框 */  const changeSendKey = (mode: SendKeyMode) => {
     setSendKey(mode);
     (window as any).api.setSettings({ sendKey: mode });
     onSendKeyChange(mode);
@@ -228,6 +244,23 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
 
   const updateAppearance = (patch: Partial<Appearance>) => {
     commitAppearance(normalizeAppearance({ ...apRef.current, ...patch }));
+  };
+
+  /** 主题模式切换：每次手动切到深色都弹「背景锁纯黑」提示（勾选不再提示后停弹） */
+  const pickTheme = (t: Appearance['theme']) => {
+    updateAppearance({ theme: t });
+    if (t === 'dark' && !darkNoticeOff) {
+      setDarkNoticeNoMore(false);
+      setDarkNoticeOpen(true);
+    }
+  };
+
+  const closeDarkNotice = () => {
+    setDarkNoticeOpen(false);
+    if (darkNoticeNoMore && !darkNoticeOff) {
+      setDarkNoticeOff(true);
+      (window as any).api.setSettings({ darkNoticeOff: true });
+    }
   };
 
   const resetAppearance = () => {
@@ -319,7 +352,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v6.1.6.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.1.7.0'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -372,21 +405,21 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
 
                 <div className="settings-section-title">主题模式</div>
                 <div className="segmented theme-mode-seg" role="group" aria-label="主题模式">
-                  <button className={`seg-item ${ap.theme === 'light' ? 'active' : ''}`} onClick={() => updateAppearance({ theme: 'light' })}>
+                  <button className={`seg-item ${ap.theme === 'light' ? 'active' : ''}`} onClick={() => pickTheme('light')}>
                     浅色
                   </button>
-                  <button className={`seg-item ${ap.theme === 'dark' ? 'active' : ''}`} onClick={() => updateAppearance({ theme: 'dark' })}>
+                  <button className={`seg-item ${ap.theme === 'dark' ? 'active' : ''}`} onClick={() => pickTheme('dark')}>
                     深色
                   </button>
-                  <button className={`seg-item ${ap.theme === 'system' ? 'active' : ''}`} onClick={() => updateAppearance({ theme: 'system' })}>
+                  <button className={`seg-item ${ap.theme === 'system' ? 'active' : ''}`} onClick={() => pickTheme('system')}>
                     跟随系统
                   </button>
-                  <button className={`seg-item ${ap.theme === 'time' ? 'active' : ''}`} onClick={() => updateAppearance({ theme: 'time' })}>
+                  <button className={`seg-item ${ap.theme === 'time' ? 'active' : ''}`} onClick={() => pickTheme('time')}>
                     跟随时间
                   </button>
                 </div>
                 <div className="settings-hint">
-                  深色模式保留你选的背景色和主题色，只把整体压深；跟随时间 = 19:00–07:00 自动深色。任务栏图标底色跟随主题色，盾牌图案按底色明暗自适应。
+                  深色模式背景锁定纯黑，不随背景色和主题色变化（OLED 屏幕更省电）；气泡与强调控件仍跟随主题色。跟随时间 = 19:00–07:00 自动深色。任务栏图标底色跟随主题色，盾牌图案按底色明暗自适应。
                 </div>
 
                 <div className="settings-section-title">窗口控制键</div>
@@ -446,7 +479,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
 
-                <GlassSlider label="背景浓度" value={Math.round(ap.intensity)} min={0} max={100} suffix="%" hint="背景色的浓淡：数值越高背景色越鲜明，越低越接近白底（深色下为蓝黑底）。" onChange={(v) => updateAppearance({ intensity: v })} />
+                <GlassSlider label="背景浓度" value={Math.round(ap.intensity)} min={0} max={100} suffix="%" hint="背景色的浓淡：数值越高背景色越鲜明，越低越接近白底（深色模式下背景锁定纯黑，此项不生效）。" onChange={(v) => updateAppearance({ intensity: v })} />
                 <GlassSlider label="背景不透明度" value={Math.round(ap.opacity * 100)} min={5} max={100} suffix="%" hint="窗口整体透明度：调低后桌面可透出，窗口轮廓与投影同步变淡。最低 5% 保留一层 Liquid Glass 底色。" onChange={(v) => updateAppearance({ opacity: v / 100 })} />
                 <GlassSlider label="Liquid Glass 强度" value={Math.round(ap.blur)} min={0} max={60} suffix="px" hint="数值越大，面板背后的内容越模糊、玻璃质感越强。" onChange={(v) => updateAppearance({ blur: v })} />
                 <GlassSlider label="窗口圆角" value={Math.round(ap.radius)} min={8} max={48} suffix="px" hint="四角超椭圆弧度：顶栏红绿灯 / 三键与右侧按钮会随圆角同步内移，保证留白。最大化时临时直角贴边。" onChange={(v) => updateAppearance({ radius: v })} />
@@ -499,6 +532,17 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   当前：{strengthDetail(encStrength)}。128 / 192 / 256 位走 AES-NI 指令集，速度最快；64 位为兼容通道；512 / 1024 位拆成 2 / 4 段 256 位密钥级联，强度更高、稍有开销。
                   连接时<b>以被连接方配置为准</b>，强度不一致会自动协商；修改后已建立的连接不受影响，下次重连时生效。
                 </div>
+
+                <div className="settings-section-title">文字消息通道</div>
+                <GlassSlider
+                  label="独立程度"
+                  value={textChannel}
+                  min={0}
+                  max={100}
+                  suffix="%"
+                  hint="左端与文件共用同一条密钥通道；右端改用单独派生的密钥通道，与文件互不共用。中间为按比例混合的独立材料。两端需同为本次更新后的版本；修改后新发出的消息即时生效。"
+                  onChange={changeTextChannel}
+                />
 
                 <div className="settings-section-title">加密密钥（可选）</div>
                 <div className="settings-field">
@@ -662,13 +706,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.1.6.0'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.1.7.0'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
                 </div>
                 <div className="settings-hint">
-                  版本号采用 4 位格式（当前 v6.1.6.0）。后续每次更新按改动幅度递增版本号。
+                  版本号采用 4 位格式（当前 v6.1.7.0）。后续每次更新按改动幅度递增版本号。
                 </div>
               </>
             )}
@@ -699,6 +743,27 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
           (window as any).api.restartApp();
         }}
       />
+      {darkNoticeOpen && (
+        <div className="modal-mask" role="dialog" aria-modal="true" onClick={closeDarkNotice}>
+          <div className="modal-card confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-title">深色模式背景为纯黑</div>
+            <div className="modal-desc">
+              深色模式下，背景颜色锁定为纯黑，不随背景色和主题色变化（OLED 屏幕更省电）；气泡、按钮等仍跟随你的主题色。
+            </div>
+            <label className="dark-notice-check">
+              <input
+                type="checkbox"
+                checked={darkNoticeNoMore}
+                onChange={(e) => setDarkNoticeNoMore(e.target.checked)}
+              />
+              不再提示
+            </label>
+            <div className="modal-actions">
+              <button className="btn btn-primary" onClick={closeDarkNotice} autoFocus>知道了</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

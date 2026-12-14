@@ -52,6 +52,12 @@ export interface ChatMessage {
   text: string;
   status: MsgStatus;
   name?: string;
+  /** 语音消息：经文件通道传输、以语音气泡呈现，file 为本地文件路径 */
+  kind?: 'voice' | 'file';
+  file?: string;
+  secs?: number;
+  /** 文件大小（字节，气泡展示用） */
+  size?: number;
 }
 
 export interface FileProgress {
@@ -87,7 +93,9 @@ declare global {
       sendText(peerId: string, text: string): Promise<any>;
       getHistory(peerId: string): Promise<ChatMessage[]>;
       markRead(peerId: string): Promise<any>;
-      sendFile(peerId: string, filePath: string): Promise<any>;
+      sendFile(peerId: string, filePath: string, opts?: { kind?: 'voice'; secs?: number }): Promise<any>;
+      /** 双击语音气泡：用系统默认方式打开文件（主进程白名单校验） */
+      openPath(p: string): Promise<{ success: boolean; error?: string }>;
       /** 断点续传快照（持久化传输记录） */
       getTransfers(): Promise<FileProgress[]>;
       selectFiles(): Promise<string[]>;

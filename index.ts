@@ -11,7 +11,8 @@ const api = {
   sendText: (peerId: string, text: string) => ipcRenderer.invoke('send-text', peerId, text),
   getHistory: (peerId: string) => ipcRenderer.invoke('get-history', peerId),
   markRead: (peerId: string) => ipcRenderer.invoke('mark-read', peerId),
-  sendFile: (peerId: string, filePath: string) => ipcRenderer.invoke('send-file', peerId, filePath),
+  sendFile: (peerId: string, filePath: string, opts?: { kind?: 'voice'; secs?: number }) => ipcRenderer.invoke('send-file', peerId, filePath, opts),
+  openPath: (p: string) => ipcRenderer.invoke('open-path', p),
   getTransfers: () => ipcRenderer.invoke('get-transfers'),
   selectFiles: () => ipcRenderer.invoke('select-files'),
   // Electron 32+ 移除了 File.path，拖入文件需经 webUtils 取真实路径

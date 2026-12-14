@@ -11,12 +11,14 @@ interface SettingsApi {
   isPortable: boolean;
   getSettings: () => {
     autoStart: boolean; minimizeToTray: boolean; appearance: any; sendKey: SendKeyMode;
-    encStrength: Strength; encSecret: string; onboardingDone: boolean;
+    encStrength: Strength; encSecret: string; textChannel: number; onboardingDone: boolean;
+    darkNoticeOff: boolean;
   };
   getCryptoInfo: () => { strength: Strength; hasCustomKey: boolean };
   setSettings: (s: Partial<{
     autoStart: boolean; minimizeToTray: boolean; appearance: any; sendKey: SendKeyMode;
-    encStrength: Strength; encSecret: string; onboardingDone: boolean;
+    encStrength: Strength; encSecret: string; textChannel: number; onboardingDone: boolean;
+    darkNoticeOff: boolean;
   }>) => any;
   setEncryption: (strength: Strength, password: string | null, oldPassword?: string) => any;
 }
@@ -129,13 +131,21 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
     }
   });
 
-  ipcMain.handle('send-file', async (_e, peerId: string, filePath: string) => {
+  ipcMain.handle('send-file', async (_e, peerId: string, filePath: string, opts?: { kind?: 'voice'; secs?: number }) => {
     try {
-      const r = await peers.sendFile(peerId, filePath);
+      const r = await peers.sendFile(peerId, filePath, opts);
       return { success: r.ok, error: r.error };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
+  });
+
+  // 双击语音气泡：用系统默认方式打开（仅放行下载目录与语音缓存内的文件）
+  ipcMain.handle('open-path', (_e, p: string) => {
+    const target = peers.resolveOpenable(String(p || ''));
+    if (!target) return { success: false, error: '文件不存在或已被清理' };
+    shell.openPath(target);
+    return { success: true };
   });
 
   ipcMain.handle('mark-read', (_e, peerId: string) => {

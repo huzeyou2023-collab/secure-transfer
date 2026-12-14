@@ -206,22 +206,9 @@ export function resolveTheme(mode: ThemeMode | undefined): 'light' | 'dark' {
   return 'light';
 }
 
-/** 生成背景 CSS（马卡龙粉彩 + 柔光；深色模式保留色相、整体压深） */
+/** 生成背景 CSS（马卡龙粉彩 + 柔光；深色模式锁定纯黑，不随背景色/主题色变化，OLED 省电） */
 export function buildBackgroundCss(a: Appearance, theme: 'light' | 'dark' = 'light'): string {
-  if (theme === 'dark') {
-    const s = a.intensity / 100;
-    // 色相不变：原始背景色按比例压向蓝黑基底，浓度控制饱和度保留程度
-    const glowA = mixDark(a.background, 0.86 - 0.10 * s);
-    const glowB = mixDark(a.background, 0.90 - 0.08 * s);
-    const mid = mixDark(a.background, 0.92 - 0.06 * s);
-    const bottom = mixDark(a.background, 0.95 - 0.04 * s);
-    return [
-      `radial-gradient(1200px 700px at 12% -16%, ${glowA} 0%, transparent 64%)`,
-      `radial-gradient(940px 560px at 94% -8%, ${glowB} 0%, transparent 60%)`,
-      `radial-gradient(820px 500px at 58% 120%, ${mixDark(a.background, 0.93 - 0.05 * s)} 0%, transparent 68%)`,
-      `linear-gradient(163deg, ${mixDark(a.background, 0.88 - 0.05 * s)} 0%, ${mid} 56%, ${bottom} 100%)`,
-    ].join(', ');
-  }
+  if (theme === 'dark') return '#000000';
   const s = a.intensity / 100;
   const glowA = mixWhite(a.background, 0.10 - 0.10 * s);
   const glowB = mixWhite(a.background, 0.32 - 0.20 * s);
@@ -290,12 +277,8 @@ export function applyAppearance(a: Appearance): void {
     const s = a.intensity / 100;
     const to = (c: string) => { const [r, g, b] = hexToRgb(c); return [r, g, b] as [number, number, number]; };
     if (theme === 'dark') {
-      shaderBg = {
-        a: to(mixDark(a.background, 0.86 - 0.10 * s)),
-        b: to(mixDark(a.background, 0.90 - 0.08 * s)),
-        mid: to(mixDark(a.background, 0.92 - 0.06 * s)),
-        bottom: to(mixDark(a.background, 0.95 - 0.04 * s)),
-      };
+      // 深色锁纯黑：折射玻璃层的背景采样同样给纯黑
+      shaderBg = { a: [0, 0, 0], b: [0, 0, 0], mid: [0, 0, 0], bottom: [0, 0, 0] };
     } else {
       shaderBg = {
         a: to(mixWhite(a.background, 0.10 - 0.10 * s)),
