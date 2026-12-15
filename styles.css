@@ -2622,31 +2622,6 @@ html[data-win-controls='mac'] .resize-zone.s  { bottom: 1px; left: 24px; height:
 html[data-win-controls='mac'] .resize-zone.w  { top: 24px; left: 1px; width: 9px; bottom: 24px; cursor: ew-resize; }
 html[data-win-controls='win'] .resize-zone { display: block; }
 
-/* ── 聊天输入栏：表情按钮 ── */
-.chat-emoji-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.chat-emoji-btn:hover {
-  background: rgba(var(--w-rgb), 0.72);
-  color: var(--text);
-  transform: scale(1.08);
-}
-.chat-emoji-btn.open {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
-}
-
 /* ── 表情面板（向上弹出，最近使用 + 全部表情） ── */
 .emoji-panel {
   position: absolute;
@@ -2738,7 +2713,6 @@ html[data-win-controls='win'] .resize-zone { display: block; }
 }
 
 /* ── 深色模式表情面板/按钮适配 ── */
-html[data-theme='dark'] .chat-emoji-btn:hover { background: rgba(255, 255, 255, 0.14); color: var(--text); }
 html[data-theme='dark'] .emoji-panel {
   background: linear-gradient(180deg, rgba(var(--w-rgb), 0.97), rgba(var(--w-rgb), 0.82));
 }

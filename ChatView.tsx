@@ -510,13 +510,7 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
                 title="发送文件、语音等"
                 aria-label="更多功能"
               >＋</button>
-              <button
-                className={`chat-emoji-btn ${emojiOpen ? 'open' : ''}`}
-                onClick={(e) => { e.stopPropagation(); setEmojiOpen((v) => !v); setPlusOpen(false); }}
-                title="表情"
-                aria-label="表情"
-              ><Icon name="emoji" size={19} /></button>
-              {/* 表情面板：最近使用 + 全部表情（抖音官方顺序） */}
+              {/* 表情面板：最近使用 + 全部表情（抖音官方顺序），仅从「＋」菜单进入 */}
               {emojiOpen && (
                 <div className="emoji-panel" onClick={(e) => e.stopPropagation()}>
                   <div className="emoji-panel-scroll">
