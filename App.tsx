@@ -98,6 +98,9 @@ export default function App() {
   const [showEncSetup, setShowEncSetup] = useState(false);
   const [hasEncSecret, setHasEncSecret] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Contact | null>(null);
+  /** 选中尚未通过好友申请的局域网设备：弹「发送好友申请」提示，不进入聊天界面 */
+  const [reqTarget, setReqTarget] = useState<Contact | null>(null);
+  const [reqSent, setReqSent] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [runtime, setRuntime] = useState<{ version: string; isPortable: boolean }>({ version: '', isPortable: false });
@@ -207,6 +210,16 @@ export default function App() {
 
   const friends = useMemo(() => contacts.filter((c) => !c.lan), [contacts]);
   const lan = useMemo(() => contacts.filter((c) => c.lan), [contacts]);
+
+  /** 选中联系人：未通过好友申请的局域网设备不进聊天界面，先弹「发送好友申请」提示 */
+  const pickContact = (c: Contact) => {
+    if (c.friend === false) {
+      setReqSent(false);
+      setReqTarget(c);
+      return;
+    }
+    setSelectedId(c.id);
+  };
 
   const sendFile = async (filePath: string, opts?: { kind?: 'voice'; secs?: number }): Promise<boolean> => {
     if (!selectedId) return false;
@@ -401,7 +414,7 @@ export default function App() {
                 key={c.id}
                 c={c}
                 active={selectedId === c.id}
-                onSelect={() => setSelectedId(c.id)}
+                onSelect={() => pickContact(c)}
                 onRemove={() => setRemoveTarget(c)}
               />
             ))}
@@ -411,7 +424,7 @@ export default function App() {
                 key={c.id}
                 c={c}
                 active={selectedId === c.id}
-                onSelect={() => setSelectedId(c.id)}
+                onSelect={() => pickContact(c)}
               />
             ))}
             {friends.length === 0 && lan.length === 0 && (
@@ -453,7 +466,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v6.1.8.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.1.9.0'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -493,6 +506,31 @@ export default function App() {
         requests={requests}
         onRespond={respondRequest}
         onClose={() => setShowRequests(false)}
+      />
+      <ConfirmDialog
+        open={!!reqTarget}
+        title={`「${reqTarget?.name || ''}」还不是你的好友`}
+        description={reqSent
+          ? '好友申请已发送，对方同意后才能进入聊天。'
+          : '好友申请通过前不能进入聊天界面。需要先发送好友申请，等对方同意。'}
+        confirmText={reqSent ? '知道了' : '发送好友申请'}
+        cancelText={reqSent ? '关闭' : '取消'}
+        onCancel={() => { setReqTarget(null); setReqSent(false); }}
+        onConfirm={async () => {
+          if (!reqTarget) return;
+          if (reqSent) { setReqTarget(null); setReqSent(false); return; }
+          const r = await (window.api as any).connectPeer(reqTarget.id).catch(() => null);
+          if (r?.success) {
+            if (r.pending) {
+              setReqSent(true);
+            } else {
+              setReqTarget(null);
+              setSelectedId(reqTarget.id);
+            }
+          } else {
+            alert(r?.error || '连接失败，对方可能不在线');
+          }
+        }}
       />
       <ConfirmDialog
         open={!!removeTarget}

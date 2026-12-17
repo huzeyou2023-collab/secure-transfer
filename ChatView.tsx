@@ -39,21 +39,64 @@ const StatusTag: React.FC<{ status: ChatMessage['status'] }> = ({ status }) => {
   return <span className="msg-tag tag-failed">发送失败</span>;
 };
 
-/** 语音气泡：微信式麦克风图标 + 时长；双击用系统默认方式打开对应的 WAV 文件 */
+/** 语音内置播放器：模块级单例，同时只播一条；订阅集合让各气泡同步播放状态 */
+const voiceCbs = new Set<(id: string | null) => void>();
+let voiceAudio: HTMLAudioElement | null = null;
+let voiceId: string | null = null;
+
+function toFileUrl(p: string): string {
+  const parts = p.split(/[\\/]/);
+  const head = parts.shift() || '';
+  return 'file:///' + head + '/' + parts.map(encodeURIComponent).join('/');
+}
+
+function stopVoice(): void {
+  if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; }
+  if (voiceId !== null) {
+    voiceId = null;
+    voiceCbs.forEach((cb) => cb(null));
+  }
+}
+
+function toggleVoice(msg: ChatMessage): void {
+  if (!msg.file) return;
+  if (voiceId === msg.id) { stopVoice(); return; }
+  stopVoice();
+  const a = new Audio();
+  a.onended = () => { if (voiceId === msg.id) stopVoice(); };
+  a.onerror = () => { if (voiceId === msg.id) stopVoice(); };
+  a.src = toFileUrl(msg.file);
+  voiceAudio = a;
+  voiceId = msg.id;
+  voiceCbs.forEach((cb) => cb(msg.id));
+  a.play().catch(() => stopVoice());
+}
+
+/** 语音气泡：微信式——单击内置播放，播放中显示声波动画与时长，不跳系统播放器 */
 const VoiceBubble: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
   const time = new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const mine = msg.dir === 'out';
-  const open = async () => {
-    if (!msg.file) return;
-    const r = await (window.api as any).openPath(msg.file);
-    if (!r?.success) alert('语音文件不存在或已被清理');
-  };
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    const cb = (id: string | null) => setPlaying(id === msg.id);
+    voiceCbs.add(cb);
+    return () => {
+      voiceCbs.delete(cb);
+      if (voiceId === msg.id) stopVoice();
+    };
+  }, [msg.id]);
   return (
     <div className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
-      <div className="bubble voice" onDoubleClick={open} title="双击打开语音文件">
+      <div
+        className={`bubble voice${playing ? ' playing' : ''}`}
+        onClick={() => toggleVoice(msg)}
+        title={playing ? '停止播放' : '播放语音'}
+      >
         {!mine && <div className="bubble-name">{msg.name}</div>}
         <div className="voice-body" style={{ width: Math.min(96 + (msg.secs || 0) * 4, 230) }}>
-          <span className="voice-icon"><Icon name="mic" size={16} /></span>
+          <span className="voice-icon">
+            {playing ? <span className="voice-bars"><i /><i /><i /></span> : <Icon name="mic" size={16} />}
+          </span>
           <span className="voice-secs">{msg.secs || 0}″</span>
         </div>
         <div className="bubble-meta">

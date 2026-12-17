@@ -6,6 +6,8 @@ export interface Contact {
   online: boolean;
   /** 正在建立连接（界面显示“连接中…”） */
   connecting?: boolean;
+  /** 是否为已通过申请的好友（false = 局域网设备，需先发送好友申请） */
+  friend?: boolean;
   lan?: boolean;
   fp?: string;
   /** 该好友是否单独设置了自定义密钥 */
@@ -87,7 +89,7 @@ declare global {
       getSelf(): Promise<{ id: string; name: string }>;
       getContacts(): Promise<Contact[]>;
       addFriend(host: string, port: number, key?: string): Promise<{ success: boolean; error?: string; pending?: boolean }>;
-      connectPeer(id: string): Promise<{ success: boolean; error?: string }>;
+      connectPeer(id: string): Promise<{ success: boolean; pending?: boolean; error?: string }>;
       removeFriend(id: string): Promise<any>;
       renameFriend(id: string, name: string): Promise<any>;
       sendText(peerId: string, text: string): Promise<any>;

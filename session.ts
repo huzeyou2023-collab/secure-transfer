@@ -45,6 +45,8 @@ export interface Contact {
   /** 正在尝试建立连接（界面显示“连接中…”） */
   connecting?: boolean;
   lan?: boolean;
+  /** 是否为已通过申请的好友（false = 局域网设备，选中时先弹发送申请提示） */
+  friend?: boolean;
   fp?: string;
   /** 该好友是否单独设置了自定义密钥 */
   hasCustomKey?: boolean;
@@ -242,6 +244,7 @@ export class PeerManager extends EventEmitter {
       !this.conns.has(id) && (this.dialing.has(id) || now - (this.lastDialAttempt.get(id) || 0) < 2500);
     const out: Contact[] = this.contacts.map((c) => ({
       ...c,
+      friend: true,
       online: this.conns.has(c.id),
       connecting: connectingOf(c.id),
       hasCustomKey: !!c.pskSeed,
@@ -253,6 +256,7 @@ export class PeerManager extends EventEmitter {
       if (!friendIds.has(p.id)) {
         out.push({
           ...p,
+          friend: false,
           online: this.conns.has(p.id),
           connecting: connectingOf(p.id),
           lan: true,
