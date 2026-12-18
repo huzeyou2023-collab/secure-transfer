@@ -5,6 +5,8 @@ import { SettingsView } from './components/SettingsView';
 import { AddFriendModal } from './components/AddFriendModal';
 import { FriendRequestModal } from './components/FriendRequestModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { CountdownDialog } from './components/CountdownDialog';
+import { UpdateDialog, type UpdateInfoLike } from './components/UpdateDialog';
 import { IntroOverlay } from './components/IntroOverlay';
 import { EncSetupModal } from './components/EncSetupModal';
 import { applyAppearance, normalizeAppearance } from './appearance';
@@ -114,6 +116,13 @@ export default function App() {
   const [winControls, setWinControls] = useState<'mac' | 'win'>('mac');
   /** 传输中心（断点续传与进行中传输）面板开关 */
   const [transferCenterOpen, setTransferCenterOpen] = useState(false);
+  /** 界面模式切换后的一次性提示 / 更新弹窗 */
+  const [notice, setNotice] = useState('');
+  const [upd, setUpd] = useState<UpdateInfoLike | null>(null);
+  const [updOpen, setUpdOpen] = useState(false);
+  const [updBusy, setUpdBusy] = useState(false);
+  const [updPct, setUpdPct] = useState<number | null>(null);
+  const [updErr, setUpdErr] = useState('');
 
   const activeTransfers = transfers.filter((t) => t.status === 'waiting' || t.status === 'transferring');
   const finishedTransfers = transfers.filter((t) => t.status === 'done' || t.status === 'failed' || t.status === 'rejected').slice(-5);
@@ -191,6 +200,40 @@ export default function App() {
     const timer = setInterval(load, 9000);
     return () => { alive = false; clearInterval(timer); };
   }, []);
+
+  // 界面模式提示（切换后一次性）+ 更新检测结果（启动检测与定时检测由主进程推送）
+  useEffect(() => {
+    const api = window.api as any;
+    api.getModeInfo?.().then((m: any) => {
+      if (!m) return;
+      if (m.notice === 'simple') setNotice('已切换到简易模式。完整界面代码已删除，如需恢复请在「设置 → 运行偏好」中重新联网下载。');
+      else if (m.notice === 'full') setNotice('已切换到完整模式，界面已重新加载。');
+      else if (m.notice === 'missing') setNotice('完整界面资源缺失或与当前版本不匹配，已自动切回简易模式。请在「设置 → 运行偏好」中重新下载完整界面。');
+      if (m.update?.hasUpdate) { setUpd(m.update); setUpdOpen(true); }
+    }).catch(() => { /* 忽略 */ });
+    api.onUpdate?.((info: any) => { setUpd(info); setUpdErr(''); setUpdOpen(true); });
+    api.onUpdateProgress?.((p: any) => setUpdPct(p.percent));
+  }, []);
+
+  const checkUpdate = async () => {
+    setUpdErr('');
+    setUpdBusy(false);
+    setUpdPct(null);
+    const info = await (window.api as any).checkUpdate();
+    setUpd(info);
+    setUpdOpen(true);
+  };
+
+  const startUpdate = async () => {
+    setUpdBusy(true);
+    setUpdPct(0);
+    setUpdErr('');
+    const r = await (window.api as any).downloadUpdate();
+    if (!r?.ok) {
+      setUpdBusy(false);
+      setUpdErr(r?.error || '下载失败');
+    }
+  };
 
   const copy = async (label: string, value: string) => {
     if (!value) return;
@@ -466,7 +509,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v6.1.9.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.2.0.0'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -559,6 +602,7 @@ export default function App() {
           }}
           onProfileSaved={refreshSelf}
           onSendKeyChange={(mode) => setSendKey(mode)}
+          onCheckUpdate={() => void checkUpdate()}
         />
       )}
       {showIntro && (
@@ -580,6 +624,24 @@ export default function App() {
             if (s) setHasEncSecret(!!s.hasEncSecret);
           }).catch(() => { /* 忽略 */ });
         }}
+      />
+      {/* 界面模式切换后的一次性提示：只剩「关闭」 */}
+      <CountdownDialog
+        open={!!notice}
+        single
+        title="界面模式"
+        description={notice}
+        onCancel={() => setNotice('')}
+        onConfirm={() => setNotice('')}
+      />
+      <UpdateDialog
+        open={updOpen}
+        info={upd}
+        busy={updBusy}
+        progress={updPct}
+        error={updErr}
+        onUpdate={() => void startUpdate()}
+        onClose={() => setUpdOpen(false)}
       />
     </div>
   );

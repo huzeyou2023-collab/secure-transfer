@@ -1,0 +1,139 @@
+/* 简易模式：Windows 原生风格。无动画、无阴影、无毛玻璃、无渐变，纯色高对比 */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+  font-size: 13px;
+  color: #000;
+  background: #fff;
+  user-select: none;
+  cursor: default;
+}
+button, input, select, textarea { font: inherit; color: #000; }
+
+.lite-btn {
+  border: 1px solid #8a8a8a;
+  background: #f0f0f0;
+  padding: 3px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lite-btn:hover { background: #e5f1fb; border-color: #0078d7; }
+.lite-btn.primary { background: #0078d7; border-color: #005a9e; color: #fff; }
+.lite-btn.primary:hover { background: #106ebe; }
+.lite-btn:disabled { background: #f5f5f5; border-color: #ccc; color: #999; cursor: default; }
+.lite-input, select, textarea { border: 1px solid #8a8a8a; background: #fff; padding: 3px 5px; }
+textarea { resize: none; user-select: text; }
+.flex1 { flex: 1; min-width: 0; }
+.err { color: #c00; margin: 4px 0; }
+
+/* 整体布局 */
+.lite-root { display: flex; height: 100%; }
+.lite-side { width: 250px; flex: none; border-right: 1px solid #999; background: #f7f7f7; display: flex; flex-direction: column; }
+.lite-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.side-top { padding: 6px 8px; border-bottom: 1px solid #999; background: #e8e8e8; }
+.side-top .name { font-weight: 700; }
+.side-top .ver { color: #444; font-size: 12px; }
+.side-actions { display: flex; gap: 6px; padding: 6px 8px; border-bottom: 1px solid #ccc; }
+.side-list { flex: 1; overflow: auto; }
+.side-sec { padding: 4px 8px; font-weight: 700; background: #e8e8e8; border-bottom: 1px solid #ccc; }
+.side-empty { padding: 10px 8px; color: #444; line-height: 1.6; }
+.side-net { border-top: 1px solid #999; padding: 6px 8px; font-size: 12px; line-height: 1.7; }
+.side-net .ip { cursor: pointer; text-decoration: underline; color: #0b57d0; word-break: break-all; }
+
+.contact { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid #e0e0e0; cursor: pointer; }
+.contact:hover { background: #e5f1fb; }
+.contact.active { background: #cde8ff; }
+.contact .dot { width: 9px; height: 9px; border-radius: 50%; background: #999; flex: none; }
+.contact.on .dot { background: #0a7d0a; }
+.contact.wait .dot { background: #b8860b; }
+.contact-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-tag { font-size: 11px; color: #444; border: 1px solid #999; padding: 0 3px; background: #fff; }
+.contact-del { border: 1px solid #999; background: #fff; cursor: pointer; padding: 0 6px; line-height: 16px; }
+.contact-del:hover { background: #c00; color: #fff; border-color: #900; }
+
+/* 聊天区 */
+.chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.chat-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #999; background: #f0f0f0; flex-wrap: wrap; }
+.chat-name { font-size: 14px; }
+.chat-state { color: #444; }
+.chat-state.on { color: #0a7d0a; font-weight: 700; }
+.chat-state.wait { color: #b8860b; }
+.chat-addr { color: #0b57d0; text-decoration: underline; cursor: pointer; }
+.chat-banner { padding: 4px 8px; background: #fff8dc; border-bottom: 1px solid #ccc; color: #333; }
+.chat-list { flex: 1; overflow: auto; padding: 4px 0; background: #fff; user-select: text; }
+.chat-empty { padding: 16px 8px; color: #444; }
+.chat-fail { padding: 2px 8px; color: #c00; }
+
+.msg { padding: 2px 8px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.msg.mine { background: #f0f6ff; }
+.msg-time { color: #555; margin-right: 6px; font-size: 12px; }
+.msg-who { font-weight: 700; margin-right: 6px; }
+.msg.mine .msg-who { color: #0b57d0; }
+.msg.theirs .msg-who { color: #006400; }
+.msg-status { margin-left: 6px; font-size: 12px; color: #555; }
+.msg-status.failed { color: #c00; }
+.msg-link { color: #0b57d0; text-decoration: underline; cursor: pointer; }
+.emoji-inline { width: 20px; height: 20px; vertical-align: -4px; }
+
+.chat-transfers { border-top: 1px solid #ccc; padding: 4px 8px; background: #f7f7f7; }
+.tr { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+.tr-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-pct { width: 90px; text-align: right; }
+progress { width: 140px; height: 12px; }
+
+.chat-pending { border-top: 1px solid #ccc; padding: 4px 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid #999; background: #fff; padding: 1px 4px 1px 6px; }
+.chip button { border: 0; background: transparent; cursor: pointer; color: #c00; padding: 0 4px; }
+
+.chat-input { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid #999; align-items: flex-end; }
+.chat-tools { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.chat-text { flex: 1; min-width: 120px; height: 46px; }
+.rec-dot { width: 9px; height: 9px; border-radius: 50%; background: #c00; display: inline-block; }
+.chat-hint { padding: 2px 8px 5px; color: #444; font-size: 12px; border-top: 1px solid #e0e0e0; }
+
+.emoji-panel { border-top: 1px solid #999; background: #f7f7f7; padding: 6px 8px; max-height: 190px; overflow: auto; }
+.emoji-sec { font-weight: 700; margin: 4px 0; }
+.emoji-grid { display: flex; flex-wrap: wrap; gap: 2px; }
+.emoji-cell { border: 1px solid transparent; background: transparent; padding: 2px; cursor: pointer; }
+.emoji-cell:hover { border-color: #0078d7; background: #e5f1fb; }
+.emoji-cell img { width: 26px; height: 26px; display: block; }
+
+/* 设置页 */
+.lite-set { flex: 1; overflow: auto; padding: 10px 16px 20px; }
+.lite-h { font-weight: 700; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #999; }
+.lite-h:first-child { margin-top: 4px; }
+.lite-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+.lite-row > label { min-width: 92px; color: #333; }
+.lite-note { background: #f7f7f7; border: 1px solid #ccc; padding: 6px 8px; margin: 6px 0; line-height: 1.7; color: #222; }
+.lite-set-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #999; background: #f0f0f0; }
+
+/* 模式选择卡片（两项、单选圈在左、标题 + 浅底说明） */
+.mode-cards { border: 1px solid #999; background: #fff; }
+.mode-card { display: flex; gap: 10px; padding: 10px 12px; cursor: pointer; }
+.mode-card:hover { background: #f5f9ff; }
+.mode-card.active { background: #f0f6ff; }
+.mode-divider { border-top: 1px solid #ddd; }
+.mode-radio { width: 16px; height: 16px; border: 2px solid #666; border-radius: 50%; flex: none; margin-top: 2px; position: relative; }
+.mode-radio.on { border-color: #0078d7; }
+.mode-radio.on::after { content: ''; position: absolute; inset: 2px; border-radius: 50%; background: #0078d7; }
+.mode-body { flex: 1; min-width: 0; }
+.mode-title { font-weight: 700; margin-bottom: 4px; }
+.mode-desc { color: #333; background: #f5f5f5; padding: 6px 8px; line-height: 1.7; }
+.mode-warn { margin-top: 8px; padding: 6px 8px; border: 1px solid #c00; background: #fff5f5; color: #900; line-height: 1.7; }
+.mode-progress { margin-top: 4px; color: #000; font-weight: 700; }
+
+/* 弹窗（倒计时确认 / 更新 / 申请等） */
+.cd-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.cd-card { background: #fff; border: 1px solid #666; width: 440px; max-width: 92vw; padding: 14px 16px; }
+.cd-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+.cd-desc { line-height: 1.7; }
+.cd-notes { margin-top: 8px; padding: 6px 8px; background: #f5f5f5; border: 1px solid #ddd; white-space: pre-wrap; max-height: 170px; overflow: auto; }
+.cd-progress { margin-top: 8px; font-weight: 700; }
+.cd-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.cd-btn { border: 1px solid #8a8a8a; background: #f0f0f0; padding: 4px 16px; cursor: pointer; }
+.cd-btn:hover { background: #e5f1fb; border-color: #0078d7; }
+.cd-btn.primary { background: #0078d7; border-color: #005a9e; color: #fff; }
+.cd-btn.danger { background: #c42b1c; border-color: #8f1f14; color: #fff; }
+.cd-btn:disabled { background: #f5f5f5; border-color: #ccc; color: #999; cursor: default; }

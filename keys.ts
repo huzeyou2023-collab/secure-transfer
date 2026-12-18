@@ -116,15 +116,39 @@ export function deriveSessionKeys(
   s2: Buffer,
   strength: Strength,
   psk: Buffer | null,
-): { kCs: AesLayer[]; kSc: AesLayer[] } {
+): {
+  kCs: AesLayer[]; kSc: AesLayer[];
+  matCs: Buffer; matSc: Buffer; seedCs: Buffer; seedSc: Buffer;
+} {
   const master = crypto.createHash('sha512').update(Buffer.concat([s1, s2])).digest();
   const ikm = psk ? Buffer.concat([master, psk]) : master;
   const salt = `${PROTO}|${strength}|${psk ? 'psk' : 'plain'}`;
   const n = strength / 8;
+  const matCs = hkdf(ikm, salt, 'client->server', n);
+  const matSc = hkdf(ikm, salt, 'server->client', n);
   return {
-    kCs: toLayers(hkdf(ikm, salt, 'client->server', n), strength),
-    kSc: toLayers(hkdf(ikm, salt, 'server->client', n), strength),
+    kCs: toLayers(matCs, strength),
+    kSc: toLayers(matSc, strength),
+    matCs,
+    matSc,
+    seedCs: hkdf(ikm, salt, 'text-seed|client->server', 32),
+    seedSc: hkdf(ikm, salt, 'text-seed|server->client', 32),
   };
+}
+
+/**
+ * 文本独立通道的密钥材料。
+ * mode 0..100：0 = 完全走与文件相同的通道（由调用方直接复用主通道），
+ * 1..100 = 独立通道，独立材料占比按 mode 线性增长，100 为全独立。
+ */
+export function textMaterial(shared: Buffer, seed: Buffer, strength: Strength, mode: number): Buffer {
+  const m = Math.min(100, Math.max(1, Math.round(mode)));
+  const n = strength / 8;
+  const indep = hkdf(seed, PROTO, 'text-indep', n);
+  const mix = Buffer.alloc(n);
+  const cut = Math.min(n, Math.max(1, Math.round((n * m) / 100)));
+  for (let i = 0; i < n; i++) mix[i] = i < cut ? indep[i] : shared[i];
+  return hkdf(mix, PROTO, `text|${m}`, n);
 }
 
 /** 供界面显示／日志使用的强度说明 */

@@ -17,6 +17,9 @@ import * as path from 'path';
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const BLOCK = 128;
+/** 单张表最多承载 128 个 Base32 符号（约 80 字节）；超出改走文件通道，不做豪密二次加密 */
+const TABLE_CHARS = BLOCK;
+const PLAIN_PREFIX = 'H2P.';
 const LOW = 64;
 const STALE_MS = 7 * 864e5;
 
@@ -238,8 +241,14 @@ export function createBook(): HaoMiBook {
   return { alpha: '', seed: own.seed, id: own.id, g: own.g, i: own.i, span: own.span };
 }
 
+/** 单张豪密表是否放得下这段文字 */
+export function haomiFitsTable(text: string): boolean {
+  return base32Encode(Buffer.from(text, 'utf-8')).length <= TABLE_CHARS;
+}
+
 /** 文字 → 豪密密文 */
 export function haomiEncipher(text: string, book: HaoMiBook): string {
+  if (!haomiFitsTable(text)) return PLAIN_PREFIX + text;
   if (!book.id) {
     // v1 旧册：固定底本 + 固定乱码表
     if (book.alpha.length !== 32 || new Set(book.alpha.split('')).size !== 32) {
@@ -300,6 +309,7 @@ export function haomiEncipher(text: string, book: HaoMiBook): string {
 
 /** 豪密密文 → 文字 */
 export function haomiDecipher(cipher: string, book: HaoMiBook): string {
+  if (cipher.startsWith(PLAIN_PREFIX)) return cipher.slice(PLAIN_PREFIX.length);
   if (cipher.startsWith('H2.')) {
     const p = cipher.split('.');
     if (p.length !== 6) throw new Error('无效的豪密密文');

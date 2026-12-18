@@ -13,6 +13,8 @@ import {
 import type { NetworkInfo, SendKeyMode, EncryptionStrength } from '../types';
 import { DEFAULT_ENCRYPTION_STRENGTH, ENCRYPTION_STRENGTHS } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
+import { CountdownDialog } from './CountdownDialog';
+import { ModeSelect } from './ModeSelect';
 import { Icon, type IconName, ShieldGlyph } from './Icons';
 
 interface Props {
@@ -20,6 +22,8 @@ interface Props {
   onClose: () => void;
   onProfileSaved: () => void;
   onSendKeyChange: (mode: SendKeyMode) => void;
+  /** 手动检查更新（弹窗由外层统一展示） */
+  onCheckUpdate?: () => void;
 }
 
 type Tab = 'profile' | 'appearance' | 'encryption' | 'runtime' | 'about';
@@ -114,7 +118,7 @@ const AppearancePreview: React.FC<{ ap: Appearance }> = ({ ap }) => {
   );
 };
 
-export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, onSendKeyChange }) => {
+export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, onSendKeyChange, onCheckUpdate }) => {
   const [tab, setTab] = useState<Tab>('profile');
   const [nick, setNick] = useState(self.name);
   const [avatar, setAvatar] = useState(self.avatar || '');
@@ -145,6 +149,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [darkNoticeOff, setDarkNoticeOff] = useState(false);
   const [darkNoticeOpen, setDarkNoticeOpen] = useState(false);
   const [darkNoticeNoMore, setDarkNoticeNoMore] = useState(false);
+  /** 界面模式：简易（默认）/ 完整（需联网下载资源包） */
+  const [simple, setSimple] = useState(true);
+  const [fullReady, setFullReady] = useState(false);
+  const [modeBusy, setModeBusy] = useState(false);
+  const [modePct, setModePct] = useState<number | null>(null);
+  const [modeErr, setModeErr] = useState('');
+  const [modeAsk, setModeAsk] = useState<null | 'simple' | 'full'>(null);
   const apRef = useRef<Appearance>(DEFAULT_APPEARANCE);
   const saveTimer = useRef<number | undefined>(undefined);
 
@@ -188,6 +199,32 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
       window.clearTimeout(saveTimer.current);
     };
   }, []);
+
+  // 界面模式：读取当前模式与完整界面资源是否就绪；下载进度由主进程推送
+  useEffect(() => {
+    const api = window.api as any;
+    api.getModeInfo?.().then((m: any) => {
+      if (!m) return;
+      setSimple(m.simpleMode !== false);
+      setFullReady(!!m.fullUiReady);
+    }).catch(() => { /* 忽略 */ });
+    api.onModeProgress?.((p: any) => setModePct(p.percent));
+  }, []);
+
+  /** 切换界面模式：成功后主进程重启应用（下载完整界面资源包时先等待下载完成） */
+  const applyMode = async () => {
+    const toSimple = modeAsk === 'simple';
+    setModeAsk(null);
+    setModeBusy(true);
+    setModePct(0);
+    setModeErr('');
+    const r = await (window.api as any).setMode(toSimple);
+    if (!r?.success) {
+      setModeBusy(false);
+      setModePct(null);
+      setModeErr(r?.error || '切换失败');
+    }
+  };
 
   const persistProfile = async (nextNick: string, nextAvatar: string) => {
     setSaving(true);
@@ -352,7 +389,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v6.1.9.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.2.0.0'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -663,6 +700,24 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </>
                 )}
 
+                <div className="settings-section-title">界面模式</div>
+                <ModeSelect
+                  simple={simple}
+                  fullReady={fullReady}
+                  busy={modeBusy}
+                  progress={modePct}
+                  onPick={(s) => { setModeErr(''); setModeAsk(s ? 'simple' : 'full'); }}
+                />
+                {modeErr && <div className="settings-hint">{modeErr}</div>}
+
+                <div className="settings-section-title">程序更新</div>
+                <div className="settings-reset-row">
+                  <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
+                  <div className="settings-hint-inline">
+                    当前 {runtime.version || 'v6.2.0.0'} · 自动检测：启动后检测一次，之后每 6 小时检测一次；发现新版本自动弹窗，点「立即更新」直接下载并安装。
+                  </div>
+                </div>
+
                 <div className="settings-section-title">缓存</div>
                 <div className="settings-reset-row">
                   {!cacheConfirm ? (
@@ -706,13 +761,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.1.9.0'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.2.0.0'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
                 </div>
                 <div className="settings-hint">
-                  版本号采用 4 位格式（当前 v6.1.9.0）。后续每次更新按改动幅度递增版本号。
+                  版本号采用 4 位格式（当前 v6.2.0.0）。后续每次更新按改动幅度递增版本号。
                 </div>
               </>
             )}
@@ -764,6 +819,29 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
           </div>
         </div>
       )}
+      {/* 切换到简易模式：必须等满 5 秒才能确认（会删除完整界面代码，不可恢复） */}
+      <CountdownDialog
+        open={modeAsk === 'simple'}
+        seconds={5}
+        danger
+        title="切换到简易模式？"
+        description="完整界面的全部代码将被删除，且不可恢复；之后若要恢复，只能重新联网下载。确认前请确认已不需要完整界面。"
+        confirmText="删除并切换"
+        onCancel={() => setModeAsk(null)}
+        onConfirm={() => void applyMode()}
+      />
+      {/* 切换到完整模式：联网下载资源包后自动重启 */}
+      <CountdownDialog
+        open={modeAsk === 'full'}
+        seconds={0}
+        title="切换到完整模式？"
+        description={fullReady
+          ? '完整界面已下载，切换后程序会重新加载界面。'
+          : '将从网络下载完整界面资源包，下载完成后程序会自动重启并切换。'}
+        confirmText={fullReady ? '切换' : '下载并切换'}
+        onCancel={() => setModeAsk(null)}
+        onConfirm={() => void applyMode()}
+      />
     </div>
   );
 };

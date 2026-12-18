@@ -1,11 +1,11 @@
-安全传输 v6.1.9.0 源码与交付包
+安全传输 v6.2.0.0 源码与交付包
 ================================
 
 内容
 ----
 根目录
-  安全传输-安装程序-v6.1.9.0.exe    安装版（NSIS；静默安装参数 /S）
-  安全传输-便携版-v6.1.9.0.exe     便携版（解压即用，关窗即退；数据写在 exe 旁的 Data\ 与 下载\）
+  安全传输-安装程序-v6.2.0.0.exe    安装版（NSIS；静默安装参数 /S）
+  安全传输-便携版-v6.2.0.0.exe     便携版（解压即用，关窗即退；数据写在 exe 旁的 Data\ 与 下载\）
   构建说明.txt                       本文件
 源码\                              完整源码（不含 node_modules、release、dist）
 
@@ -22,9 +22,12 @@ Windows 10/11 x64，Node.js 18 及以上，npm 9 及以上
      $env:ELECTRON_BUILDER_CACHE = 'D:\.securetransfer-build\ecache'
 4. 打包：
      npm run dist:win
+   npm run build 会依次编译主进程、预加载、简易界面（dist\renderer-lite）与
+   完整界面（dist\renderer-full）；完整界面不进安装包，需按「完整界面资源仓库」
+   一节上传后应用才能切到完整模式。
    产物在 release\：
-     安全传输-安装程序-v6.1.9.0.exe
-     安全传输-便携版-v6.1.9.0.exe
+     安全传输-安装程序-v6.2.0.0.exe
+     安全传输-便携版-v6.2.0.0.exe
 
 常用命令
 --------
@@ -180,3 +183,35 @@ GPU 折射层）。v6.1.3.0 起按反馈暂时取消：设置页不再显示该�
 主题色，盾牌按底色明暗自适应（底深白盾、底浅深盾）。默认开机自启并最小化
 到托盘（设置「运行」页可关）。透明边距（悬浮阴影）的点击穿透由主进程轮询
 光标位置控制，鼠标移回 UI 区域即自动恢复，不会出现窗口无法操作的情况。
+
+简易模式（v6.2.0.0 起）
+--------
+安装版与便携版默认使用简易模式：Windows 原生风格界面，无气泡、主题、毛玻璃
+与任何动效，纯色高对比，渲染开销最低。聊天、文件、语音、表情、好友申请、
+传输、更新等功能与完整模式完全一致。
+切换入口：设置 → 运行偏好 → 界面模式（单选圈在左的两张卡片）。
+  切到简易模式：先弹 5 秒倒计时警告窗，确认按钮在倒计时结束前不可点；确认后
+    删除数据目录下的 full-ui\（完整界面代码），不可恢复，程序自动重启；重启后
+    只弹一个「关闭」按钮的提示窗，告知需重新联网下载才能恢复。
+  切到完整模式：从资源仓库下载完整界面资源包，校验 SHA-256 且版本号必须与
+    程序一致，解压到数据目录 full-ui\ 后程序自动重启加载。
+简易模式会关闭 GPU 硬件加速（软件渲染更省电）。
+
+自动更新（v6.2.0.0 起）
+--------
+启动后 8 秒自动检测一次，之后每 6 小时检测一次；设置「程序更新」可手动检查。
+检测到新版本自动弹窗，点「更新」即下载并安装：安装版下载后静默安装（/S），
+便携版把新版放到当前 exe 旁并启动。
+更新源优先 GitHub Releases API（huzeyou2023-collab/secure-transfer），资产走
+api.github.com 地址，github.com 不可达时仍可下载；失败时回落到资源仓库
+manifest.json 的 latest 字段。
+
+完整界面资源仓库（v6.2.0.0 起）
+--------
+完整界面不随安装包发布，运行时从 huzeyou2023-collab/secure-transfer-resources
+下载。仓库内容：manifest.json 与 full-ui-v<版本>.zip（zip 根目录必须是
+index.html）。manifest.json 字段：
+  fullUi  { version, url, sha256, size }
+  latest  { version, notes, installer, portable, installerSize, portableSize }
+发布新版本时：把 dist\renderer-full\ 打成 zip 并更新 manifest.json 的 fullUi
+（version 必须与 package.json 的 version 一致）与 latest。

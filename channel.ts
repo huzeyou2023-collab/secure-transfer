@@ -209,6 +209,8 @@ export class SecureChannel extends EventEmitter {
 
   /** 文本：mode 0 = 与文件同一通道；1..100 = 独立通道（占比递增） */
   sendText(payload: any, mode: number): void {
+    // 超长文字已由豪密层转为明文标记，必须走文件通道，避免再套文字层
+    if (payload?.t === 'TEXT' && typeof payload.text === 'string' && payload.text.startsWith('H2P.')) mode = 0;
     const m = Math.min(100, Math.max(0, Math.round(mode || 0)));
     if (m === 0 || !this.textKeys) {
       this.send({ json: payload });

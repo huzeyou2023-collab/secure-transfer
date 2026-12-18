@@ -29,10 +29,10 @@ function publicSettings(s: ReturnType<SettingsApi['getSettings']>) {
   return { ...rest, hasEncSecret: !!encSecret };
 }
 
-/** 渲染层不允许直接改加密字段（必须走 set-encryption，便于界面做二次确认） */
+/** 渲染层不允许直接改加密字段与界面模式字段（必须走 set-encryption / set-mode，便于界面做二次确认） */
 function stripEncryptionFields(s: any): any {
   if (!s || typeof s !== 'object') return {};
-  const { encStrength, encSecret, hasEncSecret, ...rest } = s;
+  const { encStrength, encSecret, hasEncSecret, simpleMode, modeNotice, ...rest } = s;
   return rest;
 }
 

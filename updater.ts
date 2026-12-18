@@ -1,0 +1,226 @@
+/**
+ * 联网模块：GitHub 更新检测 / 下载 / 安装，以及「完整界面」资源包下载解压。
+ * 更新源 1：huzeyou2023-collab/secure-transfer（Releases）
+ * 更新源 2：huzeyou2023-collab/secure-transfer-resources（manifest.json，含完整界面包与备用更新清单）
+ */
+import { app } from 'electron';
+import * as https from 'https';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+import * as crypto from 'crypto';
+import { spawn } from 'child_process';
+
+export const REPO_APP = 'huzeyou2023-collab/secure-transfer';
+export const REPO_RES = 'huzeyou2023-collab/secure-transfer-resources';
+const UA = 'secure-transfer-updater';
+
+export interface Progress { received: number; total: number; percent: number }
+
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  hasUpdate: boolean;
+  notes: string;
+  url: string;
+  /** 下载失败时的备用地址（GitHub 网页下载地址） */
+  fallbackUrl?: string;
+  size: number;
+  assetName: string;
+  source: string;
+  error?: string;
+}
+
+export function parseVer(v: string): number[] {
+  const nums = String(v || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  while (nums.length < 4) nums.push(0);
+  return nums.slice(0, 4);
+}
+
+/** a > b 返回 1，a < b 返回 -1，相等 0 */
+export function cmpVer(a: string, b: string): number {
+  const x = parseVer(a);
+  const y = parseVer(b);
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return 0;
+}
+
+function openUrl(url: string, headers: Record<string, string> = {}, redirects = 5, timeoutMs = 20000): Promise<import('http').IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { headers: { 'User-Agent': UA, ...headers }, timeout: timeoutMs }, (res) => {
+      const code = res.statusCode || 0;
+      if ([301, 302, 303, 307, 308].includes(code) && res.headers.location) {
+        res.resume();
+        if (redirects <= 0) { reject(new Error('重定向过多')); return; }
+        const next = new URL(res.headers.location, url).toString();
+        openUrl(next, headers, redirects - 1, timeoutMs).then(resolve, reject);
+        return;
+      }
+      if (code < 200 || code >= 300) {
+        res.resume();
+        reject(new Error('HTTP ' + code));
+        return;
+      }
+      resolve(res);
+    });
+    req.on('timeout', () => req.destroy(new Error('请求超时')));
+    req.on('error', reject);
+  });
+}
+
+export async function getJson(url: string): Promise<any> {
+  const res = await openUrl(url, { Accept: 'application/vnd.github+json' });
+  const chunks: Buffer[] = [];
+  for await (const c of res) chunks.push(c as Buffer);
+  return JSON.parse(Buffer.concat(chunks).toString('utf-8'));
+}
+
+export function downloadFile(url: string, dest: string, onProgress?: (p: Progress) => void, headers?: Record<string, string>): Promise<void> {
+  return new Promise((resolve, reject) => {
+    openUrl(url, headers || {}).then((res) => {
+      const total = Number(res.headers['content-length'] || 0);
+      let received = 0;
+      try { fs.mkdirSync(path.dirname(dest), { recursive: true }); } catch (e) { reject(e); return; }
+      const out = fs.createWriteStream(dest);
+      res.on('data', (c: Buffer) => {
+        received += c.length;
+        if (onProgress) onProgress({ received, total, percent: total ? Math.round((received / total) * 100) : 0 });
+      });
+      res.on('error', reject);
+      out.on('error', reject);
+      out.on('finish', () => out.close(() => resolve()));
+      res.pipe(out);
+    }, reject);
+  });
+}
+
+function safeName(name: string): string {
+  return name.replace(/[\\/:*?"<>|]/g, '_') || 'update.exe';
+}
+
+function decodeName(url: string): string {
+  try { return decodeURIComponent(url.split('/').pop() || ''); } catch { return url.split('/').pop() || ''; }
+}
+
+/** api.github.com 的发布资产要带二进制 Accept 头；其余地址不带 */
+function apiHeaders(url: string): Record<string, string> {
+  return /^https:\/\/api\.github\.com\//.test(url) ? { Accept: 'application/octet-stream' } : {};
+}
+
+/** 检测更新：优先 GitHub Releases API，失败则回落到资源仓库 manifest.json */
+export async function checkUpdate(isPortable: boolean): Promise<UpdateInfo> {
+  const current = app.getVersion();
+  const want = isPortable ? '便携版' : '安装程序';
+  const base: UpdateInfo = { current, latest: current, hasUpdate: false, notes: '', url: '', size: 0, assetName: '', source: 'none' };
+  try {
+    const rel = await getJson(`https://api.github.com/repos/${REPO_APP}/releases/latest`);
+    const latest = String(rel.tag_name || '').replace(/^v/i, '');
+    const asset = (rel.assets || []).find((a: any) => /\.exe$/i.test(String(a.name || '')) && String(a.name).includes(want));
+    if (!latest || !asset) throw new Error('发布包缺少' + want + '文件');
+    // 优先走 api.github.com 资产地址：github.com 在部分网络下不可达
+    const apiUrl = Number(asset.id) ? `https://api.github.com/repos/${REPO_APP}/releases/assets/${asset.id}` : '';
+    return {
+      current,
+      latest,
+      hasUpdate: cmpVer(latest, current) > 0,
+      notes: String(rel.body || '').slice(0, 600),
+      url: apiUrl || String(asset.browser_download_url),
+      fallbackUrl: apiUrl ? String(asset.browser_download_url) : '',
+      size: Number(asset.size) || 0,
+      assetName: String(asset.name),
+      source: 'github',
+    };
+  } catch (e: any) {
+    try {
+      const m = await getJson(`https://raw.githubusercontent.com/${REPO_RES}/main/manifest.json?t=${Date.now()}`);
+      const L = m?.latest;
+      const url = isPortable ? L?.portable : L?.installer;
+      if (!L?.version || !url) throw new Error('备用更新源不可用');
+      const latest = String(L.version).replace(/^v/i, '');
+      return {
+        current,
+        latest,
+        hasUpdate: cmpVer(latest, current) > 0,
+        notes: String(L.notes || '').slice(0, 600),
+        url: String(url),
+        size: Number(isPortable ? L.portableSize : L.installerSize) || 0,
+        assetName: decodeName(String(url)),
+        source: 'mirror',
+      };
+    } catch {
+      return { ...base, error: e?.message || '检测失败' };
+    }
+  }
+}
+
+/** 下载并启动安装：安装版静默安装（弹一次 UAC），便携版把新版放到 exe 旁边并启动 */
+export async function installUpdate(info: UpdateInfo, isPortable: boolean, onProgress?: (p: Progress) => void): Promise<{ ok: boolean; path?: string; error?: string }> {
+  const name = safeName(info.assetName);
+  const dest = path.join(os.tmpdir(), 'secure-transfer-update', name);
+  try {
+    try {
+      await downloadFile(info.url, dest, onProgress, apiHeaders(info.url));
+    } catch (e) {
+      if (!info.fallbackUrl) throw e;
+      await downloadFile(info.fallbackUrl, dest, onProgress);
+    }
+    if (isPortable) {
+      const portableDir = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
+      const target = path.join(portableDir, name);
+      fs.copyFileSync(dest, target);
+      spawn(target, [], { detached: true, stdio: 'ignore' }).unref();
+      return { ok: true, path: target };
+    }
+    spawn(dest, ['/S'], { detached: true, stdio: 'ignore' }).unref();
+    return { ok: true, path: dest };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || '下载失败' };
+  }
+}
+
+export interface FullUiInfo { version: string; url: string; sha256: string; size: number }
+
+export async function fetchFullUiInfo(): Promise<FullUiInfo> {
+  const m = await getJson(`https://raw.githubusercontent.com/${REPO_RES}/main/manifest.json?t=${Date.now()}`);
+  const f = m?.fullUi;
+  if (!f?.url) throw new Error('资源仓库未提供完整界面包');
+  return { version: String(f.version || '').replace(/^v/i, ''), url: String(f.url), sha256: String(f.sha256 || ''), size: Number(f.size) || 0 };
+}
+
+function expandZip(zip: string, dest: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const q = (s: string) => "'" + s.replace(/'/g, "''") + "'";
+    const p = spawn(ps, ['-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath ${q(zip)} -DestinationPath ${q(dest)} -Force`], { windowsHide: true });
+    let err = '';
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error('解压失败：' + (err.trim() || code)))));
+  });
+}
+
+/** 从资源仓库下载完整界面包并解压到 destDir（覆盖旧版本） */
+export async function installFullUi(destDir: string, appVersion: string, onProgress?: (p: Progress) => void): Promise<void> {
+  const want = appVersion.replace(/^v/i, '');
+  const info = await fetchFullUiInfo();
+  if (info.version && info.version !== want) throw new Error(`完整界面包为 v${info.version}，与当前程序 v${want} 不匹配`);
+  const zip = path.join(os.tmpdir(), `secure-transfer-full-ui-${Date.now()}.zip`);
+  const tmp = zip.replace(/\.zip$/, '');
+  try {
+    await downloadFile(info.url, zip, onProgress, apiHeaders(info.url));
+    if (info.sha256) {
+      const h = crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex');
+      if (h.toLowerCase() !== info.sha256.toLowerCase()) throw new Error('完整界面包校验失败');
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+    await expandZip(zip, tmp);
+    if (!fs.existsSync(path.join(tmp, 'index.html'))) throw new Error('完整界面包内容不完整');
+    fs.rmSync(destDir, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(destDir), { recursive: true });
+    fs.cpSync(tmp, destDir, { recursive: true });
+    fs.writeFileSync(path.join(destDir, 'version.json'), JSON.stringify({ version: want }));
+  } finally {
+    try { fs.rmSync(zip, { force: true }); } catch { /* 忽略 */ }
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* 忽略 */ }
+  }
+}

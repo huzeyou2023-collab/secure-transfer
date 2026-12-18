@@ -46,6 +46,21 @@ const api = {
   // 模式切换「立即重启」：保存设置后真正重启应用（app.relaunch + exit）
   restartApp: () => ipcRenderer.invoke('app-restart'),
 
+  // 界面模式（简易 / 完整）与自动更新
+  getModeInfo: () => ipcRenderer.invoke('get-mode-info'),
+  setMode: (simple: boolean) => ipcRenderer.invoke('set-mode', simple),
+  checkUpdate: () => ipcRenderer.invoke('check-update'),
+  downloadUpdate: () => ipcRenderer.invoke('download-update'),
+  onUpdate: (cb: (info: any) => void) => {
+    ipcRenderer.on('update:available', (_e, info) => cb(info));
+  },
+  onUpdateProgress: (cb: (p: any) => void) => {
+    ipcRenderer.on('update:progress', (_e, p) => cb(p));
+  },
+  onModeProgress: (cb: (p: any) => void) => {
+    ipcRenderer.on('mode:progress', (_e, p) => cb(p));
+  },
+
   onContacts: (cb: (list: any[]) => void) => {
     ipcRenderer.on('contacts:updated', (_e, list) => cb(list));
   },

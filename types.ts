@@ -88,7 +88,7 @@ declare global {
     api: {
       getSelf(): Promise<{ id: string; name: string }>;
       getContacts(): Promise<Contact[]>;
-      addFriend(host: string, port: number, key?: string): Promise<{ success: boolean; error?: string; pending?: boolean }>;
+      addFriend(host: string, port: number, key?: string, strength?: number): Promise<{ success: boolean; error?: string; pending?: boolean }>;
       connectPeer(id: string): Promise<{ success: boolean; pending?: boolean; error?: string }>;
       removeFriend(id: string): Promise<any>;
       renameFriend(id: string, name: string): Promise<any>;
@@ -131,6 +131,23 @@ declare global {
       setSelfProfile(name: string, avatar: string): Promise<any>;
       pickAvatar(): Promise<string>;
       setWindowControls(mode: 'mac' | 'win'): Promise<{ success: boolean }>;
+      /** 界面模式与更新信息（含一次性提示 notice：simple / full / missing） */
+      getModeInfo(): Promise<{
+        version: string;
+        isPortable: boolean;
+        simpleMode: boolean;
+        fullUiReady: boolean;
+        notice: string;
+        update: any;
+      }>;
+      setMode(simple: boolean): Promise<{ success: boolean; restarting?: boolean; error?: string }>;
+      checkUpdate(): Promise<any>;
+      downloadUpdate(): Promise<{ success?: boolean; ok?: boolean; error?: string }>;
+      onUpdate(cb: (info: any) => void): void;
+      onUpdateProgress(cb: (p: { received: number; total: number; percent: number }) => void): void;
+      onModeProgress(cb: (p: { received: number; total: number; percent: number }) => void): void;
+      /** 语音：录好的 WAV 存缓存，返回路径 */
+      saveVoice(peerId: string, b64: string, name: string): Promise<{ success: boolean; path?: string; size?: number; error?: string }>;
     };
   }
 }

@@ -7,13 +7,14 @@ import { PeerManager } from './secure/session';
 import { registerIpcHandlers } from './ipc-handlers';
 import { DEFAULT_STRENGTH, Strength, normalizeStrength, pskSeedFromPassword } from './secure/keys';
 import { cryptSecret, decryptSecret } from './util';
+import { checkUpdate, installUpdate, installFullUi, type UpdateInfo } from './updater';
 
 app.setName('安全传输');
 process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v6.1.9.0'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v6.2.0.0'; }
 })();
 
 interface AppearanceSettings {
@@ -67,6 +68,10 @@ interface AppSettings {
   onboardingDone: boolean;
   /** 深色模式纯黑提示：用户勾选「不再提示」后为 true */
   darkNoticeOff: boolean;
+  /** 简易模式：true = 原生极简界面（默认）；false = 完整界面（需从资源仓库下载） */
+  simpleMode: boolean;
+  /** 切换界面模式后下次启动要展示的一次性提示 */
+  modeNotice?: '' | 'simple' | 'full' | 'missing';
 }
 
 const DEFAULT_PHYSICS: PhysicsSettings = {
@@ -110,6 +115,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   textChannel: 100,
   onboardingDone: false,
   darkNoticeOff: false,
+  // 安装版与便携版默认都是简易模式：原生极简界面，完整界面需在设置里联网下载
+  simpleMode: true,
 };
 
 // 便携版：resources/app 下存在 portable.flag 或由 electron-builder portable 启动器注入环境变量。
@@ -148,6 +155,40 @@ let tray: Tray | null = null;
 let peers: PeerManager;
 let store: Store;
 let isQuitting = false;
+
+/** 最近一次更新检测结果 / 已通知过的版本（同一版本只弹一次） */
+let lastUpdate: UpdateInfo | null = null;
+let notifiedVersion = '';
+
+// 简易模式：关闭 GPU 硬件加速，软件渲染更省电、占用更低（必须在 ready 之前调用）
+(() => {
+  let simple = true;
+  try {
+    const raw = fs.readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf-8').replace(/^\uFEFF/, '');
+    simple = JSON.parse(raw).simpleMode !== false;
+  } catch { /* 首次启动无配置文件：按默认简易模式 */ }
+  if (simple) {
+    try { app.disableHardwareAcceleration(); } catch { /* 忽略 */ }
+  }
+})();
+
+/** 完整界面资源目录（放在 userData，可被用户态直接删除） */
+const fullUiDir = (): string => path.join(app.getPath('userData'), 'full-ui');
+
+function fullUiReady(): boolean {
+  try {
+    const dir = fullUiDir();
+    if (!fs.existsSync(path.join(dir, 'index.html'))) return false;
+    const v = JSON.parse(fs.readFileSync(path.join(dir, 'version.json'), 'utf-8'));
+    return String(v.version || '').replace(/^v/i, '') === app.getVersion().replace(/^v/i, '');
+  } catch {
+    return false;
+  }
+}
+
+function sendToRenderer(channel: string, payload?: unknown): void {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+}
 
 /** 手动最大化：透明无边框窗口原生 maximize 会盖住自动隐藏任务栏，改用「贴合工作区」代替 */
 let manualMaxBounds: Electron.Rectangle | null = null;
@@ -224,35 +265,62 @@ function applyAutoStart(on: boolean): void {
 
 async function createWindow(): Promise<BrowserWindow> {
   const settings = readSettings();
-  // mac 键模式与 Windows 键模式统一走透明无边框超椭圆窗口：
-  // 四角真透出桌面、外形由 CSS 绘制，窗口圆角全局由「窗口圆角」设置驱动；
-  // 区别只在顶栏按键：mac = 左侧自绘红绿灯，Windows = 右上自绘 —□× 三键。
-  mainWindow = new BrowserWindow({
-    // 窗口尺寸包含 44px 的透明边距（CSS --win-pad 左右各 22px），用于绘制真实悬浮投影；
-    // 实际内容区域约 1124×784。
-    width: 1168,
-    height: 828,
-    minWidth: 800,
-    minHeight: 580,
-    title: '安全传输',
-    icon: path.join(__dirname, '../../resources/icon.png'),
-    transparent: true,
-    frame: false,
-    backgroundColor: '#00000000',
-    hasShadow: false,
-    roundedCorners: true,
-    thickFrame: true,
-    webPreferences: {
-      preload: path.join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-
-  if (process.env.NODE_ENV === 'development') {
-    await mainWindow.loadURL('http://localhost:5173');
+  // 简易模式：Windows 原生边框 + 不透明纯色底 + 无阴影无圆角，界面全部由原生风格控件构成
+  const simple = settings.simpleMode !== false || !fullUiReady();
+  if (simple) {
+    mainWindow = new BrowserWindow({
+      width: 1000,
+      height: 660,
+      minWidth: 760,
+      minHeight: 500,
+      title: '安全传输',
+      icon: path.join(__dirname, '../../resources/icon.png'),
+      transparent: false,
+      frame: true,
+      backgroundColor: '#ffffff',
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: path.join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    if (process.env.NODE_ENV === 'development') {
+      await mainWindow.loadURL('http://localhost:5173/lite.html');
+    } else {
+      await mainWindow.loadFile(path.join(__dirname, '../renderer-lite/lite.html'));
+    }
   } else {
-    await mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+    // mac 键模式与 Windows 键模式统一走透明无边框超椭圆窗口：
+    // 四角真透出桌面、外形由 CSS 绘制，窗口圆角全局由「窗口圆角」设置驱动；
+    // 区别只在顶栏按键：mac = 左侧自绘红绿灯，Windows = 右上自绘 —□× 三键。
+    mainWindow = new BrowserWindow({
+      // 窗口尺寸包含 44px 的透明边距（CSS --win-pad 左右各 22px），用于绘制真实悬浮投影；
+      // 实际内容区域约 1124×784。
+      width: 1168,
+      height: 828,
+      minWidth: 800,
+      minHeight: 580,
+      title: '安全传输',
+      icon: path.join(__dirname, '../../resources/icon.png'),
+      transparent: true,
+      frame: false,
+      backgroundColor: '#00000000',
+      hasShadow: false,
+      roundedCorners: true,
+      thickFrame: true,
+      webPreferences: {
+        preload: path.join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+
+    if (process.env.NODE_ENV === 'development') {
+      await mainWindow.loadURL('http://localhost:5173');
+    } else {
+      await mainWindow.loadFile(path.join(fullUiDir(), 'index.html'));
+    }
   }
 
   mainWindow.on('page-title-updated', (e) => e.preventDefault());
@@ -470,6 +538,18 @@ function notify(title: string, body: string): void {
   n.show();
 }
 
+/** 更新检测：启动后首次 + 定时 + 手动；自动检测时同一版本只主动弹一次 */
+async function doCheckUpdate(manual: boolean): Promise<UpdateInfo> {
+  const info = await checkUpdate(isPortable);
+  lastUpdate = info;
+  if (!manual && info.hasUpdate && info.latest !== notifiedVersion) {
+    notifiedVersion = info.latest;
+    sendToRenderer('update:available', info);
+    if (!mainWindow || !mainWindow.isVisible()) notify('发现新版本', `v${info.latest} 可用，打开安全传输即可更新`);
+  }
+  return info;
+}
+
 async function bootstrap(): Promise<void> {
   store = new Store();
   const discovery = new DiscoveryService();
@@ -568,8 +648,71 @@ async function bootstrap(): Promise<void> {
   if (!isPortable && readSettings().minimizeToTray) createTray();
   applyAutoStart(readSettings().autoStart);
 
+  // 完整界面资源缺失或与当前版本不匹配：回落到简易模式，并提示重新下载
+  const s0 = readSettings();
+  if (s0.simpleMode === false && !fullUiReady()) {
+    s0.simpleMode = true;
+    s0.modeNotice = 'missing';
+    writeSettings(s0);
+  }
+
+  ipcMain.handle('get-mode-info', () => {
+    const s = readSettings();
+    const notice = s.modeNotice || '';
+    if (notice) {
+      s.modeNotice = '';
+      writeSettings(s);
+    }
+    return {
+      version: APP_VERSION,
+      isPortable,
+      simpleMode: s.simpleMode !== false,
+      fullUiReady: fullUiReady(),
+      notice,
+      update: lastUpdate,
+    };
+  });
+
+  ipcMain.handle('set-mode', async (_e, simple: boolean) => {
+    const s = readSettings();
+    if (simple) {
+      // 切到简易模式：彻底删除完整界面代码，不可恢复（只能重新下载）
+      try { fs.rmSync(fullUiDir(), { recursive: true, force: true }); } catch { /* 忽略 */ }
+      s.simpleMode = true;
+      s.modeNotice = 'simple';
+      writeSettings(s);
+      setTimeout(() => { app.relaunch(); app.exit(0); }, 400);
+      return { success: true, restarting: true };
+    }
+    if (!fullUiReady()) {
+      try {
+        await installFullUi(fullUiDir(), app.getVersion(), (p) => sendToRenderer('mode:progress', p));
+      } catch (e: any) {
+        return { success: false, error: e?.message || '下载失败' };
+      }
+    }
+    s.simpleMode = false;
+    s.modeNotice = 'full';
+    writeSettings(s);
+    setTimeout(() => { app.relaunch(); app.exit(0); }, 400);
+    return { success: true, restarting: true };
+  });
+
+  ipcMain.handle('check-update', () => doCheckUpdate(true));
+
+  ipcMain.handle('download-update', async () => {
+    if (!lastUpdate || !lastUpdate.hasUpdate) return { success: false, error: '当前没有可用的更新' };
+    const r = await installUpdate(lastUpdate, isPortable, (p) => sendToRenderer('update:progress', p));
+    if (r.ok) setTimeout(() => { isQuitting = true; app.quit(); }, 1500);
+    return r;
+  });
+
   const win = await createWindow();
   mainWindow = win;
+
+  // 自动更新：启动 8 秒后首次检测，此后每 6 小时检测一次（防止长时间开着错过更新）
+  setTimeout(() => { void doCheckUpdate(false); }, 8000);
+  setInterval(() => { void doCheckUpdate(false); }, 6 * 60 * 60 * 1000);
 }
 
 app.whenReady().then(() => {
