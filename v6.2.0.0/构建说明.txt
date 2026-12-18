@@ -215,3 +215,12 @@ index.html）。manifest.json 字段：
   latest  { version, notes, installer, portable, installerSize, portableSize }
 发布新版本时：把 dist\renderer-full\ 打成 zip 并更新 manifest.json 的 fullUi
 （version 必须与 package.json 的 version 一致）与 latest。
+
+发布（GitHub Release）
+--------
+发布新版本时先创建 Release，再上传两个安装包。资产名必须用 ASCII：
+SecureTransfer-Setup-v<版本>.exe（安装版）、
+SecureTransfer-Portable-v<版本>.exe（便携版）。
+GitHub 会把资产名里的非 ASCII 字符替换成点（如「安全传输-安装程序-v6.2.0.0.exe」
+会变成「-.-v6.2.0.0.exe」），中文名会让程序检测更新时找不到安装包。
+程序按 setup / portable 关键字匹配资产名，同时兼容「安装程序 / 便携版」。

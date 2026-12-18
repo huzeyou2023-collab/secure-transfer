@@ -111,11 +111,16 @@ function apiHeaders(url: string): Record<string, string> {
 export async function checkUpdate(isPortable: boolean): Promise<UpdateInfo> {
   const current = app.getVersion();
   const want = isPortable ? '便携版' : '安装程序';
+  // GitHub 会把资产名里的非 ASCII 字符替换成点，故同时接受 ASCII 名称
+  const wantAscii = isPortable ? 'portable' : 'setup';
   const base: UpdateInfo = { current, latest: current, hasUpdate: false, notes: '', url: '', size: 0, assetName: '', source: 'none' };
   try {
     const rel = await getJson(`https://api.github.com/repos/${REPO_APP}/releases/latest`);
     const latest = String(rel.tag_name || '').replace(/^v/i, '');
-    const asset = (rel.assets || []).find((a: any) => /\.exe$/i.test(String(a.name || '')) && String(a.name).includes(want));
+    const asset = (rel.assets || []).find((a: any) => {
+      const n = String(a.name || '');
+      return /\.exe$/i.test(n) && (n.includes(want) || n.toLowerCase().includes(wantAscii));
+    });
     if (!latest || !asset) throw new Error('发布包缺少' + want + '文件');
     // 优先走 api.github.com 资产地址：github.com 在部分网络下不可达
     const apiUrl = Number(asset.id) ? `https://api.github.com/repos/${REPO_APP}/releases/assets/${asset.id}` : '';
@@ -137,6 +142,8 @@ export async function checkUpdate(isPortable: boolean): Promise<UpdateInfo> {
       const url = isPortable ? L?.portable : L?.installer;
       if (!L?.version || !url) throw new Error('备用更新源不可用');
       const latest = String(L.version).replace(/^v/i, '');
+      // 备用源用 API 资产地址，地址末尾不是文件名，需自行补一个 .exe 名
+      const urlName = decodeName(String(url));
       return {
         current,
         latest,
@@ -144,7 +151,7 @@ export async function checkUpdate(isPortable: boolean): Promise<UpdateInfo> {
         notes: String(L.notes || '').slice(0, 600),
         url: String(url),
         size: Number(isPortable ? L.portableSize : L.installerSize) || 0,
-        assetName: decodeName(String(url)),
+        assetName: /\.exe$/i.test(urlName) ? urlName : `secure-transfer-${isPortable ? 'portable' : 'setup'}-v${latest}.exe`,
         source: 'mirror',
       };
     } catch {
