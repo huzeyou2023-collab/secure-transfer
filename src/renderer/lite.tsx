@@ -1,0 +1,1127 @@
+/**
+ * 简易模式入口：Windows 原生风格界面，无动效、无阴影、无毛玻璃，纯色高对比。
+ * 功能与完整模式一致（聊天、文件、语音、表情、好友申请、传输、设置、更新）。
+ */
+import React, { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { useContacts, useChat, useTransfers, useFriendRequests } from './hooks';
+import { WavRecorder } from './services/wav';
+import { EMOJI_LIST, emojiUrl, splitRich, getRecent, pushRecent } from './emoji';
+import { isImage, isVideo, isAudioFile, extOf, toFileUrl } from './services/media';
+import { VideoThumb } from './components/VideoThumb';
+import { CountdownDialog } from './components/CountdownDialog';
+import { UpdateDialog, type UpdateInfoLike } from './components/UpdateDialog';
+import { LiteSettings } from './components/LiteSettings';
+import type { Contact, ChatMessage, FileProgress, EncryptionStrength, SendKeyMode, NetworkInfo } from './types';
+import { ENCRYPTION_STRENGTHS, DEFAULT_ENCRYPTION_STRENGTH } from './types';
+import './lite.css';
+import { applyLiteTheme, type LiteTheme } from './lite-theme';
+
+/** 语音内置播放：模块级单例，同时只播一条 */
+const voiceCbs = new Set<(id: string | null) => void>();
+let voiceAudio: HTMLAudioElement | null = null;
+let voiceId: string | null = null;
+
+function stopVoice(): void {
+  if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; }
+  if (voiceId !== null) {
+    voiceId = null;
+    voiceCbs.forEach((cb) => cb(null));
+  }
+}
+
+function toggleVoice(msg: ChatMessage): void {
+  if (!msg.file) return;
+  if (voiceId === msg.id) { stopVoice(); return; }
+  stopVoice();
+  const a = new Audio();
+  a.onended = () => { if (voiceId === msg.id) stopVoice(); };
+  a.onerror = () => { if (voiceId === msg.id) stopVoice(); };
+  a.src = toFileUrl(msg.file);
+  voiceAudio = a;
+  voiceId = msg.id;
+  voiceCbs.forEach((cb) => cb(msg.id));
+  a.play().catch(() => stopVoice());
+}
+
+const RichText: React.FC<{ text: string }> = ({ text }) => (
+  <>
+    {splitRich(text).map((seg, i) =>
+      seg.type === 'text' ? (
+        <span key={i}>{seg.value}</span>
+      ) : (
+        <img key={i} className="emoji-inline" src={emojiUrl(seg.id)} alt={seg.token} title={seg.token} draggable={false} />
+      ),
+    )}
+  </>
+);
+
+function baseName(p: string): string {
+  return p.split(/[\\/]/).pop() || p;
+}
+
+function fmtBytes(n?: number): string {
+  if (n == null || n < 0) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+
+const STATUS_TEXT: Record<string, string> = {
+  read: '已读',
+  delivered: '已送达',
+  sent: '已发送',
+  sending: '发送中',
+  failed: '发送失败',
+};
+
+/** 一条消息：时间 + 发送者 + 内容；语音单击播放，图片/视频显示缩略，音频文件进播放器，其他文件单击打开 */
+const MsgRow: React.FC<{ m: ChatMessage; onOpenImage: (m: ChatMessage) => void; onOpenAudio: (m: ChatMessage) => void; onOpenVideo: (m: ChatMessage) => void }> = ({ m, onOpenImage, onOpenAudio, onOpenVideo }) => {
+  const mine = m.dir === 'out';
+  const time = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    if (m.kind !== 'voice') return;
+    const cb = (id: string | null) => setPlaying(id === m.id);
+    voiceCbs.add(cb);
+    return () => {
+      voiceCbs.delete(cb);
+      if (voiceId === m.id) stopVoice();
+    };
+  }, [m.id, m.kind]);
+
+  const openFile = async () => {
+    if (!m.file) return;
+    const r = await window.api.openPath(m.file);
+    if (!r?.success) alert(mine ? '源文件已不在原位置' : '文件不存在或已被清理');
+  };
+
+  const loading = !mine && !!m.pending;
+  const failed = !mine && !!m.failed;
+  const name = m.file ? baseName(m.file) : (m.fname || '文件');
+
+  // 图片：缩略预览（优先代理图），点击内置大图预览
+  if (m.kind === 'file' && m.file && isImage(name) && !loading && !failed) {
+    const src = m.preview ? toFileUrl(m.preview) : toFileUrl(m.file);
+    return (
+      <div className={`msg ${mine ? 'mine' : 'theirs'}`}>
+        <span className="msg-time">{time}</span>
+        <span className="msg-who">{mine ? '我' : m.name || '对方'}</span>
+        <img className="msg-img" src={src} alt={name} title={`${name}（点击预览）`} onClick={() => onOpenImage(m)} draggable={false} />
+        {mine && <span className={`msg-status ${m.status === 'failed' ? 'failed' : ''}`}>{STATUS_TEXT[m.status] || ''}</span>}
+      </div>
+    );
+  }
+  // 视频：封面（代理图 / 首帧）+ 播放键，点击用系统播放器打开
+  if (m.kind === 'file' && m.file && isVideo(name) && !loading && !failed) {
+    return (
+      <div className={`msg ${mine ? 'mine' : 'theirs'}`}>
+        <span className="msg-time">{time}</span>
+        <span className="msg-who">{mine ? '我' : m.name || '对方'}</span>
+        <span className="msg-video" onClick={() => onOpenVideo(m)} title={`${name}（点击播放）`}>
+          <VideoThumb msgId={m.id} file={m.file} preview={m.preview} className="msg-video-img" />
+          <span className="msg-video-play">▶</span>
+        </span>
+        {mine && <span className={`msg-status ${m.status === 'failed' ? 'failed' : ''}`}>{STATUS_TEXT[m.status] || ''}</span>}
+      </div>
+    );
+  }
+  // 音频文件：与内置语音消息（kind='voice'）区分，点开弹播放框
+  if (m.kind === 'file' && m.file && isAudioFile(name) && !loading && !failed) {
+    return (
+      <div className={`msg ${mine ? 'mine' : 'theirs'}`}>
+        <span className="msg-time">{time}</span>
+        <span className="msg-who">{mine ? '我' : m.name || '对方'}</span>
+        <span className="msg-link" onClick={() => onOpenAudio(m)} title={`播放音频 ${name}`}>
+          ▶ 音频 {name}（{extOf(name).toUpperCase()} · {fmtBytes(m.size)}）
+        </span>
+        {mine && <span className={`msg-status ${m.status === 'failed' ? 'failed' : ''}`}>{STATUS_TEXT[m.status] || ''}</span>}
+      </div>
+    );
+  }
+  return (
+    <div className={`msg ${mine ? 'mine' : 'theirs'}`}>
+      <span className="msg-time">{time}</span>
+      <span className="msg-who">{mine ? '我' : m.name || '对方'}</span>
+      {m.kind === 'voice' ? (
+        <span
+          className={`msg-link${loading || failed ? ' disabled' : ''}`}
+          onClick={() => { if (!loading && !failed) toggleVoice(m); }}
+          title={loading ? '正在接收语音' : failed ? '语音接收失败' : playing ? '停止播放' : '播放语音'}
+        >
+          {loading ? `语音 ${m.secs || 0}″（接收中…）` : failed ? `语音 ${m.secs || 0}″（接收失败）` : `${playing ? '■ 停止' : '▶ 播放'} 语音 ${m.secs || 0}″`}
+        </span>
+      ) : m.kind === 'file' ? (
+        <span
+          className={`msg-link${loading || failed ? ' disabled' : ''}`}
+          onClick={() => { if (!loading && !failed) void openFile(); }}
+          title={loading ? '正在接收文件' : failed ? '文件接收失败' : '点击打开文件'}
+        >
+          [文件] {name}{loading ? '（接收中…）' : failed ? '（接收失败）' : ` ${fmtBytes(m.size)}`}
+        </span>
+      ) : (
+        <RichText text={m.text} />
+      )}
+      {mine && <span className={`msg-status ${m.status === 'failed' ? 'failed' : ''}`}>{STATUS_TEXT[m.status] || ''}</span>}
+    </div>
+  );
+};
+
+/** 待发条目：文件和语音共用一条有序队列，保持添加/录制顺序 */
+interface PendingItem {
+  key: string;
+  kind: 'file' | 'voice';
+  path: string;
+  name: string;
+  secs?: number;
+  saving?: boolean;
+}
+
+interface ChatProps {
+  contact: Contact;
+  contacts: Contact[];
+  messages: ChatMessage[];
+  transfers: FileProgress[];
+  sendKey: SendKeyMode;
+  myStrength: EncryptionStrength;
+  onSend: (t: string) => void;
+  onFile: (p: string, o?: { kind?: 'voice'; secs?: number }) => Promise<boolean>;
+  onConnect: (id: string) => Promise<{ success: boolean; pending?: boolean; error?: string }>;
+  onBack: () => void;
+}
+
+const ChatPane: React.FC<ChatProps> = ({ contact, contacts, messages, transfers, sendKey, myStrength, onSend, onFile, onConnect, onBack }) => {
+  const [text, setText] = useState('');
+  const [pending, setPending] = useState<PendingItem[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const batchRef = useRef(false);
+  const pendingSeq = useRef(0);
+  const pendingSaving = pending.some((p) => p.saving);
+  const [rec, setRec] = useState<'idle' | 'ready' | 'recording'>('idle');
+  const [secs, setSecs] = useState(0);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [recent, setRecent] = useState<string[]>(() => getRecent());
+  const [connErr, setConnErr] = useState('');
+  const [connecting, setConnecting] = useState(false);
+  const recRef = useRef<WavRecorder | null>(null);
+  const recStart = useRef(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** 音频文件播放框（与内置语音消息区分）：暂停/进度由原生控件承担，另加倍速与上一条/下一条 */
+  const [audio, setAudio] = useState<ChatMessage | null>(null);
+  const [audioRate, setAudioRate] = useState(1);
+  const [audioErr, setAudioErr] = useState(false);
+  const [video, setVideo] = useState<ChatMessage | null>(null);
+  const [videoErr, setVideoErr] = useState(false);
+  const videoFallbackRef = useRef('');
+  const audioFallbackRef = useRef('');
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioList = messages.filter((m) => m.kind === 'file' && m.file && isAudioFile(m.file));
+  /** 图片内置预览、转发弹窗与轻提示 */
+  const [image, setImage] = useState<ChatMessage | null>(null);
+  const [forwardMsg, setForwardMsg] = useState<ChatMessage | null>(null);
+  const [forwardBusy, setForwardBusy] = useState('');
+  const [forwardDone, setForwardDone] = useState('');
+  const [forwardErr, setForwardErr] = useState('');
+  const [notice, setNotice] = useState('');
+  const noticeTimer = useRef(0);
+  const flashNotice = (msg: string) => {
+    setNotice(msg);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(''), 2200);
+  };
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+  const forwardTargets = contacts.filter((c) => c.id !== contact.id && c.friend !== false);
+
+  const sysOpen = async (file: string, fallbackMsg = '无法调用系统默认程序') => {
+    const r = await window.api.openPath(file);
+    if (!r?.success) flashNotice(r?.error || fallbackMsg);
+  };
+  const downloadMedia = async (m: ChatMessage) => {
+    if (!m.file) return;
+    const r = await (window.api as any).saveFileAs?.(m.file);
+    if (r?.success) flashNotice(`已保存到 ${r.path}`);
+    else if (!r?.canceled) alert(r?.error || '保存失败');
+  };
+  const openForward = (m: ChatMessage) => {
+    if (!m.file) return;
+    setImage(null);
+    setVideo(null);
+    setForwardMsg(m);
+    setForwardDone('');
+    setForwardErr('');
+    setForwardBusy('');
+  };
+  const doForward = async (target: Contact) => {
+    if (!forwardMsg?.file) return;
+    setForwardBusy(target.id);
+    setForwardErr('');
+    setForwardDone('');
+    try {
+      const r = await window.api.sendFile(target.id, forwardMsg.file);
+      if (r?.success) {
+        setForwardDone(target.name);
+        flashNotice(`已转发给「${target.name}」`);
+      } else {
+        setForwardErr(r?.error || '转发失败');
+      }
+    } catch (e: any) {
+      setForwardErr(e?.message || '转发失败');
+    } finally {
+      setForwardBusy('');
+    }
+  };
+  useEffect(() => { setAudioErr(false); audioFallbackRef.current = ''; }, [audio?.id]);
+  useEffect(() => { setVideoErr(false); videoFallbackRef.current = ''; }, [video?.id]);
+  useEffect(() => { setForwardMsg(null); setImage(null); setVideo(null); setAudio(null); }, [contact.id]);
+  const handleAudioError = () => {
+    setAudioErr(true);
+    if (audio?.file && audioFallbackRef.current !== audio.id) {
+      audioFallbackRef.current = audio.id;
+      void sysOpen(audio.file, '无法调用系统默认播放器');
+    }
+  };
+  const handleVideoError = () => {
+    setVideoErr(true);
+    if (video?.file && videoFallbackRef.current !== video.id) {
+      videoFallbackRef.current = video.id;
+      void sysOpen(video.file, '无法调用系统默认播放器');
+    }
+  };
+
+  const mine = transfers.filter((t) => t.peerName === contact.name);
+  const active = mine.filter((t) => t.status === 'waiting' || t.status === 'transferring');
+  const failed = mine.filter((t) => t.status === 'failed' || t.status === 'rejected').slice(-6);
+  const peerEnc = contact.enc ?? myStrength;
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [messages, mine.length]);
+
+  useEffect(() => { setConnErr(''); }, [contact.id]);
+
+  useEffect(() => {
+    if (rec !== 'recording') { setSecs(0); return; }
+    recStart.current = Date.now();
+    const t = window.setInterval(() => setSecs(Math.max(1, Math.round((Date.now() - recStart.current) / 1000))), 500);
+    return () => window.clearInterval(t);
+  }, [rec]);
+
+  const addFiles = (list: { path: string; name: string }[]) => {
+    if (!list.length) return;
+    const items: PendingItem[] = list.map((f) => ({
+      key: `f${++pendingSeq.current}`, kind: 'file', path: f.path, name: f.name,
+    }));
+    setPending((prev) => [...prev, ...items]);
+  };
+
+  const send = async () => {
+    if (batchRef.current || pendingSaving) return;
+    const t = text.trim();
+    if (t) { onSend(t); setText(''); }
+    const items = pending;
+    if (!items.length) return;
+    setPending([]);
+    batchRef.current = true;
+    setBatchBusy(true);
+    try {
+      for (const it of items) {
+        if (it.kind === 'voice') await onFile(it.path, { kind: 'voice', secs: it.secs });
+        else await onFile(it.path);
+      }
+    } finally {
+      batchRef.current = false;
+      setBatchBusy(false);
+    }
+  };
+
+  const browse = async () => {
+    const files = await window.api.selectFiles();
+    addFiles(files.map((f) => ({ path: f, name: baseName(f) })));
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const next: { path: string; name: string }[] = [];
+    for (const f of Array.from(e.dataTransfer.files || [])) {
+      const p = window.api.getPathForFile?.(f) || (f as any).path;
+      if (p) next.push({ path: p, name: f.name || baseName(p) });
+    }
+    addFiles(next);
+  };
+
+  const startRec = async () => {
+    try {
+      const r = new WavRecorder();
+      await r.start();
+      recRef.current = r;
+      setRec('recording');
+    } catch {
+      setRec('idle');
+      alert('无法访问麦克风');
+    }
+  };
+
+  const stopRec = async () => {
+    const r = recRef.current;
+    recRef.current = null;
+    if (!r) { setRec('idle'); return; }
+    const s = Math.max(1, Math.round((Date.now() - recStart.current) / 1000));
+    const wav = r.stop();
+    setRec('idle');
+    // 结束录制时立即按录制顺序占位，避免保存耗时导致语音插到后面
+    const key = `v${++pendingSeq.current}`;
+    setPending((prev) => [...prev, { key, kind: 'voice', path: '', name: '语音.wav', secs: s, saving: true }]);
+    try {
+      const blob = new Blob([wav], { type: 'audio/wav' });
+      const b64 = await new Promise<string>((res) => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result as string);
+        fr.readAsDataURL(blob);
+      });
+      const saved = await window.api.saveVoice(contact.id, b64, '语音.wav');
+      if (!saved?.success || !saved.path) throw new Error(saved?.error || '语音保存失败');
+      setPending((prev) => prev.map((p) => (
+        p.key === key ? { ...p, path: saved.path as string, name: baseName(saved.path as string), saving: false } : p
+      )));
+    } catch {
+      setPending((prev) => prev.filter((p) => p.key !== key));
+      alert('语音保存失败');
+    }
+  };
+
+  const cancelRec = () => {
+    recRef.current?.cancel();
+    recRef.current = null;
+    setRec('idle');
+  };
+
+  const pickEmoji = (id: string) => {
+    const def = EMOJI_LIST.find((e) => e.id === id);
+    if (!def) return;
+    setRecent(pushRecent(id));
+    setEmojiOpen(false);
+    const el = inputRef.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    setText(text.slice(0, start) + def.token + text.slice(end));
+    window.requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start + def.token.length, start + def.token.length);
+    });
+  };
+
+  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || (e.nativeEvent as any).isComposing) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod || (sendKey === 'enter' ? !e.shiftKey : e.shiftKey)) {
+      e.preventDefault();
+      void send();
+    }
+  };
+
+  const connect = async () => {
+    if (connecting) return;
+    setConnecting(true);
+    setConnErr('');
+    try {
+      const r = await onConnect(contact.id);
+      if (r.pending) setConnErr('好友申请已发送，等待对方同意');
+      else if (!r.success) setConnErr(r.error || '连接失败，请确认对方已上线');
+    } catch (e: any) {
+      setConnErr('连接失败：' + (e?.message || '未知错误'));
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const copyAddr = () => {
+    if (!contact.host) return;
+    void window.api.copyText(contact.host);
+  };
+
+  const emojiCell = (id: string) => {
+    const def = EMOJI_LIST.find((e) => e.id === id);
+    if (!def) return null;
+    return (
+      <button key={id} className="emoji-cell" onClick={() => pickEmoji(id)} title={def.name}>
+        <img src={emojiUrl(id)} alt={def.token} draggable={false} />
+      </button>
+    );
+  };
+
+  return (
+    <div className="chat" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      <div className="chat-head">
+        <button className="lite-btn" onClick={onBack}>‹ 返回</button>
+        <b className="chat-name">{contact.name}</b>
+        <span className={`chat-state ${contact.online ? 'on' : contact.connecting ? 'wait' : ''}`}>
+          {contact.online ? '在线' : contact.connecting ? '连接中…' : '离线'}
+        </span>
+        {contact.host && <span className="chat-addr" title="点击复制地址" onClick={copyAddr}>{contact.host}</span>}
+        {!contact.online && (
+          <button className="lite-btn" onClick={() => void connect()} disabled={connecting || contact.connecting}>
+            {connecting || contact.connecting ? '连接中…' : '连接'}
+          </button>
+        )}
+        <span className="flex1" />
+        {peerEnc !== myStrength && (
+          <select
+            value={peerEnc}
+            title="连接该好友时使用的加密强度（以对方设置为准）"
+            onChange={(e) => void window.api.setContactEnc(contact.id, Number(e.target.value) as EncryptionStrength)}
+          >
+            {ENCRYPTION_STRENGTHS.map((s) => <option key={s} value={s}>对方 {s} 位 / 我方 {myStrength} 位</option>)}
+          </select>
+        )}
+        <button className="lite-btn" onClick={() => void window.api.openDownloads()}>聊天文件</button>
+      </div>
+
+      {(!contact.online || connErr) && (
+        <div className="chat-banner">
+          {connErr || (contact.connecting ? '正在连接对方，请稍候…' : '对方不在线，消息会在对方上线后送达')}
+        </div>
+      )}
+
+      <div className="chat-list" ref={scrollRef}>
+        {messages.length === 0 && failed.length === 0 && <div className="chat-empty">发个消息，开始聊天吧</div>}
+        {messages.map((m) => <MsgRow key={m.id} m={m} onOpenImage={setImage} onOpenAudio={setAudio} onOpenVideo={setVideo} />)}
+        {failed.map((t) => <div className="chat-fail" key={t.id}>发送失败：{t.name}（{t.error || '失败'}）</div>)}
+      </div>
+
+      {active.length > 0 && (
+        <div className="chat-transfers">
+          {active.map((t) => (
+            <div className="tr" key={t.id}>
+              <span className="tr-name">{t.direction === 'in' ? '接收' : '发送'} {t.name}</span>
+              <progress max={100} value={t.percent} />
+              <span className="tr-pct">{t.status === 'waiting' ? (t.error || '等待续传') : `${t.percent}%`}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(pending.length > 0) && (
+        <div className="chat-pending">
+          {pending.map((p) => (
+            <span className="chip" key={p.key}>
+              {p.kind === 'voice' ? `语音 ${p.secs}s${p.saving ? '（保存中…）' : ''}` : p.name}
+              <button onClick={() => setPending((prev) => prev.filter((x) => x.key !== p.key))}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {emojiOpen && (
+        <div className="emoji-panel">
+          {recent.length > 0 && (
+            <>
+              <div className="emoji-sec">最近使用</div>
+              <div className="emoji-grid">{recent.map(emojiCell)}</div>
+            </>
+          )}
+          <div className="emoji-sec">全部表情</div>
+          <div className="emoji-grid">{EMOJI_LIST.map((e) => emojiCell(e.id))}</div>
+        </div>
+      )}
+
+      <div className="chat-input">
+        <div className="chat-tools">
+          <button className="lite-btn tool-btn" onClick={() => void browse()}>文件</button>
+          {rec === 'idle' && <button className="lite-btn tool-btn" onClick={() => setRec('ready')}>语音</button>}
+          {rec === 'ready' && (
+            <>
+              <button className="lite-btn primary" onClick={() => void startRec()}>开始录音</button>
+              <button className="lite-btn" onClick={cancelRec}>取消</button>
+            </>
+          )}
+          {rec === 'recording' && (
+            <>
+              <span className="rec-dot" />
+              <span className="rec-secs">{secs}s</span>
+              <button className="lite-btn danger" onClick={() => void stopRec()}>结束录音</button>
+            </>
+          )}
+          <button className="lite-btn tool-btn" onClick={() => setEmojiOpen((v) => !v)}>表情</button>
+        </div>
+        <textarea
+          ref={inputRef}
+          className="chat-text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={onKey}
+          placeholder="发消息…"
+        />
+        <button
+          className="lite-btn primary"
+          onClick={() => void send()}
+          disabled={batchBusy || pendingSaving || (!text.trim() && pending.length === 0)}
+        >发送</button>
+      </div>
+      <div className="chat-hint">
+        {sendKey === 'enter' ? 'Enter 发送 · Shift+Enter 换行' : 'Shift+Enter 发送 · Enter 换行'} · 可直接把文件拖进窗口
+      </div>
+
+      {/* 音频文件简易播放框；解码失败自动调用系统默认播放器 */}
+      {audio && audio.file && (
+        <div className="cd-mask" onClick={() => setAudio(null)}>
+          <div className="cd-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cd-title">{baseName(audio.file)}</div>
+            {audioErr ? (
+              <div className="lite-audio-fail">
+                <div>内置引擎无法解码该音频格式（{extOf(baseName(audio.file)).toUpperCase()}），已尝试用系统默认播放器打开；若系统未配置关联程序，会弹出系统提示。</div>
+                <div className="lite-audio-fail-btns">
+                  <button className="lite-btn primary" onClick={() => void sysOpen(audio.file!, '无法调用系统默认播放器')}>再次用系统播放器打开</button>
+                </div>
+              </div>
+            ) : (
+              <audio
+                key={audio.id}
+                ref={(el) => { audioElRef.current = el; }}
+                className="lite-audio"
+                src={toFileUrl(audio.file)}
+                controls
+                autoPlay
+                onError={handleAudioError}
+                onLoadedMetadata={() => { if (audioElRef.current) audioElRef.current.playbackRate = audioRate; }}
+              />
+            )}
+            <div className="lite-audio-ctrl">
+              <button
+                className="lite-btn"
+                disabled={audioList.findIndex((x) => x.id === audio.id) <= 0}
+                onClick={() => { const i = audioList.findIndex((x) => x.id === audio.id); if (i > 0) setAudio(audioList[i - 1]); }}
+              >‹ 上一条</button>
+              <span className="flex1" />
+              {[0.75, 1, 1.25, 1.5, 2].map((r) => (
+                <button
+                  key={r}
+                  className={`lite-btn ${audioRate === r ? 'primary' : ''}`}
+                  onClick={() => { setAudioRate(r); if (audioElRef.current) audioElRef.current.playbackRate = r; }}
+                >{r}×</button>
+              ))}
+              <button
+                className="lite-btn"
+                disabled={audioList.findIndex((x) => x.id === audio.id) >= audioList.length - 1}
+                onClick={() => { const i = audioList.findIndex((x) => x.id === audio.id); if (i < audioList.length - 1) setAudio(audioList[i + 1]); }}
+              >下一条 ›</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 图片内置预览：支持下载、转发 */}
+      {image && image.file && (
+        <div className="cd-mask lite-media-mask" onClick={() => setImage(null)}>
+          <div className="lite-media-card" onClick={(e) => e.stopPropagation()}>
+            <img className="lite-media-img" src={toFileUrl(image.file)} alt={baseName(image.file)} draggable={false} />
+            <div className="lite-media-bar">
+              <span className="lite-media-name">{baseName(image.file)}</span>
+              <button className="lite-btn" onClick={() => void downloadMedia(image)}>下载</button>
+              <button className="lite-btn" onClick={() => openForward(image)}>转发</button>
+              <button className="lite-btn" onClick={() => void sysOpen(image.file!, '无法打开文件')}>打开原文件</button>
+              <button className="lite-btn" onClick={() => setImage(null)}>关闭</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 视频播放框：内置引擎失败时自动调用系统默认播放器，支持下载、转发 */}
+      {video && video.file && (
+        <div className="cd-mask" onClick={() => setVideo(null)}>
+          <div className="cd-card lite-video-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cd-title">{baseName(video.file)}</div>
+            {videoErr ? (
+              <div className="lite-audio-fail">
+                <div>内置引擎无法解码该视频格式（{extOf(baseName(video.file)).toUpperCase()}），已尝试用系统默认播放器打开；若系统未配置关联程序，会弹出系统提示。</div>
+                <div className="lite-audio-fail-btns">
+                  <button className="lite-btn primary" onClick={() => void sysOpen(video.file!, '无法调用系统默认播放器')}>再次用系统播放器打开</button>
+                </div>
+              </div>
+            ) : (
+              <video
+                key={video.id}
+                className="lite-video"
+                src={toFileUrl(video.file)}
+                controls
+                autoPlay
+                onError={handleVideoError}
+              />
+            )}
+            <div className="lite-video-foot">
+              <button className="lite-btn" onClick={() => void downloadMedia(video)}>下载</button>
+              <button className="lite-btn" onClick={() => openForward(video)}>转发</button>
+              <button className="lite-btn" onClick={() => void sysOpen(video.file!, '无法调用系统默认播放器')}>用系统播放器打开</button>
+              <button className="lite-btn" onClick={() => setVideo(null)}>关闭</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 转发给其他好友 */}
+      {forwardMsg && forwardMsg.file && (
+        <div className="cd-mask lite-media-mask" onClick={() => { if (!forwardBusy) setForwardMsg(null); }}>
+          <div className="cd-card lite-forward-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cd-title">转发给好友</div>
+            <div className="lite-forward-file">{baseName(forwardMsg.file)}</div>
+            {forwardDone ? (
+              <div className="lite-forward-ok">已转发给「{forwardDone}」</div>
+            ) : (
+              <div className="lite-forward-list">
+                {forwardTargets.length === 0 && <div className="lite-forward-empty">暂无其他好友可转发</div>}
+                {forwardTargets.map((c) => (
+                  <button key={c.id} className="lite-forward-item" disabled={!!forwardBusy} onClick={() => void doForward(c)}>
+                    <span className="lite-forward-name">{c.name}</span>
+                    <span className={`lite-forward-state${c.online ? ' on' : ''}`}>
+                      {forwardBusy === c.id ? '转发中…' : c.online ? '在线' : '离线'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {forwardErr && <div className="lite-forward-err">{forwardErr}</div>}
+            <div className="lite-audio-fail-btns">
+              <button className="lite-btn" disabled={!!forwardBusy} onClick={() => setForwardMsg(null)}>关闭</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {notice && <div className="lite-toast">{notice}</div>}
+    </div>
+  );
+};
+
+function LiteApp() {
+  const { contacts, self, refreshSelf } = useContacts();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { messages, sendText } = useChat(selectedId);
+  const { transfers } = useTransfers();
+  const { requests, respond } = useFriendRequests();
+  const [view, setView] = useState<'chat' | 'settings'>('chat');
+  const [sendKey, setSendKey] = useState<SendKeyMode>('enter');
+  const [myStrength, setMyStrength] = useState<EncryptionStrength>(DEFAULT_ENCRYPTION_STRENGTH);
+  const [net, setNet] = useState<NetworkInfo | null>(null);
+  const [runtime, setRuntime] = useState<{ version: string; isPortable: boolean }>({ version: '', isPortable: false });
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [host, setHost] = useState('');
+  const [port, setPort] = useState('42815');
+  const [key, setKey] = useState('');
+  const [addStrength, setAddStrength] = useState<EncryptionStrength>(DEFAULT_ENCRYPTION_STRENGTH);
+  const [addErr, setAddErr] = useState('');
+  const [reqOpen, setReqOpen] = useState(false);
+  const [gate, setGate] = useState<Contact | null>(null);
+  const [gateSent, setGateSent] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<Contact | null>(null);
+
+  // 界面模式与更新
+  const [simple, setSimple] = useState(true);
+  const [fullReady, setFullReady] = useState(false);
+  const [modeBusy, setModeBusy] = useState(false);
+  const [modePct, setModePct] = useState<number | null>(null);
+  const [modeAsk, setModeAsk] = useState<null | 'simple' | 'full'>(null);
+  const [modeErr, setModeErr] = useState('');
+  const [notice, setNotice] = useState('');
+  const [upd, setUpd] = useState<UpdateInfoLike | null>(null);
+  const [updOpen, setUpdOpen] = useState(false);
+  const [updBusy, setUpdBusy] = useState(false);
+  const [updPct, setUpdPct] = useState<number | null>(null);
+  const [updErr, setUpdErr] = useState('');
+  // 首次启动模式选择 + 完整界面自动恢复
+  const [needChoice, setNeedChoice] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreErr, setRestoreErr] = useState('');
+
+  useEffect(() => {
+    const api = window.api as any;
+    api.getRuntimeInfo().then((r: any) => {
+      setRuntime({ version: r.version || '', isPortable: !!r.isPortable });
+      setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
+      applyLiteTheme(r.settings?.simpleTheme === 'dark' ? 'dark' : 'light');
+    });
+    api.getCryptoInfo?.().then((c: any) => { if (c?.strength) setMyStrength(c.strength); }).catch(() => { /* 忽略 */ });
+    api.getModeInfo().then((m: any) => {
+      setSimple(m.simpleMode !== false);
+      setFullReady(!!m.fullUiReady);
+      if (m.notice === 'simple') setNotice('已切换到简易模式。完整界面代码已删除，如需恢复请在「设置 → 运行偏好」中重新联网下载。');
+      else if (m.notice === 'full') setNotice('已切换到完整模式，界面已重新加载。');
+      if (m.needModeChoice) setNeedChoice(true);
+      setRestoring(!!m.restoringFull);
+      setRestoreErr(m.restoreError || '');
+      if (m.update?.hasUpdate) { setUpd(m.update); setUpdOpen(true); }
+    });
+    api.onUpdate?.((info: any) => { setUpd(info); setUpdErr(''); setUpdOpen(true); });
+    api.onUpdateProgress?.((p: any) => setUpdPct(p.percent));
+    api.onModeProgress?.((p: any) => setModePct(p.percent));
+    api.onRestoreError?.((err: string) => { setRestoring(false); setRestoreErr(err || '下载失败'); });
+    const loadNet = () => api.getNetworkInfo().then((n: NetworkInfo) => setNet(n)).catch(() => { /* 忽略 */ });
+    loadNet();
+    const t = window.setInterval(loadNet, 60000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const pickContact = (c: Contact) => {
+    if (c.friend === false) {
+      setGateSent(false);
+      setGate(c);
+      return;
+    }
+    setSelectedId(c.id);
+    setView('chat');
+  };
+
+  const sendFile = async (filePath: string, opts?: { kind?: 'voice'; secs?: number }): Promise<boolean> => {
+    if (!selectedId) return false;
+    const r = await window.api.sendFile(selectedId, filePath, opts);
+    return !!r?.success;
+  };
+
+  const doAdd = async () => {
+    setAddErr('');
+    const r = await window.api.addFriend(host.trim(), Number(port) || 42815, key.trim() || undefined, addStrength);
+    if (!r?.success) { setAddErr(r?.error || '添加失败'); return; }
+    setAddOpen(false);
+    setHost('');
+    setKey('');
+    if (r.pending) alert('好友申请已发送，等待对方同意');
+  };
+
+  const applyMode = async () => {
+    const toSimple = modeAsk === 'simple';
+    setModeAsk(null);
+    setModeBusy(true);
+    setModePct(0);
+    setModeErr('');
+    const r = await window.api.setMode(toSimple);
+    // 成功后主进程会重启应用；只有失败才需要恢复界面
+    if (!r?.success) {
+      setModeBusy(false);
+      setModePct(null);
+      setModeErr(r?.error || '切换失败');
+    }
+  };
+
+  /** 首次启动界面选择：直接落盘；选完整界面时主进程下载完成后自动重启 */
+  const chooseMode = async (simpleMode: boolean) => {
+    setModeErr('');
+    setModeBusy(true);
+    setModePct(0);
+    const r = await window.api.chooseStartMode(simpleMode);
+    if (!r?.success) {
+      setModeBusy(false);
+      setModePct(null);
+      setModeErr(r?.error || '操作失败');
+      return;
+    }
+    if (!r.restarting) setNeedChoice(false);
+  };
+
+  const retryRestore = async () => {
+    setRestoreErr('');
+    setModePct(0);
+    const r = await window.api.retryRestoreFull();
+    if (!r?.success) setRestoreErr(r?.error || '重试失败');
+    else setRestoring(true);
+  };
+
+  const checkUpdate = async () => {
+    setUpdErr('');
+    setUpdBusy(false);
+    setUpdPct(null);
+    const info = await window.api.checkUpdate();
+    setUpd(info);
+    setUpdOpen(true);
+  };
+
+  const startUpdate = async () => {
+    setUpdBusy(true);
+    setUpdPct(0);
+    setUpdErr('');
+    const r = await window.api.downloadUpdate();
+    if (r?.canceled) {
+      setUpdBusy(false);
+      setUpdPct(null);
+      return;
+    }
+    if (!r?.ok) {
+      setUpdBusy(false);
+      setUpdErr(r?.error || '下载失败');
+    }
+  };
+
+  const cancelUpdate = async () => {
+    await window.api.cancelDownload();
+    setUpdBusy(false);
+    setUpdPct(null);
+  };
+
+  const friends = contacts.filter((c) => !c.lan);
+  const lan = contacts.filter((c) => c.lan);
+  const selected = contacts.find((c) => c.id === selectedId) || null;
+
+  const row = (c: Contact) => (
+    <div
+      key={c.id}
+      className={`contact ${selectedId === c.id ? 'active' : ''} ${c.online ? 'on' : c.connecting ? 'wait' : ''}`}
+      onClick={() => pickContact(c)}
+    >
+      <span className="dot" />
+      <span className="contact-name">{c.name}</span>
+      {c.lan && <span className="contact-tag">{c.friend === false ? '未通过申请' : '局域网'}</span>}
+      {!c.lan && (
+        <button
+          className="contact-del"
+          title="删除好友"
+          onClick={(e) => { e.stopPropagation(); setRemoveTarget(c); }}
+        >×</button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="lite-root">
+      <div className="lite-side">
+        <div className="side-top">
+          <div className="name">{self.name || '安全传输'}</div>
+          <div className="ver">{runtime.version || ''} · {runtime.isPortable ? '便携版' : '安装版'} · 简易模式</div>
+        </div>
+        <div className="side-actions">
+          <button className="lite-btn" onClick={() => { setAddErr(''); setAddOpen(true); }}>添加好友</button>
+          <button className="lite-btn" onClick={() => setReqOpen(true)}>申请{requests.length ? `（${requests.length}）` : ''}</button>
+          <button className="lite-btn" onClick={() => setView((v) => (v === 'settings' ? 'chat' : 'settings'))}>设置</button>
+        </div>
+        <div className="side-list">
+          <div className="side-sec">好友（{friends.length}）</div>
+          {friends.map(row)}
+          {lan.length > 0 && <div className="side-sec">局域网设备（{lan.length}）</div>}
+          {lan.map(row)}
+          {contacts.length === 0 && (
+            <div className="side-empty">同一网络下的设备会自动出现在这里；也可以点「添加好友」输入对方 IP 直接添加。</div>
+          )}
+        </div>
+        <div className="side-net">
+          <div>固定 IPv6：<span className="ip" onClick={() => net?.fixedIpv6 && void window.api.copyText(net.fixedIpv6)}>{net?.fixedIpv6 || '检测中…'}</span></div>
+          <div>公网 IPv4：<span className="ip" onClick={() => net?.publicIpv4 && void window.api.copyText(net.publicIpv4)}>{net?.publicIpv4 || '检测中…'}</span></div>
+          <div>本机 IPv4：<span className="ip" onClick={() => (net?.localIpv4 || []).length > 0 && void window.api.copyText(net!.localIpv4.join(', '))}>{net?.localIpv4?.join(' · ') || '检测中…'}</span></div>
+        </div>
+      </div>
+
+      <div className="lite-main">
+        {view === 'settings' ? (
+          <LiteSettings
+            self={self}
+            version={runtime.version}
+            isPortable={runtime.isPortable}
+            simple={simple}
+            fullReady={fullReady}
+            modeBusy={modeBusy}
+            modePct={modePct}
+            modeErr={modeErr}
+            onPickMode={(s) => { setModeErr(''); setModeAsk(s ? 'simple' : 'full'); }}
+            onCheckUpdate={() => void checkUpdate()}
+            onClose={() => setView('chat')}
+            onProfileSaved={refreshSelf}
+            onSendKeyChange={setSendKey}
+            onStrengthChange={setMyStrength}
+          />
+        ) : selected ? (
+          <ChatPane
+            key={selected.id}
+            contact={selected}
+            contacts={friends}
+            messages={messages}
+            transfers={transfers}
+            sendKey={sendKey}
+            myStrength={myStrength}
+            onSend={(t) => sendText(selected.id, t)}
+            onFile={sendFile}
+            onConnect={(id) => window.api.connectPeer(id)}
+            onBack={() => setSelectedId(null)}
+          />
+        ) : (
+          <>
+            <div className="lite-set-head"><b>安全传输</b><span className="flex1" /><span>简易模式</span></div>
+            <div className="lite-set">
+              <div className="lite-note">
+                选择左侧的联系人开始聊天。文字、文件、语音、表情全部可用；文件可以直接拖进窗口，语音点击即可播放。
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 添加好友 */}
+      {addOpen && (
+        <div className="cd-mask" onClick={() => setAddOpen(false)}>
+          <div className="cd-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cd-title">添加好友</div>
+            <div className="lite-row"><label>地址</label><input className="lite-input flex1" value={host} onChange={(e) => setHost(e.target.value)} placeholder="对方 IP 或主机名" /></div>
+            <div className="lite-row"><label>端口</label><input className="lite-input" value={port} onChange={(e) => setPort(e.target.value)} /></div>
+            <div className="lite-row"><label>密钥</label><input className="lite-input flex1" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="对方设置了自定义密钥时填写" /></div>
+            <div className="lite-row">
+              <label>加密强度</label>
+              <select value={addStrength} onChange={(e) => setAddStrength(Number(e.target.value) as EncryptionStrength)}>
+                {ENCRYPTION_STRENGTHS.map((s) => <option key={s} value={s}>{s} 位</option>)}
+              </select>
+            </div>
+            {addErr && <div className="err">{addErr}</div>}
+            <div className="cd-actions">
+              <button className="cd-btn" onClick={() => setAddOpen(false)}>取消</button>
+              <button className="cd-btn primary" onClick={() => void doAdd()} disabled={!host.trim()}>添加</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 好友申请列表 */}
+      {reqOpen && (
+        <div className="cd-mask" onClick={() => setReqOpen(false)}>
+          <div className="cd-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cd-title">好友申请</div>
+            {requests.length === 0 && <div className="cd-desc">暂无申请</div>}
+            {requests.map((r) => (
+              <div className="lite-row" key={r.id}>
+                <span className="flex1">{r.name}（{r.host}:{r.port}）</span>
+                <button className="lite-btn primary" onClick={() => void respond(r.id, true)}>同意</button>
+                <button className="lite-btn" onClick={() => void respond(r.id, false)}>拒绝</button>
+              </div>
+            ))}
+            <div className="cd-actions"><button className="cd-btn" onClick={() => setReqOpen(false)}>关闭</button></div>
+          </div>
+        </div>
+      )}
+
+      {/* 未通过好友申请：不进入聊天界面 */}
+      <CountdownDialog
+        open={!!gate}
+        seconds={0}
+        title={`「${gate?.name || ''}」还不是你的好友`}
+        description={gateSent
+          ? '好友申请已发送，对方同意后才能进入聊天。'
+          : '好友申请通过前不能进入聊天界面。需要先发送好友申请，等对方同意。'}
+        confirmText={gateSent ? '知道了' : '发送好友申请'}
+        cancelText={gateSent ? '关闭' : '取消'}
+        onCancel={() => { setGate(null); setGateSent(false); }}
+        onConfirm={async () => {
+          if (!gate) return;
+          if (gateSent) { setGate(null); setGateSent(false); return; }
+          const r = await window.api.connectPeer(gate.id).catch(() => null);
+          if (r?.success) {
+            if (r.pending) setGateSent(true);
+            else { setGate(null); setSelectedId(gate.id); }
+          } else {
+            alert(r?.error || '连接失败，对方可能不在线');
+          }
+        }}
+      />
+
+      {/* 删除好友 */}
+      <CountdownDialog
+        open={!!removeTarget}
+        seconds={0}
+        danger
+        title={`删除好友「${removeTarget?.name || ''}」？`}
+        description="将解除与对方的配对，并清除本机保存的该好友信息；聊天记录仍保留在本机。"
+        confirmText="删除"
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={() => {
+          if (removeTarget) {
+            window.api.removeFriend(removeTarget.id);
+            if (selectedId === removeTarget.id) setSelectedId(null);
+          }
+          setRemoveTarget(null);
+        }}
+      />
+
+      {/* 切换到简易模式：5 秒倒计时警告 */}
+      <CountdownDialog
+        open={modeAsk === 'simple'}
+        seconds={5}
+        danger
+        title="切换到简易模式？"
+        description="完整界面的全部代码将被删除，且不可恢复；之后若要恢复，只能重新联网下载。确认前请确认已不需要完整界面。"
+        confirmText="删除并切换"
+        onCancel={() => setModeAsk(null)}
+        onConfirm={() => void applyMode()}
+      />
+
+      {/* 切换到完整模式：联网下载资源包 */}
+      <CountdownDialog
+        open={modeAsk === 'full'}
+        seconds={0}
+        title="切换到完整模式？"
+        description={fullReady
+          ? '完整界面已下载，切换后程序会重新加载界面。'
+          : '将从网络下载完整界面资源包，下载完成后程序会自动重启并切换。'}
+        confirmText={fullReady ? '切换' : '下载并切换'}
+        onCancel={() => setModeAsk(null)}
+        onConfirm={() => void applyMode()}
+      />
+
+      {/* 模式切换后的一次性提示：只剩「关闭」 */}
+      <CountdownDialog
+        open={!!notice}
+        single
+        title="界面模式"
+        description={notice}
+        onCancel={() => setNotice('')}
+        onConfirm={() => setNotice('')}
+      />
+
+      {/* 首次安装：选择简易模式或下载完整界面（避免用户找不到完整界面入口） */}
+      {needChoice && (
+        <div className="cd-mask">
+          <div className="cd-card">
+            <div className="cd-title">选择界面模式</div>
+            <div className="cd-desc">
+              简易模式轻量省资源、原生窗口；完整模式界面更精美（Liquid Glass 玻璃质感）。选择完整模式将联网下载界面资源包，之后可随时在「设置 → 运行偏好」中切换。
+            </div>
+            {modeErr && <div className="err">{modeErr}</div>}
+            <div className="cd-progress">{modeBusy ? `正在下载… ${modePct ?? 0}%` : ''}</div>
+            <div className="cd-actions">
+              <button className="cd-btn" onClick={() => void chooseMode(true)} disabled={modeBusy}>使用简易模式</button>
+              <button className="cd-btn primary" onClick={() => void chooseMode(false)} disabled={modeBusy}>下载并使用完整界面</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 完整界面自动恢复：下载中 / 失败重试 */}
+      {(restoring || restoreErr) && !needChoice && (
+        <div className="cd-mask">
+          <div className="cd-card">
+            <div className="cd-title">{restoreErr ? '完整界面恢复失败' : '正在恢复完整界面'}</div>
+            <div className="cd-desc">
+              {restoreErr
+                ? restoreErr + '。可重试，或改用简易模式（简易模式代码会保留完整界面设置，下次可再下载）。'
+                : `完整界面资源缺失或与当前版本不匹配，正在重新下载（${modePct ?? 0}%），完成后自动重启。`}
+            </div>
+            <div className="cd-actions">
+              <button className="cd-btn" onClick={() => void window.api.setMode(true)}>改用简易模式</button>
+              <button className="cd-btn primary" onClick={() => void retryRestore()} disabled={restoring}>重试</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <UpdateDialog
+        open={updOpen}
+        info={upd}
+        busy={updBusy}
+        progress={updPct}
+        error={updErr}
+        onUpdate={() => void startUpdate()}
+        onCancel={() => void cancelUpdate()}
+        onClose={() => setUpdOpen(false)}
+      />
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <LiteApp />
+  </React.StrictMode>
+);
