@@ -479,7 +479,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </button>
                 </div>
                 <div className="settings-hint">
-                  深色模式背景锁定纯黑，不随背景色和主题色变化（OLED 屏幕更省电）；气泡与强调控件仍跟随主题色。跟随时间 = 19:00–07:00 自动深色。任务栏图标底色跟随主题色，盾牌图案按底色明暗自适应。
+                  深色模式背景锁定纯黑，不随背景色和主题色变化（OLED 屏幕更省电）；气泡与强调控件仍跟随主题色。跟随时间 = 19:00–07:00 自动深色。任务栏图标底色跟随主题色，纸飞机图案保持白色。
                 </div>
 
                 <div className="settings-section-title">窗口控制键</div>

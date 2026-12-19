@@ -9,49 +9,10 @@ export type IconName =
   | 'user' | 'palette' | 'gear' | 'info' | 'download' | 'upload' | 'pin' | 'atom' | 'transfer'
   | 'emoji' | 'resume' | 'play';
 
-/** 盾牌 Logo 图形：白心高光渐变 + 浅蓝边缘渐变 + 轮廓；路径与任务栏图标盾形一致 */
+/** 纸飞机 Logo 图形：纯白剪影，轮廓与应用图标一致 */
 export const ShieldGlyph: React.FC<{ size?: number }> = ({ size = 24 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-    <defs>
-      <radialGradient id="sg-glow" cx="0.4" cy="0.3" r="0.85">
-        <stop offset="0" stopColor="#ffffff" />
-        <stop offset="0.42" stopColor="#f3f8fe" />
-        <stop offset="1" stopColor="#c3d9f4" />
-      </radialGradient>
-      <linearGradient id="sg-rim" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#eaf2fc" />
-        <stop offset="1" stopColor="#8fb2d8" />
-      </linearGradient>
-    </defs>
-    <path
-      d="M12 2.2 19.8 5.1v7.1c0 5-3.5 8.2-7.8 10-4.3-1.8-7.8-5-7.8-10V5.1Z"
-      fill="url(#sg-glow)"
-      stroke="#4f7cb0"
-      strokeWidth="1"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M12 2.2 19.8 5.1v7.1c0 5-3.5 8.2-7.8 10-4.3-1.8-7.8-5-7.8-10V5.1Z"
-      fill="none"
-      stroke="url(#sg-rim)"
-      strokeWidth="0.5"
-      strokeLinejoin="round"
-      opacity="0.55"
-    />
-    {/* 左上高光条 */}
-    <path
-      d="M6.2 6.5c1.4-.5 3.2-1.3 4.7-2.5l-.8 4.4c-1.4.5-2.7 1.5-3.7 2.9Z"
-      fill="#ffffff"
-      opacity="0.95"
-    />
-    <path
-      d="M8.6 12.1l2.2 2.4 4.6-5.2"
-      fill="none"
-      stroke="#2f5d94"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
+    <path d="M19.8 6.1 4.2 11l3.65 1.3.35 3.8 2.4-2.2 3.5 1.9Z" fill="#ffffff" />
   </svg>
 );
 

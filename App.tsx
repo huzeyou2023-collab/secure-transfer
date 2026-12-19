@@ -530,7 +530,7 @@ export default function App() {
             />
           ) : (
             <div className="empty-pane">
-              {/* 盾牌底：主题色渐变圆角块（与动态应用图标同款质感） */}
+              {/* 纸飞机底：主题色渐变圆角块（与动态应用图标同款质感） */}
               <div className="empty-logo"><div className="shield-tile"><ShieldGlyph size={34} /></div></div>
               <div className="empty-title">选择一个好友，开始聊天</div>
               <div className="empty-sub">文字和文件都能发，原图原文件无损传输</div>

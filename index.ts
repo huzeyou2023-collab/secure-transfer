@@ -34,7 +34,7 @@ const api = {
   openDownloads: () => ipcRenderer.invoke('open-downloads'),
   getCacheInfo: () => ipcRenderer.invoke('get-cache-info'),
   clearCache: () => ipcRenderer.invoke('clear-cache'),
-  // 运行时同步任务栏/窗口/托盘图标（底色=主题色、盾牌按明暗自适应）
+  // 运行时同步任务栏/窗口/托盘图标（底色=主题色、白色纸飞机剪影）
   setAppIcon: (dataUrl: string) => ipcRenderer.invoke('set-app-icon', dataUrl),
   // 窗口控制键切换：mac 红绿灯 ↔ Windows 系统三键（主进程重建窗口）
   setWindowControls: (mode: 'mac' | 'win') => ipcRenderer.invoke('set-window-controls', mode),

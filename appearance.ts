@@ -338,11 +338,11 @@ export function applyAppearance(a: Appearance): void {
   // 同步系统原生三键（titleBarOverlay）的亮暗主题
   try { (window as any).api?.setTitlebarTheme?.(theme); } catch { /* 忽略 */ }
 
-  // 任务栏 / 窗口 / 托盘图标：底色跟随主题色，盾牌图案按底色明暗取白 / 深
+  // 任务栏 / 窗口 / 托盘图标：底色跟随主题色，白色纸飞机剪影
   scheduleAppIcon(a.accent);
 }
 
-/* ── 应用图标（运行时动态绘制：底色 = 主题色，盾牌按底色明暗自适应） ── */
+/* ── 应用图标（运行时动态绘制：底色 = 主题色，白色纸飞机） ── */
 
 /** 感知亮度（0–255）：Y = 0.299R + 0.587G + 0.114B */
 function luminance(hex: string): number {
@@ -350,10 +350,10 @@ function luminance(hex: string): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
-/** 盾牌轮廓（24×24 网格，经典徽章形） */
-const SHIELD_PATH = 'M12 1.9 L20.2 5.1 V12 C20.2 17 16.7 20.3 12 22.1 C7.3 20.3 3.8 17 3.8 12 V5.1 Z';
+/** 纸飞机轮廓（24×24 网格，机头指向右上） */
+const PLANE_PATH = 'M19.8 6.1 4.2 11l3.65 1.3.35 3.8 2.4-2.2 3.5 1.9Z';
 
-/** 在 256×256 画布上绘制应用图标并返回 dataURL（底色为主题色，盾牌自适应明暗） */
+/** 在 256×256 画布上绘制应用图标并返回 dataURL（底色为主题色，白色纸飞机） */
 export function drawAppIcon(accent: string, size = 256): string {
   const c = document.createElement('canvas');
   c.width = size;
@@ -376,48 +376,17 @@ export function drawAppIcon(accent: string, size = 256): string {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // 盾牌图案：底色亮 → 深色盾；底色暗 → 白色盾；盾身渐变 + 中心高光 + 轮廓
-  const darkShield = luminance(accent) > 165;
+  // 白色纸飞机剪影：轻微投影提升立体感
   ctx.save();
   ctx.translate(size * 0.5, size * 0.5);
-  ctx.scale(u * 8.8, u * 8.8);
-  ctx.translate(-12, -12);
-  const shield = new Path2D(SHIELD_PATH);
-  ctx.shadowColor = darkShield ? 'rgba(255, 255, 255, 0.35)' : 'rgba(0, 0, 0, 0.30)';
-  ctx.shadowBlur = 3.2 * (size / 256);
-  ctx.shadowOffsetY = 1.6 * (size / 256);
-  // 盾身渐变：上亮下略深（深盾用深蓝灰渐变，白盾用蓝白渐变）
-  const body = ctx.createLinearGradient(0, 2, 0, 22);
-  if (darkShield) {
-    body.addColorStop(0, 'rgba(48, 62, 88, 1)');
-    body.addColorStop(0.55, 'rgba(30, 40, 60, 0.97)');
-    body.addColorStop(1, 'rgba(16, 22, 36, 0.94)');
-  } else {
-    body.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    body.addColorStop(0.55, 'rgba(240, 246, 253, 0.98)');
-    body.addColorStop(1, 'rgba(203, 224, 247, 0.92)');
-  }
-  ctx.fillStyle = body;
-  ctx.fill(shield);
-  ctx.shadowColor = 'transparent';
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetY = 0;
-  // 中心高光（左上径向光斑，模拟玻璃质感）
-  const glow = ctx.createRadialGradient(7.6, 6.4, 0.4, 7.6, 6.4, 7.2);
-  glow.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
-  glow.addColorStop(0.5, 'rgba(255, 255, 255, 0.28)');
-  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = glow;
-  ctx.fill(shield);
-  // 盾牌轮廓
-  ctx.strokeStyle = darkShield ? 'rgba(8, 14, 26, 0.6)' : 'rgba(84, 128, 178, 0.7)';
-  ctx.lineWidth = 0.55;
-  ctx.lineJoin = 'round';
-  ctx.stroke(shield);
-  // 左上高光条（细长光带）
-  ctx.fillStyle = darkShield ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.85)';
-  const glint = new Path2D('M7.6 7.2 L14.4 4.6 L12.2 9.1 L9.4 8.0 Z');
-  ctx.fill(glint);
+  ctx.scale(u * 10.4, u * 10.4);
+  ctx.translate(-12, -11.4);
+  const plane = new Path2D(PLANE_PATH);
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
+  ctx.shadowBlur = 3 * (size / 256);
+  ctx.shadowOffsetY = 1.4 * (size / 256);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(plane);
   ctx.restore();
 
   return c.toDataURL('image/png');
