@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, Notification, ipcMain, screen } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
+import { spawn } from 'child_process';
 import { DiscoveryService } from './discovery/discovery-service';
 import { Store } from './secure/store';
 import { PeerManager } from './secure/session';
@@ -14,7 +15,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v6.2.0.2'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v6.2.0.3'; }
 })();
 
 interface AppearanceSettings {
@@ -148,6 +149,20 @@ if (isPortable) {
     app.setPath('userData', dataDir);
     app.setPath('downloads', downloadDir);
   } catch { /* 忽略：目录不可写时退回默认路径 */ }
+}
+
+/** 重启应用：便携版运行在启动器的临时解压目录里，relaunch 会随启动器退出被清掉，需重新拉起便携 exe */
+function relaunchApp(): void {
+  const portableExe = process.env.PORTABLE_EXECUTABLE_FILE;
+  if (isPortable && portableExe && fs.existsSync(portableExe)) {
+    try {
+      spawn(portableExe, process.argv.slice(1), { detached: true, stdio: 'ignore', env: process.env }).unref();
+      app.exit(0);
+      return;
+    } catch { /* 回退 app.relaunch */ }
+  }
+  app.relaunch();
+  app.exit(0);
 }
 
 let mainWindow: BrowserWindow | null = null;
@@ -390,8 +405,7 @@ async function createWindow(): Promise<BrowserWindow> {
   // 模式切换「立即重启」：真正重启（relaunch 保留参数与便携版形态），不能只关窗口
   ipcMain.removeHandler('app-restart');
   ipcMain.handle('app-restart', () => {
-    app.relaunch();
-    app.exit(0);
+    relaunchApp();
     return { success: true };
   });
   ipcMain.removeHandler('set-app-icon');
@@ -681,7 +695,7 @@ async function bootstrap(): Promise<void> {
       s.simpleMode = true;
       s.modeNotice = 'simple';
       writeSettings(s);
-      setTimeout(() => { app.relaunch(); app.exit(0); }, 400);
+      setTimeout(relaunchApp, 400);
       return { success: true, restarting: true };
     }
     if (!fullUiReady()) {
@@ -694,7 +708,7 @@ async function bootstrap(): Promise<void> {
     s.simpleMode = false;
     s.modeNotice = 'full';
     writeSettings(s);
-    setTimeout(() => { app.relaunch(); app.exit(0); }, 400);
+    setTimeout(relaunchApp, 400);
     return { success: true, restarting: true };
   });
 

@@ -1,11 +1,11 @@
-安全传输 v6.2.0.2 源码与交付包
+安全传输 v6.2.0.3 源码与交付包
 ================================
 
 内容
 ----
 根目录
-  安全传输-安装程序-v6.2.0.2.exe    安装版（NSIS；静默安装参数 /S）
-  安全传输-便携版-v6.2.0.2.exe     便携版（解压即用，关窗即退；数据写在 exe 旁的 Data\ 与 下载\）
+  安全传输-安装程序-v6.2.0.3.exe    安装版（NSIS；静默安装参数 /S）
+  安全传输-便携版-v6.2.0.3.exe     便携版（解压即用，关窗即退；数据写在 exe 旁的 Data\ 与 下载\）
   构建说明.txt                       本文件
 源码\                              完整源码（不含 node_modules、release、dist）
 
@@ -26,8 +26,8 @@ Windows 10/11 x64，Node.js 18 及以上，npm 9 及以上
    完整界面（dist\renderer-full）；完整界面不进安装包，需按「完整界面资源仓库」
    一节上传后应用才能切到完整模式。
    产物在 release\：
-     安全传输-安装程序-v6.2.0.2.exe
-     安全传输-便携版-v6.2.0.2.exe
+     安全传输-安装程序-v6.2.0.3.exe
+     安全传输-便携版-v6.2.0.3.exe
 
 常用命令
 --------
@@ -244,3 +244,12 @@ v6.2.0.2 修复（2026-12-19）
 更新提示：「每 6 小时自动检查更新」（三处文案统一精简）。
 关于：新增 GitHub 仓库链接 https://github.com/huzeyou2023-collab/secure-transfer
 （preload 暴露 openExternal → 主进程 shell.openExternal，仅放行 https）。
+
+v6.2.0.3 修复（2026-12-19）
+--------
+便携版模式切换后不重启：便携版运行在启动器临时解压目录（%TEMP%\<随机>\app），
+原先的 app.relaunch() 拉起的进程会随启动器退出被整体清理，表现为点击「下载并切换」
+或倒计时确认切回简易模式后应用直接消失。现改为读取 PORTABLE_EXECUTABLE_FILE，
+detached 重新拉起便携版 exe 后再退出自身（主进程 relaunchApp()，set-mode 两处与
+app-restart 一处共用）；安装版仍走 app.relaunch()。便携版启动器同时设置
+PORTABLE_EXECUTABLE_DIR / PORTABLE_EXECUTABLE_FILE / PORTABLE_EXECUTABLE_APP_FILENAME。

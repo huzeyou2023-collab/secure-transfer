@@ -2,9 +2,15 @@
 
 豪密 + AES-256-GCM 端到端加密的局域网/公网文字与文件传输工具。无服务器中转，数据只存本机。
 
-本仓库根目录直接放当前版本（v6.2.0.2）的拍平源码；v6.2.0.2 安装包与便携版见 Releases（各约 92MB），未入库；完整界面资源包与更新清单在 huzeyou2023-collab/secure-transfer-resources。历史版本从 v1.0.0.0 起按目录列在下方。源码按拍平方式归档，同名文件以所在目录名前缀保留（如 main-index.ts = src\main\index.ts、discovery-types.ts = src\main\discovery\types.ts）。归档范围：代码、配置与说明文档；node_modules、package-lock.json、二进制资源（图标/表情图）不在仓库内，完整交付包见本地备份 `D:\hzy\文件\安全传输各版本备份`。v6.1.1.0 的备份包内源码缺失（包内有说明），该目录仅存说明与许可文件。本项目依据 MIT 协议开源，仓库根目录及每个版本目录内均含 LICENSE 与《开源软件申明》（第三方组件许可）。
+本仓库根目录直接放当前版本（v6.2.0.3）的拍平源码；v6.2.0.3 安装包与便携版见 Releases（各约 92MB），未入库；完整界面资源包与更新清单在 huzeyou2023-collab/secure-transfer-resources。历史版本从 v1.0.0.0 起按目录列在下方。源码按拍平方式归档，同名文件以所在目录名前缀保留（如 main-index.ts = src\main\index.ts、discovery-types.ts = src\main\discovery\types.ts）。归档范围：代码、配置与说明文档；node_modules、package-lock.json、二进制资源（图标/表情图）不在仓库内，完整交付包见本地备份 `D:\hzy\文件\安全传输各版本备份`。v6.1.1.0 的备份包内源码缺失（包内有说明），该目录仅存说明与许可文件。本项目依据 MIT 协议开源，仓库根目录及每个版本目录内均含 LICENSE 与《开源软件申明》（第三方组件许可）。
 
 ## 版本更新说明
+
+### v6.2.0.3（2026-12-19，便携版切换修复）
+- 修复便携版在设置中切换界面模式（简易 ↔ 完整）或切换窗口控制键后程序直接退出、不会重新启动的问题：便携版运行在启动器的临时解压目录中，`app.relaunch()` 拉起的进程随启动器退出被清理；现改为通过 `PORTABLE_EXECUTABLE_FILE` 重新拉起便携版 exe 后再退出自身。安装版仍走 `app.relaunch()`。
+- 其余同 v6.2.0.2。
+- 安装版：安全传输-安装程序-v6.2.0.3.exe
+- 便携版：安全传输-便携版-v6.2.0.3.exe
 
 ### v6.2.0.2（2026-12-19，修复与界面微调）
 - 修复完整界面下载失败：Node 22 的 `fs.cpSync` 快速路径在中文路径（如 `…\AppData\Roaming\安全传输\full-ui`）下静默不复制任何文件，导致点击「下载并切换」报 `ENOENT … full-ui\version.json`。改为逐项递归复制，复制后校验 `index.html` 再写版本文件。
