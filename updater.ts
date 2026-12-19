@@ -219,6 +219,17 @@ function expandZip(zip: string, dest: string): Promise<void> {
   });
 }
 
+/** 逐项递归复制：不用 fs.cpSync——Node 22 的 C++ 快速路径遇到非 ASCII 路径会静默漏拷 */
+function copyDir(src: string, dest: string): void {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, e.name);
+    const d = path.join(dest, e.name);
+    if (e.isDirectory()) copyDir(s, d);
+    else if (e.isFile()) fs.copyFileSync(s, d);
+  }
+}
+
 /** 从资源仓库下载完整界面包并解压到 destDir（覆盖旧版本） */
 export async function installFullUi(destDir: string, appVersion: string, onProgress?: (p: Progress) => void): Promise<void> {
   const want = appVersion.replace(/^v/i, '');
@@ -237,7 +248,8 @@ export async function installFullUi(destDir: string, appVersion: string, onProgr
     if (!fs.existsSync(path.join(tmp, 'index.html'))) throw new Error('完整界面包内容不完整');
     fs.rmSync(destDir, { recursive: true, force: true });
     fs.mkdirSync(path.dirname(destDir), { recursive: true });
-    fs.cpSync(tmp, destDir, { recursive: true });
+    copyDir(tmp, destDir);
+    if (!fs.existsSync(path.join(destDir, 'index.html'))) throw new Error('完整界面复制失败');
     fs.writeFileSync(path.join(destDir, 'version.json'), JSON.stringify({ version: want }));
   } finally {
     try { fs.rmSync(zip, { force: true }); } catch { /* 忽略 */ }

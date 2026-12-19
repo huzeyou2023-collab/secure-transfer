@@ -45,7 +45,7 @@ export const UpdateDialog: React.FC<Props> = ({ open, info, busy, progress, erro
               点击「立即更新」后自动下载并安装：安装版会静默安装（系统会弹一次权限确认），便携版会把新版放到当前目录并启动。
             </div>
           )}
-          {!has && !error && <div className="cd-notes">自动检测：每次启动后检测一次，之后每 6 小时检测一次。</div>}
+          {!has && !error && <div className="cd-notes">每 6 小时自动检查更新。</div>}
           {busy && <div className="cd-progress">正在下载… {progress ?? 0}%</div>}
         </div>
         <div className="cd-actions">

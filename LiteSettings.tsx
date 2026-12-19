@@ -167,7 +167,7 @@ export const LiteSettings: React.FC<Props> = ({
           <label>程序更新</label>
           <span>当前 {version || '—'}</span>
           <button className="lite-btn" onClick={onCheckUpdate} disabled={modeBusy}>检查更新</button>
-          <span>自动检测：启动后一次，之后每 6 小时一次</span>
+          <span>每 6 小时自动检查更新</span>
         </div>
 
         <div className="lite-row">
@@ -185,6 +185,8 @@ export const LiteSettings: React.FC<Props> = ({
         <div className="lite-h">关于</div>
         <div className="lite-note">
           安全传输 {version || ''}（{isPortable ? '便携版' : '安装版'}）· 局域网 / 公网点对点加密通信与文件传输 · X25519 握手 + AES-GCM · MIT 协议开源
+          <br />
+          GitHub：<span className="lite-link" onClick={() => void window.api.openExternal('https://github.com/huzeyou2023-collab/secure-transfer')}>https://github.com/huzeyou2023-collab/secure-transfer</span>
         </div>
       </div>
     </>

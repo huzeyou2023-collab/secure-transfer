@@ -143,6 +143,7 @@ declare global {
       setMode(simple: boolean): Promise<{ success: boolean; restarting?: boolean; error?: string }>;
       checkUpdate(): Promise<any>;
       downloadUpdate(): Promise<{ success?: boolean; ok?: boolean; error?: string }>;
+      openExternal(url: string): Promise<boolean>;
       onUpdate(cb: (info: any) => void): void;
       onUpdateProgress(cb: (p: { received: number; total: number; percent: number }) => void): void;
       onModeProgress(cb: (p: { received: number; total: number; percent: number }) => void): void;

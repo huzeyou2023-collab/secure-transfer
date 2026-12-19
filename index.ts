@@ -51,6 +51,7 @@ const api = {
   setMode: (simple: boolean) => ipcRenderer.invoke('set-mode', simple),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   downloadUpdate: () => ipcRenderer.invoke('download-update'),
+  openExternal: (url: string) => ipcRenderer.invoke('open-external', url),
   onUpdate: (cb: (info: any) => void) => {
     ipcRenderer.on('update:available', (_e, info) => cb(info));
   },

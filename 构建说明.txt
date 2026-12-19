@@ -1,11 +1,11 @@
-安全传输 v6.2.0.1 源码与交付包
+安全传输 v6.2.0.2 源码与交付包
 ================================
 
 内容
 ----
 根目录
-  安全传输-安装程序-v6.2.0.1.exe    安装版（NSIS；静默安装参数 /S）
-  安全传输-便携版-v6.2.0.1.exe     便携版（解压即用，关窗即退；数据写在 exe 旁的 Data\ 与 下载\）
+  安全传输-安装程序-v6.2.0.2.exe    安装版（NSIS；静默安装参数 /S）
+  安全传输-便携版-v6.2.0.2.exe     便携版（解压即用，关窗即退；数据写在 exe 旁的 Data\ 与 下载\）
   构建说明.txt                       本文件
 源码\                              完整源码（不含 node_modules、release、dist）
 
@@ -26,8 +26,8 @@ Windows 10/11 x64，Node.js 18 及以上，npm 9 及以上
    完整界面（dist\renderer-full）；完整界面不进安装包，需按「完整界面资源仓库」
    一节上传后应用才能切到完整模式。
    产物在 release\：
-     安全传输-安装程序-v6.2.0.1.exe
-     安全传输-便携版-v6.2.0.1.exe
+     安全传输-安装程序-v6.2.0.2.exe
+     安全传输-便携版-v6.2.0.2.exe
 
 常用命令
 --------
@@ -233,3 +233,14 @@ v6.2.0.1 修复（2026-12-18）
 文件属性：主程序 SecureTransfer.exe 的 FileVersion / ProductVersion 写入实际
 版本号（此前未做 rcedit，显示为 Electron 版本 41.0.4）。build\afterPack.js 在
 Windows 与 Linux 交叉打包时都会补写版本资源与图标。
+
+v6.2.0.2 修复（2026-12-19）
+--------
+完整界面下载：Node 22 的 fs.cpSync 无 filter 快速路径（C++ binding）在非 ASCII 路径下
+失效——目标为中文路径时静默不复制任何文件，源为中文路径时进程直接崩溃。程序数据目录
+固定含中文（安装版 AppData\Roaming\安全传输、便携版 …\Data），因此改为逐项递归复制
+（mkdir + readdir + copyFile），复制后校验 index.html 存在再写 version.json。
+字体：简易模式 body 字体改为 system-ui，控件仍 font: inherit，全部文本走系统默认字体。
+更新提示：「每 6 小时自动检查更新」（三处文案统一精简）。
+关于：新增 GitHub 仓库链接 https://github.com/huzeyou2023-collab/secure-transfer
+（preload 暴露 openExternal → 主进程 shell.openExternal，仅放行 https）。

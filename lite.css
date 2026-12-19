@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {
-  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+  font-family: system-ui, sans-serif;
   font-size: 13px;
   color: #000;
   background: #fff;
@@ -107,6 +107,7 @@ progress { width: 140px; height: 12px; }
 .lite-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
 .lite-row > label { min-width: 92px; color: #333; }
 .lite-note { background: #f7f7f7; border: 1px solid #ccc; padding: 6px 8px; margin: 6px 0; line-height: 1.7; color: #222; }
+.lite-link { color: #0b57d0; text-decoration: underline; cursor: pointer; user-select: text; }
 .lite-set-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #999; background: #f0f0f0; }
 
 /* 模式选择卡片（两项、单选圈在左、标题 + 浅底说明） */

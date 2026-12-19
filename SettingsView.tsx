@@ -389,7 +389,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v6.2.0.1'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.2.0.2'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -714,7 +714,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
                   <div className="settings-hint-inline">
-                    当前 {runtime.version || 'v6.2.0.1'} · 自动检测：启动后检测一次，之后每 6 小时检测一次；发现新版本自动弹窗，点「立即更新」直接下载并安装。
+                    当前 {runtime.version || 'v6.2.0.2'} · 每 6 小时自动检查更新，发现新版本自动弹窗，点「立即更新」直接下载并安装。
                   </div>
                 </div>
 
@@ -761,13 +761,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.2.0.1'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.2.0.2'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
                 </div>
                 <div className="settings-hint">
-                  版本号采用 4 位格式（当前 v6.2.0.1）。后续每次更新按改动幅度递增版本号。
+                  版本号采用 4 位格式（当前 v6.2.0.2）。后续每次更新按改动幅度递增版本号。
                 </div>
               </>
             )}

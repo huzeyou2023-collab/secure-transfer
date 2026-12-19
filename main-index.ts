@@ -14,7 +14,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v6.2.0.1'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v6.2.0.2'; }
 })();
 
 interface AppearanceSettings {
@@ -699,6 +699,12 @@ async function bootstrap(): Promise<void> {
   });
 
   ipcMain.handle('check-update', () => doCheckUpdate(true));
+
+  ipcMain.handle('open-external', (_e, url: string) => {
+    if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return false;
+    void shell.openExternal(url);
+    return true;
+  });
 
   ipcMain.handle('download-update', async () => {
     if (!lastUpdate || !lastUpdate.hasUpdate) return { success: false, error: '当前没有可用的更新' };
