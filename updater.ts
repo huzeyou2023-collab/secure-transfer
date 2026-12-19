@@ -160,7 +160,20 @@ export async function checkUpdate(isPortable: boolean): Promise<UpdateInfo> {
   }
 }
 
-/** 下载并启动安装：安装版静默安装（弹一次 UAC），便携版把新版放到 exe 旁边并启动 */
+/** 提权启动安装器：PowerShell Start-Process -Verb RunAs 触发 UAC，返回是否成功启动 */
+function runElevated(exe: string, args: string[]): Promise<boolean> {
+  return new Promise((resolve) => {
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const q = (s: string) => "'" + s.replace(/'/g, "''") + "'";
+    const list = args.length ? ' -ArgumentList @(' + args.map(q).join(',') + ')' : '';
+    const cmd = `try { Start-Process -FilePath ${q(exe)}${list} -Verb RunAs -ErrorAction Stop } catch { exit 2 }`;
+    const p = spawn(ps, ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, stdio: 'ignore' });
+    p.on('error', () => resolve(false));
+    p.on('exit', (code) => resolve(code === 0));
+  });
+}
+
+/** 下载并启动安装：安装版经 UAC 提权后静默安装，便携版把新版放到 exe 旁边并启动 */
 export async function installUpdate(info: UpdateInfo, isPortable: boolean, onProgress?: (p: Progress) => void): Promise<{ ok: boolean; path?: string; error?: string }> {
   const name = safeName(info.assetName);
   const dest = path.join(os.tmpdir(), 'secure-transfer-update', name);
@@ -178,7 +191,7 @@ export async function installUpdate(info: UpdateInfo, isPortable: boolean, onPro
       spawn(target, [], { detached: true, stdio: 'ignore' }).unref();
       return { ok: true, path: target };
     }
-    spawn(dest, ['/S'], { detached: true, stdio: 'ignore' }).unref();
+    if (!(await runElevated(dest, ['/S']))) return { ok: false, error: '需要管理员权限，安装已取消' };
     return { ok: true, path: dest };
   } catch (e: any) {
     return { ok: false, error: e?.message || '下载失败' };

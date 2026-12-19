@@ -1,6 +1,6 @@
 {
   "name": "secure-transfer",
-  "version": "6.2.0.0",
+  "version": "6.2.0.1",
   "description": "安全传输：豪密 + AES-256-GCM 端到端加密的局域网/公网文字与文件传输",
   "main": "dist/main/index.js",
   "scripts": {
@@ -68,7 +68,7 @@
     },
     "executableName": "SecureTransfer",
     "afterPack": "build/afterPack.js",
-    "buildVersion": "6.2.0.0",
+    "buildVersion": "6.2.0.1",
     "electronLanguages": [
       "zh-CN",
       "en-US"
