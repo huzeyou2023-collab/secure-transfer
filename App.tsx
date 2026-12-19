@@ -60,8 +60,8 @@ const MaxGlyph: React.FC<{ restored?: boolean; size?: number; className?: string
       </>
     ) : (
       <>
-        <path d="M1.2 5.4 1.2 1.2 5.4 1.2Z" fill="#1b1b1b" stroke="none" />
-        <path d="M6.6 10.8 10.8 10.8 10.8 6.6Z" fill="#1b1b1b" stroke="none" />
+        <path d="M1.2 5.4 1.2 1.2 5.4 1.2Z" transform="translate(0.4 0.6)" fill="#1b1b1b" stroke="none" />
+        <path d="M6.6 10.8 10.8 10.8 10.8 6.6Z" transform="translate(-0.4 -0.6)" fill="#1b1b1b" stroke="none" />
       </>
     )}
   </svg>
@@ -124,7 +124,7 @@ export default function App() {
   const [updPct, setUpdPct] = useState<number | null>(null);
   const [updErr, setUpdErr] = useState('');
 
-  const activeTransfers = transfers.filter((t) => t.status === 'waiting' || t.status === 'transferring');
+  const activeTransfers = transfers.filter((t) => t.status === 'transferring' || (t.status === 'waiting' && t.percent > 0));
   const finishedTransfers = transfers.filter((t) => t.status === 'done' || t.status === 'failed' || t.status === 'rejected').slice(-5);
 
   const tcStatusText = (t: FileProgress): string => {
@@ -508,7 +508,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v6.2.0.4'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.2.0.5'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>

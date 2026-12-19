@@ -15,7 +15,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v6.2.0.4'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v6.2.0.5'; }
 })();
 
 interface AppearanceSettings {
@@ -433,14 +433,20 @@ async function createWindow(): Promise<BrowserWindow> {
       const win = mainWindow;
       if (win && !win.isDestroyed()) win.setIcon(img);
       if (tray) tray.setImage(img.resize({ width: 16, height: 16 }));
-      // 桌面快捷方式图标同步跟随主题色（仅安装版：查找指向本 exe 的 .lnk 并重写图标）
+      // 桌面快捷方式图标同步跟随主题色（扫描当前用户桌面与所有用户公共桌面，写入合法 .ico）
       try {
         const userData = app.getPath('userData');
         const iconPng = path.join(userData, 'app-icon.png');
-        fs.writeFileSync(iconPng, img.toPNG());
-        const desktops = [app.getPath('desktop')];
-        try { const od = path.join(desktops[0], 'OneDrive - Personal'); /* 忽略 */ } catch { /* 忽略 */ }
-        for (const dir of desktops) {
+        const pngBuf = img.toPNG();
+        fs.writeFileSync(iconPng, pngBuf);
+        const iconIco = path.join(userData, 'app-icon.ico');
+        let icoOk = false;
+        try { fs.writeFileSync(iconIco, pngToIco(pngBuf)); icoOk = true; } catch { /* 忽略 */ }
+        const dirs = new Set<string>();
+        try { dirs.add(app.getPath('desktop')); } catch { /* 忽略 */ }
+        dirs.add(path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop'));
+        let changed = false;
+        for (const dir of dirs) {
           let files: string[] = [];
           try { files = fs.readdirSync(dir); } catch { continue; }
           for (const f of files) {
@@ -454,12 +460,14 @@ async function createWindow(): Promise<BrowserWindow> {
               shell.writeShortcutLink(p, 'replace', {
                 target: existing.target,
                 args: existing.args || '',
-                icon: iconPng,
+                icon: icoOk ? iconIco : iconPng,
                 iconIndex: 0,
               });
+              changed = true;
             } catch { /* 单个快捷方式失败不影响整体 */ }
           }
         }
+        if (changed) refreshShellIcons();
       } catch { /* 快捷方式更新失败不影响窗口/托盘图标 */ }
       return { success: true };
     } catch {
@@ -808,10 +816,72 @@ async function bootstrap(): Promise<void> {
   setInterval(() => { void doCheckUpdate(false); }, 6 * 60 * 60 * 1000);
 }
 
-app.whenReady().then(() => {
-  Menu.setApplicationMenu(null);
-  bootstrap();
-});
+/** 首次运行把 Windows 通知优先级默认设为「高」（Rank=1），不设为「顶部」(99)；之后尊重用户手动调整 */
+function initNotificationRank(): void {
+  if (process.platform !== 'win32') return;
+  try {
+    const marker = path.join(app.getPath('userData'), 'notify-rank.json');
+    if (fs.existsSync(marker)) return;
+    const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\electron.app.安全传输';
+    spawn('reg.exe', ['add', key, '/v', 'Rank', '/t', 'REG_DWORD', '/d', '1', '/f'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {});
+    fs.writeFileSync(marker, JSON.stringify({ rank: 1 }));
+  } catch { /* 忽略 */ }
+}
+
+/** 把 PNG 打包成多尺寸 ICO（PNG 压缩条目，Vista+ 支持），供桌面快捷方式使用；直接用 PNG 会被资源管理器显示成异常图标 */
+function pngToIco(png: Buffer): Buffer {
+  const im = nativeImage.createFromBuffer(png);
+  const sizes = [16, 24, 32, 48, 64, 128, 256];
+  const entries = sizes.map((s) => ({
+    size: s,
+    data: im.resize({ width: s, height: s, quality: 'best' }).toPNG(),
+  }));
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(entries.length, 4);
+  const dir = Buffer.alloc(16 * entries.length);
+  let off = 6 + dir.length;
+  entries.forEach((e, i) => {
+    const p = i * 16;
+    dir.writeUInt8(e.size >= 256 ? 0 : e.size, p);
+    dir.writeUInt8(e.size >= 256 ? 0 : e.size, p + 1);
+    dir.writeUInt8(0, p + 2);
+    dir.writeUInt8(0, p + 3);
+    dir.writeUInt16LE(1, p + 4);
+    dir.writeUInt16LE(32, p + 6);
+    dir.writeUInt32LE(e.data.length, p + 8);
+    dir.writeUInt32LE(off, p + 12);
+    off += e.data.length;
+  });
+  return Buffer.concat([header, dir, ...entries.map((e) => e.data)]);
+}
+
+/** 通知资源管理器刷新图标缓存（覆盖安装或快捷方式图标变更后立即生效） */
+function refreshShellIcons(): void {
+  try {
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const cmd = "Add-Type -Namespace St -Name Native -MemberDefinition '[DllImport(\"shell32.dll\")] public static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b);'; [St.Native]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)";
+    spawn(ps, ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, stdio: 'ignore' }).unref();
+  } catch { /* 忽略 */ }
+}
+
+const gotSingleLock = app.requestSingleInstanceLock();
+if (!gotSingleLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.focus();
+  });
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    initNotificationRank();
+    bootstrap();
+  });
+}
 
 app.on('window-all-closed', () => {
   // 便携版与安装版默认：窗口全部关闭即退出进程

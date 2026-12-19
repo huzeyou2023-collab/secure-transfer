@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ModeSelect } from './ModeSelect';
+import { pickAvatarPng } from '../services/avatar';
+import { getInitials, getAvatarGradient } from '../services/device';
 import type { EncryptionStrength, SendKeyMode } from '../types';
 import { ENCRYPTION_STRENGTHS, DEFAULT_ENCRYPTION_STRENGTH } from '../types';
 
@@ -69,7 +71,7 @@ export const LiteSettings: React.FC<Props> = ({
     onProfileSaved();
   };
   const changeAvatar = async () => {
-    const a = await window.api.pickAvatar();
+    const a = await pickAvatarPng();
     if (!a) return;
     setAvatar(a);
     await saveProfile(nick, a);
@@ -134,7 +136,11 @@ export const LiteSettings: React.FC<Props> = ({
           <input className="lite-input" value={nick} onChange={(e) => setNick(e.target.value)} maxLength={24} />
           <button className="lite-btn primary" onClick={() => void saveProfile(nick, avatar)}>保存</button>
           <button className="lite-btn" onClick={() => void changeAvatar()}>更换头像</button>
-          {avatar && <img src={avatar} alt="" title="点击查看完整头像" onClick={() => setAvatarZoom(true)} style={{ width: 28, height: 28, objectFit: 'cover', border: '1px solid #999', cursor: 'pointer' }} />}
+          {avatar ? (
+            <img className="lite-avatar" src={avatar} alt="当前头像" title="点击查看完整头像" onClick={() => setAvatarZoom(true)} />
+          ) : (
+            <span className="lite-avatar lite-avatar-ph" style={{ background: getAvatarGradient(nick || self.name) }} title="当前头像">{getInitials(nick || self.name)}</span>
+          )}
         </div>
 
         <div className="lite-h">加密</div>
@@ -185,7 +191,6 @@ export const LiteSettings: React.FC<Props> = ({
           <label>程序更新</label>
           <span>当前 {version || '—'}</span>
           <button className="lite-btn" onClick={onCheckUpdate} disabled={modeBusy}>检查更新</button>
-          <span>每 6 小时自动检查更新</span>
         </div>
 
         <div className="lite-row">
@@ -220,7 +225,7 @@ export const LiteSettings: React.FC<Props> = ({
                 ? `正在下载安装包并覆盖安装… ${repairPct ?? 0}%`
                 : repairErr
                   ? `修复失败：${repairErr}`
-                  : '将重新下载同版本安装包覆盖安装，保留聊天记录与全部设置（同版本安装，不算更新）。'}
+                  : '将重新下载同版本安装包覆盖安装，保留聊天记录与全部设置。'}
             </span>
             {!repairBusy && (
               <>

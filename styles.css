@@ -947,8 +947,8 @@ html[data-theme='dark'] .bubble-row.mine .bubble {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 132px;
-  max-height: 300px;
+  min-height: 140px;
+  max-height: none;
   padding: 8px 10px 10px;
   border-radius: var(--r-md);
   background: linear-gradient(180deg, rgba(var(--w-rgb), 0.54), rgba(var(--w-rgb), 0.30));
@@ -961,9 +961,47 @@ html[data-theme='dark'] .bubble-row.mine .bubble {
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.55)) saturate(180%);
   transform: translateZ(0);
   backface-visibility: hidden;
-  transition: min-height 0.3s cubic-bezier(0.22, 0.85, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: min-height 0.3s cubic-bezier(0.22, 0.85, 0.3, 1), height 0.3s cubic-bezier(0.22, 0.85, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .chat-input-card.expanded { min-height: 230px; }
+.chat-input-card.resizing { transition: box-shadow 0.2s ease, border-color 0.2s ease; user-select: none; cursor: ns-resize; }
+/* 放大态顶部灰色短横：长按渐变染主题色并出现水波，按住后可上下拖拽（磁吸档位） */
+.chat-grip {
+  height: 16px;
+  margin: -4px 0 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  position: relative;
+  z-index: 16;
+}
+.chat-grip:active { cursor: grabbing; }
+.chat-grip-bar {
+  position: relative;
+  width: 48px;
+  height: 5px;
+  border-radius: 99px;
+  corner-shape: round;
+  background: rgba(120, 128, 150, 0.4);
+  overflow: hidden;
+  transition: background 0.32s ease, box-shadow 0.32s ease;
+  --gx: 50%;
+}
+.chat-grip-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 62%, #fff), var(--accent));
+  transform: scaleX(0);
+  transform-origin: var(--gx, 50%) center;
+  transition: transform 0.46s cubic-bezier(0.22, 0.85, 0.3, 1);
+}
+.chat-grip-bar.lit { background: color-mix(in srgb, var(--accent) 42%, rgba(120, 128, 150, 0.32)); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 42%, transparent); }
+.chat-grip-bar.lit::before { transform: scaleX(1); }
+html[data-theme='dark'] .chat-grip-bar { background: rgba(255, 255, 255, 0.24); }
 .chat-input-top {
   position: relative;
   z-index: 14;
@@ -1263,15 +1301,15 @@ html[data-theme='dark'] .file-icon {
 .chat-input-wrap {
   flex: 1;
   position: relative;
-  min-height: 64px;
-  max-height: 200px;
+  min-height: 48px;
+  max-height: none;
 }
 .chat-input {
   width: 100%;
   height: 100%;
   resize: none;
-  min-height: 64px;
-  max-height: 200px;
+  min-height: 48px;
+  max-height: none;
   padding: 2px 6px 6px;
   font-size: 14.5px;
   line-height: 1.6;
@@ -1318,20 +1356,38 @@ html[data-theme='dark'] .file-icon {
   padding: 0;
   border-radius: 50%;
   corner-shape: round;
-  border: 1px solid rgba(var(--w-rgb), 0.7);
-  background: rgba(var(--w-rgb), 0.5);
+  border: 1px solid rgba(var(--w-rgb), 0.78);
+  background:
+    radial-gradient(circle at 32% 24%, rgba(var(--w-rgb), 0.96), rgba(var(--w-rgb), 0.34) 48%, transparent 64%),
+    linear-gradient(180deg, rgba(var(--w-rgb), 0.74), rgba(var(--w-rgb), 0.38));
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.55)) saturate(180%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.55)) saturate(180%);
   color: var(--text-2);
   font-size: 12.5px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: inset 0 1px 0 rgba(var(--w-rgb), 0.9);
+  box-shadow:
+    0 4px 10px -6px rgba(20, 30, 70, 0.35),
+    inset 0 1px 0 rgba(var(--w-rgb), 0.95),
+    inset 0 -1px 0 rgba(var(--w-rgb), 0.28);
   position: relative;
   overflow: hidden;
+  transition: transform 0.16s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
-.chat-expand:hover { background: rgba(var(--w-rgb), 0.85); }
-/* 放大/缩小：同一支箭头路径旋转 180°，两态大小一致（描边不随主题反色） */
+.chat-expand:hover {
+  background:
+    radial-gradient(circle at 32% 24%, var(--w-solid), rgba(var(--w-rgb), 0.5) 50%, transparent 66%),
+    linear-gradient(180deg, rgba(var(--w-rgb), 0.94), rgba(var(--w-rgb), 0.62));
+  box-shadow:
+    0 6px 14px -7px rgba(20, 30, 70, 0.42),
+    inset 0 1px 0 var(--w-solid),
+    inset 0 -1px 0 rgba(var(--w-rgb), 0.35);
+  transform: translateY(-0.5px);
+}
+.chat-expand:active { transform: scale(0.94); }
+/* 放大/缩小：两支对称独立箭头，放大朝外、放大后朝内，描边与尺寸完全一致 */
 .chat-expand-svg {
   width: 15px;
   height: 15px;
@@ -1361,6 +1417,9 @@ html[data-theme='dark'] .file-icon {
   transform: none;
   cursor: not-allowed;
 }
+.send-btn:disabled::after,
+.send-btn:disabled:hover::after,
+.send-btn:disabled:active::after { background: rgba(var(--w-rgb), 0); opacity: 0; }
 
 .drop-overlay {
   position: absolute;
@@ -2869,7 +2928,7 @@ html[data-theme='dark'] .mode-warn { color: #ffb4ab; background: rgba(255, 180, 
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 120;
+  z-index: 4000;
   border-radius: var(--r-lg);
 }
 html[data-theme='dark'] .cd-mask { background: rgba(0, 0, 0, 0.5); }
@@ -2922,20 +2981,15 @@ html[data-theme='dark'] .cd-card {
 .bubble.pending, .bubble.failed { opacity: 0.7; }
 .bubble.media { padding: 4px; }
 .bubble.media .bubble-body { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.media-body { position: relative; display: inline-block; border-radius: 12px; overflow: hidden; cursor: pointer; line-height: 0; }
 .media-thumb {
-  position: relative;
-  display: block;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid var(--glass-border);
-  background: rgba(var(--w-rgb), 0.55);
-  cursor: pointer;
-}
-.media-thumb img {
   display: block;
   width: 200px;
   height: 150px;
   object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: rgba(var(--w-rgb), 0.55);
   pointer-events: none;
   user-select: none;
 }
@@ -3039,3 +3093,17 @@ html[data-theme='dark'] .cd-card {
 }
 .audio-modal-rate.on { background: var(--accent); border-color: transparent; color: #fff; }
 .audio-modal-skip { margin-left: auto; }
+
+.audio-modal-fail {
+  margin-top: 10px;
+  padding: 14px 16px;
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--glass-border);
+  background: rgba(var(--w-rgb), 0.45);
+  font-size: 13px;
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.audio-modal-fail-btns { display: flex; gap: 8px; justify-content: flex-end; }

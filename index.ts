@@ -13,6 +13,7 @@ const api = {
   markRead: (peerId: string) => ipcRenderer.invoke('mark-read', peerId),
   sendFile: (peerId: string, filePath: string, opts?: { kind?: 'voice'; secs?: number }) => ipcRenderer.invoke('send-file', peerId, filePath, opts),
   openPath: (p: string) => ipcRenderer.invoke('open-path', p),
+  openInVlc: (p: string) => ipcRenderer.invoke('open-vlc', p),
   getTransfers: () => ipcRenderer.invoke('get-transfers'),
   selectFiles: () => ipcRenderer.invoke('select-files'),
   // Electron 32+ 移除了 File.path，拖入文件需经 webUtils 取真实路径

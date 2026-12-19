@@ -14,6 +14,7 @@ const RIPPLE_SELECTOR = [
   '.traffic .light',
   '.chat-plus',
   '.chat-expand',
+  '.chat-grip-bar',
   '.plus-item',
   '.settings-close',
   '.connect-btn',

@@ -76,7 +76,7 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 /** 一条消息：时间 + 发送者 + 内容；语音单击播放，图片/视频显示缩略，音频文件进播放器，其他文件单击打开 */
-const MsgRow: React.FC<{ m: ChatMessage; onOpenAudio: (m: ChatMessage) => void }> = ({ m, onOpenAudio }) => {
+const MsgRow: React.FC<{ m: ChatMessage; onOpenAudio: (m: ChatMessage) => void; onOpenVideo: (m: ChatMessage) => void }> = ({ m, onOpenAudio, onOpenVideo }) => {
   const mine = m.dir === 'out';
   const time = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const [playing, setPlaying] = useState(false);
@@ -118,7 +118,7 @@ const MsgRow: React.FC<{ m: ChatMessage; onOpenAudio: (m: ChatMessage) => void }
       <div className={`msg ${mine ? 'mine' : 'theirs'}`}>
         <span className="msg-time">{time}</span>
         <span className="msg-who">{mine ? '我' : m.name || '对方'}</span>
-        <span className="msg-video" onClick={() => void openFile()} title={`${name}（点击播放）`}>
+        <span className="msg-video" onClick={() => onOpenVideo(m)} title={`${name}（点击播放）`}>
           <VideoThumb msgId={m.id} file={m.file} preview={m.preview} className="msg-video-img" />
           <span className="msg-video-play">▶</span>
         </span>
@@ -209,8 +209,13 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
   /** 音频文件播放框（与内置语音消息区分）：暂停/进度由原生控件承担，另加倍速与上一条/下一条 */
   const [audio, setAudio] = useState<ChatMessage | null>(null);
   const [audioRate, setAudioRate] = useState(1);
+  const [audioErr, setAudioErr] = useState(false);
+  const [video, setVideo] = useState<ChatMessage | null>(null);
+  const [videoErr, setVideoErr] = useState(false);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioList = messages.filter((m) => m.kind === 'file' && m.file && isAudioFile(m.file));
+  useEffect(() => { setAudioErr(false); }, [audio?.id]);
+  useEffect(() => { setVideoErr(false); }, [video?.id]);
 
   const mine = transfers.filter((t) => t.peerName === contact.name);
   const active = mine.filter((t) => t.status === 'waiting' || t.status === 'transferring');
@@ -409,7 +414,7 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
 
       <div className="chat-list" ref={scrollRef}>
         {messages.length === 0 && failed.length === 0 && <div className="chat-empty">发个消息，开始聊天吧</div>}
-        {messages.map((m) => <MsgRow key={m.id} m={m} onOpenAudio={setAudio} />)}
+        {messages.map((m) => <MsgRow key={m.id} m={m} onOpenAudio={setAudio} onOpenVideo={setVideo} />)}
         {failed.map((t) => <div className="chat-fail" key={t.id}>发送失败：{t.name}（{t.error || '失败'}）</div>)}
       </div>
 
@@ -491,15 +496,26 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
         <div className="cd-mask" onClick={() => setAudio(null)}>
           <div className="cd-card" onClick={(e) => e.stopPropagation()}>
             <div className="cd-title">{baseName(audio.file)}</div>
-            <audio
-              key={audio.id}
-              ref={(el) => { audioElRef.current = el; }}
-              className="lite-audio"
-              src={toFileUrl(audio.file)}
-              controls
-              autoPlay
-              onLoadedMetadata={() => { if (audioElRef.current) audioElRef.current.playbackRate = audioRate; }}
-            />
+            {audioErr ? (
+              <div className="lite-audio-fail">
+                <div>内置引擎无法解码该音频格式（{extOf(baseName(audio.file)).toUpperCase()}），可改用 VLC 播放。</div>
+                <div className="lite-audio-fail-btns">
+                  <button className="lite-btn primary" onClick={() => { void (window.api as any).openInVlc?.(audio.file).then((r: any) => { if (!r?.success) void window.api.openPath(audio.file!); }); }}>用 VLC 打开</button>
+                  <button className="lite-btn" onClick={() => { void window.api.openPath(audio.file!); }}>用系统播放器打开</button>
+                </div>
+              </div>
+            ) : (
+              <audio
+                key={audio.id}
+                ref={(el) => { audioElRef.current = el; }}
+                className="lite-audio"
+                src={toFileUrl(audio.file)}
+                controls
+                autoPlay
+                onError={() => setAudioErr(true)}
+                onLoadedMetadata={() => { if (audioElRef.current) audioElRef.current.playbackRate = audioRate; }}
+              />
+            )}
             <div className="lite-audio-ctrl">
               <button
                 className="lite-btn"
@@ -519,6 +535,36 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
                 disabled={audioList.findIndex((x) => x.id === audio.id) >= audioList.length - 1}
                 onClick={() => { const i = audioList.findIndex((x) => x.id === audio.id); if (i < audioList.length - 1) setAudio(audioList[i + 1]); }}
               >下一条 ›</button>
+            </div>
+          </div>
+        </div>
+      )}
+    {/* 视频播放框：内置引擎失败时回退 VLC / 系统播放器 */}
+      {video && video.file && (
+        <div className="cd-mask" onClick={() => setVideo(null)}>
+          <div className="cd-card lite-video-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cd-title">{baseName(video.file)}</div>
+            {videoErr ? (
+              <div className="lite-audio-fail">
+                <div>内置引擎无法解码该视频格式（{extOf(baseName(video.file)).toUpperCase()}），可改用 VLC 播放。</div>
+                <div className="lite-audio-fail-btns">
+                  <button className="lite-btn primary" onClick={() => { void (window.api as any).openInVlc?.(video.file).then((r: any) => { if (!r?.success) void window.api.openPath(video.file!); }); }}>用 VLC 打开</button>
+                  <button className="lite-btn" onClick={() => { void window.api.openPath(video.file!); }}>用系统播放器打开</button>
+                </div>
+              </div>
+            ) : (
+              <video
+                key={video.id}
+                className="lite-video"
+                src={toFileUrl(video.file)}
+                controls
+                autoPlay
+                onError={() => setVideoErr(true)}
+              />
+            )}
+            <div className="lite-video-foot">
+              <button className="lite-btn" onClick={() => { void (window.api as any).openInVlc?.(video.file).then((r: any) => { if (!r?.success) void window.api.openPath(video.file!); }); }}>用 VLC 播放</button>
+              <button className="lite-btn" onClick={() => setVideo(null)}>关闭</button>
             </div>
           </div>
         </div>

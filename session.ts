@@ -10,7 +10,7 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import * as os from 'os';
 import { EventEmitter } from 'events';
-import { app, nativeImage } from 'electron';
+import { app, nativeImage, type NativeImage } from 'electron';
 import { uuidv4, cryptSecret, decryptSecret } from '../util';
 import { Store } from './store';
 import {
@@ -195,12 +195,18 @@ export class PeerManager extends EventEmitter {
     this.lastMsgTs = n > this.lastMsgTs ? n : this.lastMsgTs + 1;
     return this.lastMsgTs;
   }
-  /** 图片代理文件：本地图片生成最长边 480px 的 JPEG 缩略，供聊天流预览；非图片返回空 */
-  private makePreview(filePath: string, id: string, name: string): string {
-    if (!/\.(png|jpe?g|webp|bmp|gif)$/i.test(name)) return '';
+  /** 图片 / 视频代理文件：优先系统自带缩略图（视频封面），最长边 480px 的 JPEG；失败返回空，由渲染层回退取帧 */
+  private async makePreview(filePath: string, id: string, name: string): Promise<string> {
     try {
-      const img = nativeImage.createFromPath(filePath);
-      if (img.isEmpty()) return '';
+      let img: NativeImage;
+      if (/\.(png|jpe?g|webp|bmp|gif)$/i.test(name)) {
+        img = nativeImage.createFromPath(filePath);
+      } else if (/\.(mp4|webm|mov|mkv|avi|m4v|ts|flv|wmv|mpg|mpeg|3gp)$/i.test(name)) {
+        try { img = await nativeImage.createThumbnailFromPath(filePath, { width: 480, height: 480 }); } catch { return ''; }
+      } else {
+        return '';
+      }
+      if (!img || img.isEmpty()) return '';
       const s = img.getSize();
       const max = 480;
       const r = s.width > max || s.height > max ? Math.min(max / s.width, max / s.height) : 1;
@@ -208,7 +214,7 @@ export class PeerManager extends EventEmitter {
         ? img.resize({ width: Math.max(1, Math.round(s.width * r)), height: Math.max(1, Math.round(s.height * r)), quality: 'good' })
         : img;
       const out = this.store.previewPath(id + '.jpg');
-      fs.writeFileSync(out, small.toJPEG(85));
+      fs.writeFileSync(out, small.toJPEG(82));
       return out;
     } catch {
       return '';
@@ -1026,7 +1032,7 @@ export class PeerManager extends EventEmitter {
       id, peer: peerId, dir: 'out', ts: msgTs, text: '',
       status: 'sending', name: this.self.name,
       kind: record.kind, file: localPath, secs: record.secs,
-      size: stat.size, preview: this.makePreview(localPath, id, displayName),
+      size: stat.size, preview: await this.makePreview(localPath, id, displayName),
     };
     this.pushHistory(peerId, msg);
     this.emit('chat', msg);
@@ -1440,7 +1446,7 @@ export class PeerManager extends EventEmitter {
         id: body.id, peer: conn.id, dir: 'in', ts: old?.ts ?? Date.now(), text: '',
         status: 'delivered', name: conn.name,
         kind: st.kind, file: dest, secs: st.secs, size: st.size, fname: st.name,
-        preview: this.makePreview(dest, body.id, st.name),
+        preview: await this.makePreview(dest, body.id, st.name),
       };
       this.pushHistory(conn.id, msg);
       this.emit('chat', msg);
@@ -1496,9 +1502,17 @@ export class PeerManager extends EventEmitter {
   resolveOpenable(p: string): string | null {
     try {
       const rp = path.resolve(p);
+      if (!fs.existsSync(rp) || !fs.statSync(rp).isFile()) return null;
       const roots = [path.resolve(this.getDownloadsDir()), path.resolve(this.store.voiceDir)];
-      const ok = roots.some((r) => rp === r || rp.startsWith(r + path.sep));
-      return ok && fs.existsSync(rp) && fs.statSync(rp).isFile() ? rp : null;
+      if (roots.some((r) => rp === r || rp.startsWith(r + path.sep))) return rp;
+      const key = (x: string) => (process.platform === 'win32' ? path.resolve(x).toLowerCase() : path.resolve(x));
+      const norm = key(rp);
+      for (const f of fs.readdirSync(this.store.historyDir)) {
+        if (!f.endsWith('.json')) continue;
+        const list = this.store.readJson<any[]>(path.join('history', f), []);
+        if (Array.isArray(list) && list.some((m) => typeof m?.file === 'string' && key(m.file) === norm)) return rp;
+      }
+      return null;
     } catch {
       return null;
     }

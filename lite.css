@@ -160,6 +160,22 @@ progress { width: 140px; height: 12px; }
   padding: 3px 0;
   text-align: center;
 }
+.lite-avatar {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border: 1px solid #999;
+  cursor: pointer;
+  flex: none;
+}
+.lite-avatar-ph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  cursor: default;
+}
 .rec-secs { font-weight: 700; color: #c00; min-width: 34px; text-align: right; }
 .msg-img {
   display: block;
@@ -184,3 +200,8 @@ progress { width: 140px; height: 12px; }
 .lite-audio { width: 100%; margin-top: 8px; }
 .lite-audio-ctrl { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
 
+.lite-video-card { width: min(760px, 92vw); max-width: 92vw; }
+.lite-video { display: block; width: 100%; max-height: 62vh; margin-top: 10px; border-radius: 8px; background: #000; }
+.lite-video-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.lite-audio-fail { margin-top: 10px; padding: 12px 14px; border: 1px solid #d7d7d7; border-radius: 8px; font-size: 13px; line-height: 1.6; }
+.lite-audio-fail-btns { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }

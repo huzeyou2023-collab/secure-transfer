@@ -8,6 +8,23 @@ import { VideoThumb } from './VideoThumb';
 import { Icon } from './Icons';
 import { EMOJI_LIST, emojiUrl, splitRich, getRecent, pushRecent } from '../emoji';
 
+/** 输入框高度档位：收起两行、放大默认 230px，可长按顶部短横在放大档位间磁吸拖动 */
+const CARD_COLLAPSED = 140;
+const EXPANDED_DETENTS = [230, 290, 350];
+const CARD_MAX = 420;
+function magnetHeight(raw: number): number {
+  const v = Math.min(CARD_MAX, Math.max(EXPANDED_DETENTS[0] - 36, raw));
+  for (const d of EXPANDED_DETENTS) {
+    const diff = v - d;
+    const tol = 26;
+    if (Math.abs(diff) <= tol) {
+      const x = Math.abs(diff) / tol;
+      return d + Math.sign(diff) * tol * Math.pow(x, 1.65);
+    }
+  }
+  return v;
+}
+
 /** 消息正文富文本：[表情名] 渲染为内联表情图 */
 const RichText: React.FC<{ text: string }> = ({ text }) => (
   <>
@@ -254,7 +271,9 @@ const AudioPlayerModal: React.FC<{ list: ChatMessage[]; curId: string; onPick: (
   const idx = list.findIndex((m) => m.id === curId);
   const m = list[idx];
   const [rate, setRate] = useState(1);
+  const [audioErr, setAudioErr] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => { setAudioErr(false); }, [curId]);
   if (!m || !m.file) return null;
   const jump = (d: number) => {
     const n = list[idx + d];
@@ -267,15 +286,26 @@ const AudioPlayerModal: React.FC<{ list: ChatMessage[]; curId: string; onPick: (
           <span className="audio-modal-title">{baseName(m.file)}</span>
           <button className="settings-close glass-btn" onClick={onClose} title="关闭">×</button>
         </div>
-        <audio
-          key={m.id}
-          ref={(el) => { audioRef.current = el; }}
-          className="audio-modal-el"
-          src={toFileUrl(m.file)}
-          controls
-          autoPlay
-          onLoadedMetadata={() => { if (audioRef.current) audioRef.current.playbackRate = rate; }}
-        />
+        {audioErr ? (
+          <div className="audio-modal-fail">
+            <div>内置引擎无法解码该音频格式（{extOf(m.file).toUpperCase()}），可改用 VLC 播放。</div>
+            <div className="audio-modal-fail-btns">
+              <button className="btn btn-sm glass-btn" onClick={() => { void (window.api as any).openInVlc?.(m.file).then((r: any) => { if (!r?.success) void (window.api as any).openPath(m.file); }); }}>用 VLC 打开</button>
+              <button className="btn btn-sm glass-btn" onClick={() => { void (window.api as any).openPath(m.file); }}>用系统播放器打开</button>
+            </div>
+          </div>
+        ) : (
+          <audio
+            key={m.id}
+            ref={(el) => { audioRef.current = el; }}
+            className="audio-modal-el"
+            src={toFileUrl(m.file)}
+            controls
+            autoPlay
+            onError={() => setAudioErr(true)}
+            onLoadedMetadata={() => { if (audioRef.current) audioRef.current.playbackRate = rate; }}
+          />
+        )}
         <div className="audio-modal-ctrl">
           <button className="btn btn-sm glass-btn" onClick={() => jump(-1)} disabled={idx <= 0}>‹ 上一条</button>
           <div className="audio-rate-row">
@@ -368,6 +398,11 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>(() => getRecent());
   const [expanded, setExpanded] = useState(false);
+  const [cardH, setCardH] = useState(EXPANDED_DETENTS[0]);
+  const [resizing, setResizing] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [gripLit, setGripLit] = useState(false);
+  const [gripGx, setGripGx] = useState('50%');
   const [addrCopied, setAddrCopied] = useState(false);
   /** 待发区：多个文件/语音挂到输入框，共用一条队列按添加/录制顺序逐个真正发出 */
   const [pending, setPending] = useState<PendingItem[]>([]);
@@ -380,6 +415,92 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
   const recStartRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const lastExpandedH = useRef(EXPANDED_DETENTS[0]);
+  const cardHRef = useRef(EXPANDED_DETENTS[0]);
+  const closeTimer = useRef(0);
+  const gripRef = useRef<{ pid: number; startY: number; startH: number; raw: number; active: boolean; timer: number } | null>(null);
+  useEffect(() => { cardHRef.current = cardH; }, [cardH]);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+
+  const collapseCard = useCallback(() => {
+    window.clearTimeout(closeTimer.current);
+    if (cardHRef.current !== EXPANDED_DETENTS[0]) {
+      setClosing(true);
+      setCardH(CARD_COLLAPSED);
+      closeTimer.current = window.setTimeout(() => {
+        setClosing(false);
+        setExpanded(false);
+        setCardH(EXPANDED_DETENTS[0]);
+      }, 300);
+    } else {
+      setExpanded(false);
+    }
+  }, []);
+
+  const toggleExpand = () => {
+    if (closing) return;
+    if (expanded) {
+      lastExpandedH.current = cardHRef.current || EXPANDED_DETENTS[0];
+      collapseCard();
+    } else {
+      setCardH(lastExpandedH.current);
+      setExpanded(true);
+    }
+  };
+
+  const onGripDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (e.button !== 0 || closing) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    setGripGx(`${Math.min(100, Math.max(0, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100))}%`);
+    try { el.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
+    const timer = window.setTimeout(() => {
+      const d = gripRef.current;
+      if (!d) return;
+      d.active = true;
+      setGripLit(true);
+      setResizing(true);
+    }, 260);
+    gripRef.current = { pid: e.pointerId, startY: e.clientY, startH: cardHRef.current, raw: cardHRef.current, active: false, timer };
+  };
+
+  const onGripMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = gripRef.current;
+    if (!d || d.pid !== e.pointerId) return;
+    if (!d.active) {
+      if (Math.abs(e.clientY - d.startY) > 8) {
+        window.clearTimeout(d.timer);
+        gripRef.current = null;
+        try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* 忽略 */ }
+      }
+      return;
+    }
+    e.preventDefault();
+    const raw = Math.min(CARD_MAX, Math.max(EXPANDED_DETENTS[0] - 36, d.startH + (d.startY - e.clientY)));
+    d.raw = raw;
+    setCardH(magnetHeight(raw));
+  };
+
+  const onGripEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = gripRef.current;
+    if (!d || d.pid !== e.pointerId) return;
+    window.clearTimeout(d.timer);
+    gripRef.current = null;
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* 忽略 */ }
+    if (!d.active) return;
+    setGripLit(false);
+    setResizing(false);
+    if (d.raw < EXPANDED_DETENTS[0] - 18) {
+      lastExpandedH.current = EXPANDED_DETENTS[0];
+      collapseCard();
+      return;
+    }
+    const nearest = EXPANDED_DETENTS.reduce((a, b) => (Math.abs(b - d.raw) < Math.abs(a - d.raw) ? b : a), EXPANDED_DETENTS[0]);
+    setCardH(nearest);
+    lastExpandedH.current = nearest;
+  };
   /** 已手动/自动关闭的失败提示（按传输 id） */
   const [dismissedFails, setDismissedFails] = useState<Record<string, boolean>>({});
   /** 断点续传固定条是否被手动隐藏（新传输出现时自动展开） */
@@ -388,13 +509,14 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
   const [lightImg, setLightImg] = useState<ChatMessage | null>(null);
   const [videoMsg, setVideoMsg] = useState<ChatMessage | null>(null);
   const [videoErr, setVideoErr] = useState(false);
+  useEffect(() => { setVideoErr(false); }, [videoMsg?.id]);
   const [audioId, setAudioId] = useState<string | null>(null);
   const audioList = messages.filter((m) => m.kind === 'file' && m.file && isAudioFile(m.file));
 
   const peerTransfers = transfers.filter((t) => t.peerName === contact.name);
   const inlineFails = peerTransfers.filter((t) => t.status === 'failed' || t.status === 'rejected').slice(-6);
   // 只保留真正进行中的传输：done/rejected/failed 完成后立即从折叠提示和传输条中消失
-  const pinned = peerTransfers.filter((t) => t.status === 'waiting' || t.status === 'transferring');
+  const pinned = peerTransfers.filter((t) => t.status === 'transferring' || (t.status === 'waiting' && t.percent > 0));
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -717,9 +839,23 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
 
       <div className="input-row">
         <div
-          className={`chat-input-card ${expanded ? 'expanded' : ''}`}
+          className={`chat-input-card${expanded && !closing ? ' expanded' : ''}${resizing ? ' resizing' : ''}${gripLit ? ' grip-lit' : ''}`}
+          style={expanded && (resizing || cardH !== EXPANDED_DETENTS[0] || closing) ? { height: cardH } : undefined}
           onClick={() => inputRef.current?.focus()}
         >
+          {expanded && (
+            <div className="chat-grip" onClick={(e) => e.stopPropagation()}>
+              <div
+                className={`chat-grip-bar${gripLit ? ' lit' : ''}`}
+                style={{ ['--gx' as any]: gripGx }}
+                onPointerDown={onGripDown}
+                onPointerMove={onGripMove}
+                onPointerUp={onGripEnd}
+                onPointerCancel={onGripEnd}
+                title="长按后上下拖动调整输入框高度"
+              />
+            </div>
+          )}
           <div className="chat-input-top">
             <div className="chat-tools">
               {plusOpen && <div className="plus-backdrop" onClick={() => setPlusOpen(false)} />}
@@ -808,18 +944,23 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
             </div>
             <button
               className="chat-expand"
-              onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}
+              onClick={(e) => { e.stopPropagation(); toggleExpand(); }}
               title={expanded ? '收起输入框' : '放大输入框'}
               aria-label={expanded ? '收起输入框' : '放大输入框'}
             >
-              {/* 同一支箭头复用两次，仅靠 180° 旋转切换展开/收起，保证两个箭头大小完全一致 */}
+              {/* 两支独立对称箭头：放大时朝外（↗ ↙），放大后朝内（↙ ↗），描边与尺寸完全一致 */}
               <svg className="chat-expand-svg" viewBox="0 0 24 24" aria-hidden="true">
-                <g transform={expanded ? 'rotate(180 16 6)' : undefined}>
-                  <path d="M13.5 8.5 L18.5 3.5 M14.5 3.5 H18.5 V7.5" />
-                </g>
-                <g transform={`translate(-11 11)${expanded ? '' : ' rotate(180 16 6)'}`}>
-                  <path d="M13.5 8.5 L18.5 3.5 M14.5 3.5 H18.5 V7.5" />
-                </g>
+                {expanded ? (
+                  <>
+                    <path d="M18.5 5.5 L13.5 10.5 M13.5 6.5 V10.5 H17.5" />
+                    <path d="M5.5 18.5 L10.5 13.5 M10.5 17.5 V13.5 H6.5" />
+                  </>
+                ) : (
+                  <>
+                    <path d="M13.5 10.5 L18.5 5.5 M14.5 5.5 H18.5 V9.5" />
+                    <path d="M10.5 13.5 L5.5 18.5 M9.5 18.5 H5.5 V14.5" />
+                  </>
+                )}
               </svg>
             </button>
           </div>
@@ -909,6 +1050,7 @@ export const ChatView: React.FC<Props> = ({ contact, messages, transfers, sendKe
             <div className="media-lightbox-bar">
               <span className="media-lightbox-name">{baseName(videoMsg.file)}</span>
               <button className="btn btn-sm glass-btn" onClick={() => { void (window.api as any).openPath(videoMsg.file); }}>用系统播放器打开</button>
+              <button className="btn btn-sm glass-btn" onClick={() => { void (window.api as any).openInVlc?.(videoMsg.file).then((r: any) => { if (!r?.success) void (window.api as any).openPath(videoMsg.file); }); }}>用 VLC 播放</button>
               <button className="btn btn-sm glass-btn" onClick={() => setVideoMsg(null)}>关闭</button>
             </div>
           </div>

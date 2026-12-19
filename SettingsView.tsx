@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getInitials, getAvatarGradient } from '../services/device';
+import { pickAvatarPng } from '../services/avatar';
 import {
   applyAppearance,
   buildBackgroundCss,
@@ -249,13 +250,14 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const saveNick = () => persistProfile(nick, avatar);
 
   const changeAvatar = async () => {
-    const av = await (window as any).api.pickAvatar();
+    const av = await pickAvatarPng();
     if (!av) return;
+    setSaving(true);
     setAvatar(av);
     await persistProfile(nick, av);
   };
 
-  /** 检查并修复程序代码：重下同版本安装包覆盖安装，保留用户数据（同版本安装，不算更新） */
+  /** 检查并修复程序代码：重下同版本安装包覆盖安装，保留用户数据 */
   const repairApp = async () => {
     if (repairBusy) return;
     setRepairBusy(true);
@@ -413,7 +415,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v6.2.0.4'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.2.0.5'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -737,7 +739,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
                   <div className="settings-hint-inline">
-                    当前 {runtime.version || 'v6.2.0.4'} · 每 6 小时自动检查更新，发现新版本自动弹窗，点「立即更新」直接下载并安装。
+                    当前 {runtime.version || 'v6.2.0.5'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
                   </div>
                 </div>
 
@@ -784,13 +786,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.2.0.4'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.2.0.5'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
                 </div>
                 <div className="settings-hint">
-                  版本号采用 4 位格式（当前 v6.2.0.4）。后续每次更新按改动幅度递增版本号。
+                  版本号采用 4 位格式（当前 {runtime.version || 'v6.2.0.5'}）。
                 </div>
                 <div className="settings-section-title">程序维护</div>
                 {!repairOpen ? (
@@ -802,7 +804,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                         ? `正在下载安装包并覆盖安装… ${repairPct ?? 0}%`
                         : repairErr
                           ? `修复失败：${repairErr}`
-                          : '将重新下载同版本安装包并覆盖安装，保留聊天记录与全部设置（同版本安装，不算更新）。'}
+                          : '将重新下载同版本安装包并覆盖安装，保留聊天记录与全部设置。'}
                     </span>
                     {!repairBusy && (
                       <>

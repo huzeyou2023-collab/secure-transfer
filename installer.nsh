@@ -238,6 +238,13 @@ FunctionEnd
   Pop $0
   nsExec::ExecToLog 'netsh advfirewall firewall add rule name="安全传输 TCP 42815-42824" dir=in action=allow protocol=TCP localport=42815-42824 profile=private,domain'
   Pop $0
+  ; 通知优先级默认设为「高」(Rank=1)，不设为「顶部」(99)；用户已手动调整过则不覆盖
+  ReadRegDWORD $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\electron.app.安全传输" "Rank"
+  StrCmp $R0 "" 0 notifRankDone
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\electron.app.安全传输" "Rank" 1
+  notifRankDone:
+  ; 覆盖安装/修复后立即刷新资源管理器图标缓存
+  System::Call 'shell32::SHChangeNotify(l 0x08000000, l 0, p 0, p 0)'
 !macroend
 
 ; 卸载：确认（静默模式跳过）、结束进程、彻底删除程序之外的全部用户数据。

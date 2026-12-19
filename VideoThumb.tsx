@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { toFileUrl } from '../services/media';
 
-/** 视频封面：优先用代理图（主进程或上次取帧存下的），没有就取 0.1s 处的帧画到 canvas，转 PNG 存进缓存供下次复用 */
+/** 视频封面：优先用代理图（主进程或上次取帧存下的），没有就取第一帧画到 canvas，转 PNG 存进缓存供下次复用 */
 export const VideoThumb: React.FC<{ msgId: string; file: string; preview?: string; className: string }> = ({ msgId, file, preview, className }) => {
   const [src, setSrc] = useState<string>(preview || '');
   useEffect(() => {
@@ -20,7 +20,7 @@ export const VideoThumb: React.FC<{ msgId: string; file: string; preview?: strin
     };
     timer = window.setTimeout(finish, 9000);
     v.onloadeddata = () => {
-      try { v.currentTime = Math.min(0.1, (v.duration || 0.3) / 2); } catch { finish(); }
+      try { v.currentTime = Math.min(0.01, (v.duration || 0.3) / 2); } catch { finish(); }
     };
     v.onseeked = () => {
       try {

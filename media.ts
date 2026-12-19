@@ -11,9 +11,9 @@ export function toFileUrl(p: string): string {
   return 'file:///' + head + '/' + parts.map(encodeURIComponent).join('/');
 }
 
-const IMG = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'avif']);
+const IMG = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'avif', 'ico', 'svg']);
 const VID = new Set(['mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v', 'ts', 'flv', 'wmv', 'mpg', 'mpeg', '3gp']);
-const AUD = new Set(['mp3', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'wma', 'opus', 'amr', 'mid', 'midi']);
+const AUD = new Set(['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'wma', 'opus', 'amr', 'mid', 'midi', 'aiff', 'aif', 'weba']);
 
 export const isImage = (n: string) => IMG.has(extOf(n));
 export const isVideo = (n: string) => VID.has(extOf(n));

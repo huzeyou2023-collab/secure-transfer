@@ -1,5 +1,7 @@
 import { ipcMain, dialog, BrowserWindow, shell, app, clipboard, nativeImage } from 'electron';
 import * as fs from 'fs';
+import * as path from 'path';
+import { spawn } from 'child_process';
 import { uuidv4 } from './util';
 import { PeerManager } from './secure/session';
 import { APP_VERSION, type SendKeyMode } from './index';
@@ -148,6 +150,27 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
     return { success: true };
   });
 
+  // 内置引擎无法解码的媒体（wma/amr 等）交由本机 VLC 播放
+  ipcMain.handle('open-vlc', (_e, p: string) => {
+    const target = peers.resolveOpenable(String(p || ''));
+    if (!target) return { success: false, error: '文件不存在或已被清理' };
+    const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], 'C:\\Program Files', 'C:\\Program Files (x86)'].filter(Boolean) as string[];
+    let vlc = '';
+    for (const r of roots) {
+      const c = path.join(r, 'VideoLAN', 'VLC', 'vlc.exe');
+      if (fs.existsSync(c)) { vlc = c; break; }
+    }
+    if (!vlc) return { success: false, error: '未安装 VLC' };
+    const audioExt = new Set(['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'wma', 'opus', 'amr', 'mid', 'midi', 'aiff', 'aif', 'weba']);
+    const ext = path.extname(target).slice(1).toLowerCase();
+    try {
+      spawn(vlc, audioExt.has(ext) ? ['--no-video', target] : [target], { detached: true, stdio: 'ignore' }).unref();
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e?.message || '启动 VLC 失败' };
+    }
+  });
+
   ipcMain.handle('mark-read', (_e, peerId: string) => {
     peers.markRead(peerId);
     return { success: true };
@@ -212,7 +235,7 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
       const ext = m ? m[1] : 'webm';
       const buf = Buffer.from(m ? m[2] : b64, 'base64');
       const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-      const fp = peers.voicePath(`voice-${stamp}.${ext}`);
+      const fp = peers.voicePath(`voice-${stamp}-${uuidv4().slice(0, 6)}.${ext}`);
       fs.writeFileSync(fp, buf);
       return { success: true, path: fp, size: buf.length };
     } catch (err: any) {
