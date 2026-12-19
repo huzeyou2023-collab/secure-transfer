@@ -1,4 +1,4 @@
-import { ipcMain, dialog, BrowserWindow, shell, app, clipboard } from 'electron';
+import { ipcMain, dialog, BrowserWindow, shell, app, clipboard, nativeImage } from 'electron';
 import * as fs from 'fs';
 import { uuidv4 } from './util';
 import { PeerManager } from './secure/session';
@@ -178,10 +178,31 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
 
   ipcMain.handle('pick-avatar', async () => {
     const win = BrowserWindow.getFocusedWindow();
-    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }] });
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'ico', 'avif'] }] });
     if (r.canceled || !r.filePaths.length) return '';
-    const buf = fs.readFileSync(r.filePaths[0]);
-    return 'data:image/png;base64,' + buf.toString('base64');
+    // 任意图片格式统一转 PNG（最长边压到 512px），避免数据过大拖慢发现广播
+    const img = nativeImage.createFromPath(r.filePaths[0]);
+    if (img.isEmpty()) return '';
+    const s = img.getSize();
+    const max = 512;
+    const k = s.width > max || s.height > max ? Math.min(max / s.width, max / s.height) : 1;
+    const small = k < 1
+      ? img.resize({ width: Math.max(1, Math.round(s.width * k)), height: Math.max(1, Math.round(s.height * k)), quality: 'good' })
+      : img;
+    return 'data:image/png;base64,' + small.toPNG().toString('base64');
+  });
+
+  // 视频封面等代理文件：渲染层取帧后写入缓存，返回绝对路径供消息流复用
+  ipcMain.handle('save-preview', (_e, id: string, dataUrl: string) => {
+    try {
+      if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png')) return { success: false };
+      const name = String(id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || 'p';
+      const out = peers.previewPath(name + '.png');
+      fs.writeFileSync(out, Buffer.from(dataUrl.split(',')[1] || '', 'base64'));
+      return { success: true, path: out };
+    } catch {
+      return { success: false };
+    }
   });
 
   // 语音只存缓存不直接发送：返回路径，界面挂到输入框待发区，用户按发送才发

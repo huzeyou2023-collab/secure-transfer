@@ -208,7 +208,6 @@ export default function App() {
       if (!m) return;
       if (m.notice === 'simple') setNotice('已切换到简易模式。完整界面代码已删除，如需恢复请在「设置 → 运行偏好」中重新联网下载。');
       else if (m.notice === 'full') setNotice('已切换到完整模式，界面已重新加载。');
-      else if (m.notice === 'missing') setNotice('完整界面资源缺失或与当前版本不匹配，已自动切回简易模式。请在「设置 → 运行偏好」中重新下载完整界面。');
       if (m.update?.hasUpdate) { setUpd(m.update); setUpdOpen(true); }
     }).catch(() => { /* 忽略 */ });
     api.onUpdate?.((info: any) => { setUpd(info); setUpdErr(''); setUpdOpen(true); });
@@ -509,7 +508,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v6.2.0.3'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.2.0.4'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>

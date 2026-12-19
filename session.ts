@@ -10,6 +10,7 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import * as os from 'os';
 import { EventEmitter } from 'events';
+import { app, nativeImage } from 'electron';
 import { uuidv4, cryptSecret, decryptSecret } from '../util';
 import { Store } from './store';
 import {
@@ -68,6 +69,11 @@ interface ChatMsg {
   secs?: number;
   /** 文件大小（字节，气泡展示用） */
   size?: number;
+  fname?: string;
+  pending?: boolean;
+  failed?: boolean;
+  /** 媒体代理文件绝对路径（图片缩略 / 视频封面；聊天流预览用，随缓存一并清理） */
+  preview?: string;
 }
 
 export interface FileProgress {
@@ -115,6 +121,8 @@ interface TransferRecord {
   /** 气泡标记：随 FOFFER 带给接收方，接收方落盘后生成对应气泡 */
   kind?: 'voice' | 'file';
   secs?: number;
+  /** 发送端生成气泡时的时间（毫秒，单调递增），用于接收端保持顺序与时间一致 */
+  ts?: number;
 }
 
 interface Conn {
@@ -181,6 +189,31 @@ export class PeerManager extends EventEmitter {
   private dialing = new Set<string>();
   /** 最近一次拨号时间（“连接中…”状态在拨号结束后再保留一小段时间，避免界面闪烁） */
   private lastDialAttempt = new Map<string, number>();
+  private lastMsgTs = 0;
+  private nextTs(): number {
+    const n = Date.now();
+    this.lastMsgTs = n > this.lastMsgTs ? n : this.lastMsgTs + 1;
+    return this.lastMsgTs;
+  }
+  /** 图片代理文件：本地图片生成最长边 480px 的 JPEG 缩略，供聊天流预览；非图片返回空 */
+  private makePreview(filePath: string, id: string, name: string): string {
+    if (!/\.(png|jpe?g|webp|bmp|gif)$/i.test(name)) return '';
+    try {
+      const img = nativeImage.createFromPath(filePath);
+      if (img.isEmpty()) return '';
+      const s = img.getSize();
+      const max = 480;
+      const r = s.width > max || s.height > max ? Math.min(max / s.width, max / s.height) : 1;
+      const small = r < 1
+        ? img.resize({ width: Math.max(1, Math.round(s.width * r)), height: Math.max(1, Math.round(s.height * r)), quality: 'good' })
+        : img;
+      const out = this.store.previewPath(id + '.jpg');
+      fs.writeFileSync(out, small.toJPEG(85));
+      return out;
+    } catch {
+      return '';
+    }
+  }
   /** 当前加密配置：强度 + 全局自定义密钥种子与材料（null = 默认 ECDH 派生） */
   private cryptoConfig: { strength: Strength; pskSeed: Buffer | null; psk: Buffer | null } = { strength: DEFAULT_STRENGTH, pskSeed: null, psk: null };
   /** 文字通道位置：0 = 与文件同一通道，1..100 = 独立通道（越大越独立） */
@@ -845,7 +878,7 @@ export class PeerManager extends EventEmitter {
     // 非好友（申请未通过）不能发消息
     if (!this.contacts.find((c) => c.id === peerId)) return;
     const id = uuidv4();
-    const ts = Date.now();
+    const ts = this.nextTs();
     const msg: ChatMsg = {
       id, peer: peerId, dir: 'out', ts, text: trimmed,
       status: this.conns.has(peerId) ? 'sending' : 'failed',
@@ -975,9 +1008,10 @@ export class PeerManager extends EventEmitter {
     }
     const stat = fs.statSync(localPath);
     const id = uuidv4();
+    const msgTs = this.nextTs();
     const record: TransferRecord = {
       id, peer: peerId, path: localPath, name: displayName, size: stat.size, sent: 0,
-      kind: opts?.kind === 'voice' ? 'voice' : 'file',
+      kind: opts?.kind === 'voice' ? 'voice' : 'file', ts: msgTs,
     };
     if (record.kind === 'voice') record.secs = Math.max(1, Math.round(opts?.secs || 1));
     this.transfers.push(record);
@@ -986,13 +1020,13 @@ export class PeerManager extends EventEmitter {
       id, name: displayName, percent: 0, bytes: 0, size: stat.size,
       direction: 'out', status: 'waiting', peerName: conn.name,
     });
-    conn.channel.send({ json: { t: 'FOFFER', id, name: displayName, size: stat.size, kind: record.kind, secs: record.secs } });
+    conn.channel.send({ json: { t: 'FOFFER', id, name: displayName, size: stat.size, kind: record.kind, secs: record.secs, ts: msgTs } });
     // 发送侧同步落一条气泡消息（语音/文件），聊天流呈现气泡，双击打开本地文件
     const msg: ChatMsg = {
-      id, peer: peerId, dir: 'out', ts: Date.now(), text: '',
+      id, peer: peerId, dir: 'out', ts: msgTs, text: '',
       status: 'sending', name: this.self.name,
       kind: record.kind, file: localPath, secs: record.secs,
-      size: stat.size,
+      size: stat.size, preview: this.makePreview(localPath, id, displayName),
     };
     this.pushHistory(peerId, msg);
     this.emit('chat', msg);
@@ -1083,7 +1117,7 @@ export class PeerManager extends EventEmitter {
       }
       return;
     }
-    conn.channel.send({ json: { t: 'FOFFER', id: tr.id, name: tr.name, size: tr.size, kind: tr.kind, secs: tr.secs } });
+    conn.channel.send({ json: { t: 'FOFFER', id: tr.id, name: tr.name, size: tr.size, kind: tr.kind, secs: tr.secs, ts: tr.ts } });
     this.store.log('info', `续传发起 ${tr.name} 从 ${tr.sent}/${tr.size}`);
     this.streamOut(conn, tr, src).catch((e) => this.failTransfer(tr.id, e.message));
   }
@@ -1293,7 +1327,7 @@ export class PeerManager extends EventEmitter {
   // ── 文件：接收 ─────────────────────────────────────────────────
   // 好友之间免二次确认：文件/语音到达后直接自动接收（只有通过好友申请的对端才能建立连接）
 
-  private async onFileOffer(conn: Conn, body: { id: string; name: string; size: number; kind?: 'voice' | 'file'; secs?: number }): Promise<void> {
+  private async onFileOffer(conn: Conn, body: { id: string; name: string; size: number; kind?: 'voice' | 'file'; secs?: number; ts?: number }): Promise<void> {
     // 只有已同意的好友才能自动接收；非好友（申请未通过）一律拒绝，不做任何二次确认弹窗
     if (!this.contacts.find((c) => c.id === conn.id)) {
       conn.channel.send({ json: { t: 'FREJECT', id: body.id } });
@@ -1303,6 +1337,16 @@ export class PeerManager extends EventEmitter {
     // 旧版本不带标记，按 file 气泡呈现
     const kind = body.kind === 'voice' ? 'voice' as const : 'file' as const;
     const secs = kind === 'voice' ? Math.max(1, Math.round(body.secs || 1)) : undefined;
+    // 按 FOFFER 到达顺序先落占位消息：并发传输完成顺序不定，这样聊天流顺序与发送顺序一致
+    const ts = Number(body.ts) || Date.now();
+    if (!this.loadHistory(conn.id).some((m) => m.id === body.id)) {
+      const placeholder: ChatMsg = {
+        id: body.id, peer: conn.id, dir: 'in', ts, text: '', status: 'delivered',
+        name: conn.name, kind, secs, size: body.size, fname: body.name, pending: true,
+      };
+      this.pushHistory(conn.id, placeholder);
+      this.emit('chat', placeholder);
+    }
     const partPath = this.store.partPath(body.id);
     if (fs.existsSync(partPath)) {
       // 断点续传：此前已接收过，自动续传
@@ -1371,6 +1415,7 @@ export class PeerManager extends EventEmitter {
         id: body.id, name: st.name, percent: 0, bytes: 0, size: st.size,
         direction: 'in', status: 'failed', error: '校验失败（SHA-256 不一致）', peerName: conn.name,
       });
+      this.markRecvFailed(conn.id, body.id);
       this.store.log('error', `接收校验失败 ${st.name}（SHA-256 不一致）`);
       return;
     }
@@ -1388,17 +1433,27 @@ export class PeerManager extends EventEmitter {
       id: body.id, name: st.name, percent: 100, bytes: st.size, size: st.size,
       direction: 'in', status: 'done', peerName: conn.name, savePath: dest,
     });
-    // 落盘后生成气泡消息（语音/文件），聊天流呈现气泡，双击打开已下载文件
+    // 落盘后更新占位气泡为完整消息（保留 FOFFER 时的顺序与时间）
     if (st.kind) {
+      const old = this.loadHistory(conn.id).find((m) => m.id === body.id);
       const msg: ChatMsg = {
-        id: body.id, peer: conn.id, dir: 'in', ts: Date.now(), text: '',
+        id: body.id, peer: conn.id, dir: 'in', ts: old?.ts ?? Date.now(), text: '',
         status: 'delivered', name: conn.name,
-        kind: st.kind, file: dest, secs: st.secs, size: st.size,
+        kind: st.kind, file: dest, secs: st.secs, size: st.size, fname: st.name,
+        preview: this.makePreview(dest, body.id, st.name),
       };
       this.pushHistory(conn.id, msg);
       this.emit('chat', msg);
     }
     this.store.log('info', `接收完成 ${st.name} → ${dest}`);
+  }
+
+  private markRecvFailed(peerId: string, id: string): void {
+    const old = this.loadHistory(peerId).find((m) => m.id === id);
+    if (!old) return;
+    const msg: ChatMsg = { ...old, pending: false, failed: true };
+    this.pushHistory(peerId, msg);
+    this.emit('chat', msg);
   }
 
   private uniquePath(name: string): string {
@@ -1431,6 +1486,10 @@ export class PeerManager extends EventEmitter {
   /** 语音临时文件路径（统一缓存目录） */
   voicePath(name: string): string {
     return this.store.voicePath(name);
+  }
+
+  previewPath(name: string): string {
+    return this.store.previewPath(name);
   }
 
   /** 双击语音气泡打开文件：只允许打开下载目录与语音缓存内的现存文件 */

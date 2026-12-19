@@ -7,6 +7,8 @@ import { createRoot } from 'react-dom/client';
 import { useContacts, useChat, useTransfers, useFriendRequests } from './hooks';
 import { WavRecorder } from './services/wav';
 import { EMOJI_LIST, emojiUrl, splitRich, getRecent, pushRecent } from './emoji';
+import { isImage, isVideo, isAudioFile, extOf, toFileUrl } from './services/media';
+import { VideoThumb } from './components/VideoThumb';
 import { CountdownDialog } from './components/CountdownDialog';
 import { UpdateDialog, type UpdateInfoLike } from './components/UpdateDialog';
 import { LiteSettings } from './components/LiteSettings';
@@ -18,12 +20,6 @@ import './lite.css';
 const voiceCbs = new Set<(id: string | null) => void>();
 let voiceAudio: HTMLAudioElement | null = null;
 let voiceId: string | null = null;
-
-function toFileUrl(p: string): string {
-  const parts = p.split(/[\\/]/);
-  const head = parts.shift() || '';
-  return 'file:///' + head + '/' + parts.map(encodeURIComponent).join('/');
-}
 
 function stopVoice(): void {
   if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; }
@@ -79,8 +75,8 @@ const STATUS_TEXT: Record<string, string> = {
   failed: '发送失败',
 };
 
-/** 一条消息：时间 + 发送者 + 内容；语音单击播放，文件单击打开 */
-const MsgRow: React.FC<{ m: ChatMessage }> = ({ m }) => {
+/** 一条消息：时间 + 发送者 + 内容；语音单击播放，图片/视频显示缩略，音频文件进播放器，其他文件单击打开 */
+const MsgRow: React.FC<{ m: ChatMessage; onOpenAudio: (m: ChatMessage) => void }> = ({ m, onOpenAudio }) => {
   const mine = m.dir === 'out';
   const time = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const [playing, setPlaying] = useState(false);
@@ -100,17 +96,68 @@ const MsgRow: React.FC<{ m: ChatMessage }> = ({ m }) => {
     if (!r?.success) alert(mine ? '源文件已不在原位置' : '文件不存在或已被清理');
   };
 
+  const loading = !mine && !!m.pending;
+  const failed = !mine && !!m.failed;
+  const name = m.file ? baseName(m.file) : (m.fname || '文件');
+
+  // 图片：缩略预览（优先代理图），点击用系统查看器打开原图
+  if (m.kind === 'file' && m.file && isImage(name) && !loading && !failed) {
+    const src = m.preview ? toFileUrl(m.preview) : toFileUrl(m.file);
+    return (
+      <div className={`msg ${mine ? 'mine' : 'theirs'}`}>
+        <span className="msg-time">{time}</span>
+        <span className="msg-who">{mine ? '我' : m.name || '对方'}</span>
+        <img className="msg-img" src={src} alt={name} title={`${name}（点击打开原图）`} onClick={() => void openFile()} draggable={false} />
+        {mine && <span className={`msg-status ${m.status === 'failed' ? 'failed' : ''}`}>{STATUS_TEXT[m.status] || ''}</span>}
+      </div>
+    );
+  }
+  // 视频：封面（代理图 / 首帧）+ 播放键，点击用系统播放器打开
+  if (m.kind === 'file' && m.file && isVideo(name) && !loading && !failed) {
+    return (
+      <div className={`msg ${mine ? 'mine' : 'theirs'}`}>
+        <span className="msg-time">{time}</span>
+        <span className="msg-who">{mine ? '我' : m.name || '对方'}</span>
+        <span className="msg-video" onClick={() => void openFile()} title={`${name}（点击播放）`}>
+          <VideoThumb msgId={m.id} file={m.file} preview={m.preview} className="msg-video-img" />
+          <span className="msg-video-play">▶</span>
+        </span>
+        {mine && <span className={`msg-status ${m.status === 'failed' ? 'failed' : ''}`}>{STATUS_TEXT[m.status] || ''}</span>}
+      </div>
+    );
+  }
+  // 音频文件：与内置语音消息（kind='voice'）区分，点开弹播放框
+  if (m.kind === 'file' && m.file && isAudioFile(name) && !loading && !failed) {
+    return (
+      <div className={`msg ${mine ? 'mine' : 'theirs'}`}>
+        <span className="msg-time">{time}</span>
+        <span className="msg-who">{mine ? '我' : m.name || '对方'}</span>
+        <span className="msg-link" onClick={() => onOpenAudio(m)} title={`播放音频 ${name}`}>
+          ▶ 音频 {name}（{extOf(name).toUpperCase()} · {fmtBytes(m.size)}）
+        </span>
+        {mine && <span className={`msg-status ${m.status === 'failed' ? 'failed' : ''}`}>{STATUS_TEXT[m.status] || ''}</span>}
+      </div>
+    );
+  }
   return (
     <div className={`msg ${mine ? 'mine' : 'theirs'}`}>
       <span className="msg-time">{time}</span>
       <span className="msg-who">{mine ? '我' : m.name || '对方'}</span>
       {m.kind === 'voice' ? (
-        <span className="msg-link" onClick={() => toggleVoice(m)} title={playing ? '停止播放' : '播放语音'}>
-          {playing ? '■ 停止' : '▶ 播放'} 语音 {m.secs || 0}″
+        <span
+          className={`msg-link${loading || failed ? ' disabled' : ''}`}
+          onClick={() => { if (!loading && !failed) toggleVoice(m); }}
+          title={loading ? '正在接收语音' : failed ? '语音接收失败' : playing ? '停止播放' : '播放语音'}
+        >
+          {loading ? `语音 ${m.secs || 0}″（接收中…）` : failed ? `语音 ${m.secs || 0}″（接收失败）` : `${playing ? '■ 停止' : '▶ 播放'} 语音 ${m.secs || 0}″`}
         </span>
       ) : m.kind === 'file' ? (
-        <span className="msg-link" onClick={openFile} title="点击打开文件">
-          [文件] {m.file ? baseName(m.file) : '文件'} {fmtBytes(m.size)}
+        <span
+          className={`msg-link${loading || failed ? ' disabled' : ''}`}
+          onClick={() => { if (!loading && !failed) void openFile(); }}
+          title={loading ? '正在接收文件' : failed ? '文件接收失败' : '点击打开文件'}
+        >
+          [文件] {name}{loading ? '（接收中…）' : failed ? '（接收失败）' : ` ${fmtBytes(m.size)}`}
         </span>
       ) : (
         <RichText text={m.text} />
@@ -119,6 +166,16 @@ const MsgRow: React.FC<{ m: ChatMessage }> = ({ m }) => {
     </div>
   );
 };
+
+/** 待发条目：文件和语音共用一条有序队列，保持添加/录制顺序 */
+interface PendingItem {
+  key: string;
+  kind: 'file' | 'voice';
+  path: string;
+  name: string;
+  secs?: number;
+  saving?: boolean;
+}
 
 interface ChatProps {
   contact: Contact;
@@ -134,8 +191,11 @@ interface ChatProps {
 
 const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, myStrength, onSend, onFile, onConnect, onBack }) => {
   const [text, setText] = useState('');
-  const [pendingFiles, setPendingFiles] = useState<{ path: string; name: string }[]>([]);
-  const [pendingVoices, setPendingVoices] = useState<{ path: string; secs: number }[]>([]);
+  const [pending, setPending] = useState<PendingItem[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const batchRef = useRef(false);
+  const pendingSeq = useRef(0);
+  const pendingSaving = pending.some((p) => p.saving);
   const [rec, setRec] = useState<'idle' | 'ready' | 'recording'>('idle');
   const [secs, setSecs] = useState(0);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -146,10 +206,15 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
   const recStart = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** 音频文件播放框（与内置语音消息区分）：暂停/进度由原生控件承担，另加倍速与上一条/下一条 */
+  const [audio, setAudio] = useState<ChatMessage | null>(null);
+  const [audioRate, setAudioRate] = useState(1);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioList = messages.filter((m) => m.kind === 'file' && m.file && isAudioFile(m.file));
 
-  const mine = transfers.filter((t) => t.peerName === contact.name).slice(-6);
+  const mine = transfers.filter((t) => t.peerName === contact.name);
   const active = mine.filter((t) => t.status === 'waiting' || t.status === 'transferring');
-  const failed = mine.filter((t) => t.status === 'failed' || t.status === 'rejected');
+  const failed = mine.filter((t) => t.status === 'failed' || t.status === 'rejected').slice(-6);
   const peerEnc = contact.enc ?? myStrength;
 
   useEffect(() => {
@@ -165,21 +230,37 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
     return () => window.clearInterval(t);
   }, [rec]);
 
+  const addFiles = (list: { path: string; name: string }[]) => {
+    if (!list.length) return;
+    const items: PendingItem[] = list.map((f) => ({
+      key: `f${++pendingSeq.current}`, kind: 'file', path: f.path, name: f.name,
+    }));
+    setPending((prev) => [...prev, ...items]);
+  };
+
   const send = async () => {
+    if (batchRef.current || pendingSaving) return;
     const t = text.trim();
     if (t) { onSend(t); setText(''); }
-    const files = pendingFiles;
-    const voices = pendingVoices;
-    setPendingFiles([]);
-    setPendingVoices([]);
-    for (const f of files) await onFile(f.path);
-    for (const v of voices) await onFile(v.path, { kind: 'voice', secs: v.secs });
+    const items = pending;
+    if (!items.length) return;
+    setPending([]);
+    batchRef.current = true;
+    setBatchBusy(true);
+    try {
+      for (const it of items) {
+        if (it.kind === 'voice') await onFile(it.path, { kind: 'voice', secs: it.secs });
+        else await onFile(it.path);
+      }
+    } finally {
+      batchRef.current = false;
+      setBatchBusy(false);
+    }
   };
 
   const browse = async () => {
     const files = await window.api.selectFiles();
-    if (!files.length) return;
-    setPendingFiles((prev) => [...prev, ...files.map((f) => ({ path: f, name: baseName(f) }))]);
+    addFiles(files.map((f) => ({ path: f, name: baseName(f) })));
   };
 
   const onDrop = (e: React.DragEvent) => {
@@ -189,7 +270,7 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
       const p = window.api.getPathForFile?.(f) || (f as any).path;
       if (p) next.push({ path: p, name: f.name || baseName(p) });
     }
-    if (next.length) setPendingFiles((prev) => [...prev, ...next]);
+    addFiles(next);
   };
 
   const startRec = async () => {
@@ -211,14 +292,25 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
     const s = Math.max(1, Math.round((Date.now() - recStart.current) / 1000));
     const wav = r.stop();
     setRec('idle');
-    const blob = new Blob([wav], { type: 'audio/wav' });
-    const b64 = await new Promise<string>((res) => {
-      const fr = new FileReader();
-      fr.onload = () => res(fr.result as string);
-      fr.readAsDataURL(blob);
-    });
-    const saved = await window.api.saveVoice(contact.id, b64, '语音.wav');
-    if (saved?.success && saved.path) setPendingVoices((prev) => [...prev, { path: saved.path as string, secs: s }]);
+    // 结束录制时立即按录制顺序占位，避免保存耗时导致语音插到后面
+    const key = `v${++pendingSeq.current}`;
+    setPending((prev) => [...prev, { key, kind: 'voice', path: '', name: '语音.wav', secs: s, saving: true }]);
+    try {
+      const blob = new Blob([wav], { type: 'audio/wav' });
+      const b64 = await new Promise<string>((res) => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result as string);
+        fr.readAsDataURL(blob);
+      });
+      const saved = await window.api.saveVoice(contact.id, b64, '语音.wav');
+      if (!saved?.success || !saved.path) throw new Error(saved?.error || '语音保存失败');
+      setPending((prev) => prev.map((p) => (
+        p.key === key ? { ...p, path: saved.path as string, name: baseName(saved.path as string), saving: false } : p
+      )));
+    } catch {
+      setPending((prev) => prev.filter((p) => p.key !== key));
+      alert('语音保存失败');
+    }
   };
 
   const cancelRec = () => {
@@ -317,7 +409,7 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
 
       <div className="chat-list" ref={scrollRef}>
         {messages.length === 0 && failed.length === 0 && <div className="chat-empty">发个消息，开始聊天吧</div>}
-        {messages.map((m) => <MsgRow key={m.id} m={m} />)}
+        {messages.map((m) => <MsgRow key={m.id} m={m} onOpenAudio={setAudio} />)}
         {failed.map((t) => <div className="chat-fail" key={t.id}>发送失败：{t.name}（{t.error || '失败'}）</div>)}
       </div>
 
@@ -333,18 +425,12 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
         </div>
       )}
 
-      {(pendingFiles.length > 0 || pendingVoices.length > 0) && (
+      {(pending.length > 0) && (
         <div className="chat-pending">
-          {pendingFiles.map((f, i) => (
-            <span className="chip" key={`f${i}`}>
-              {f.name}
-              <button onClick={() => setPendingFiles((p) => p.filter((_, j) => j !== i))}>×</button>
-            </span>
-          ))}
-          {pendingVoices.map((v, i) => (
-            <span className="chip" key={`v${i}`}>
-              语音 {v.secs}s
-              <button onClick={() => setPendingVoices((p) => p.filter((_, j) => j !== i))}>×</button>
+          {pending.map((p) => (
+            <span className="chip" key={p.key}>
+              {p.kind === 'voice' ? `语音 ${p.secs}s${p.saving ? '（保存中…）' : ''}` : p.name}
+              <button onClick={() => setPending((prev) => prev.filter((x) => x.key !== p.key))}>×</button>
             </span>
           ))}
         </div>
@@ -365,22 +451,22 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
 
       <div className="chat-input">
         <div className="chat-tools">
-          <button className="lite-btn" onClick={() => void browse()}>文件</button>
-          {rec === 'idle' && <button className="lite-btn" onClick={() => setRec('ready')}>语音</button>}
+          <button className="lite-btn tool-btn" onClick={() => void browse()}>文件</button>
+          {rec === 'idle' && <button className="lite-btn tool-btn" onClick={() => setRec('ready')}>语音</button>}
           {rec === 'ready' && (
             <>
-              <button className="lite-btn primary" onClick={() => void startRec()}>开始录制</button>
+              <button className="lite-btn primary" onClick={() => void startRec()}>开始录音</button>
               <button className="lite-btn" onClick={cancelRec}>取消</button>
             </>
           )}
           {rec === 'recording' && (
             <>
               <span className="rec-dot" />
-              <span>{secs}s</span>
-              <button className="lite-btn primary" onClick={() => void stopRec()}>结束录音</button>
+              <span className="rec-secs">{secs}s</span>
+              <button className="lite-btn danger" onClick={() => void stopRec()}>结束录音</button>
             </>
           )}
-          <button className="lite-btn" onClick={() => setEmojiOpen((v) => !v)}>表情</button>
+          <button className="lite-btn tool-btn" onClick={() => setEmojiOpen((v) => !v)}>表情</button>
         </div>
         <textarea
           ref={inputRef}
@@ -393,12 +479,50 @@ const ChatPane: React.FC<ChatProps> = ({ contact, messages, transfers, sendKey, 
         <button
           className="lite-btn primary"
           onClick={() => void send()}
-          disabled={!text.trim() && !pendingFiles.length && !pendingVoices.length}
+          disabled={batchBusy || pendingSaving || (!text.trim() && pending.length === 0)}
         >发送</button>
       </div>
       <div className="chat-hint">
         {sendKey === 'enter' ? 'Enter 发送 · Shift+Enter 换行' : 'Shift+Enter 发送 · Enter 换行'} · 可直接把文件拖进窗口
       </div>
+
+      {/* 音频文件简易播放框 */}
+      {audio && audio.file && (
+        <div className="cd-mask" onClick={() => setAudio(null)}>
+          <div className="cd-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cd-title">{baseName(audio.file)}</div>
+            <audio
+              key={audio.id}
+              ref={(el) => { audioElRef.current = el; }}
+              className="lite-audio"
+              src={toFileUrl(audio.file)}
+              controls
+              autoPlay
+              onLoadedMetadata={() => { if (audioElRef.current) audioElRef.current.playbackRate = audioRate; }}
+            />
+            <div className="lite-audio-ctrl">
+              <button
+                className="lite-btn"
+                disabled={audioList.findIndex((x) => x.id === audio.id) <= 0}
+                onClick={() => { const i = audioList.findIndex((x) => x.id === audio.id); if (i > 0) setAudio(audioList[i - 1]); }}
+              >‹ 上一条</button>
+              <span className="flex1" />
+              {[0.75, 1, 1.25, 1.5, 2].map((r) => (
+                <button
+                  key={r}
+                  className={`lite-btn ${audioRate === r ? 'primary' : ''}`}
+                  onClick={() => { setAudioRate(r); if (audioElRef.current) audioElRef.current.playbackRate = r; }}
+                >{r}×</button>
+              ))}
+              <button
+                className="lite-btn"
+                disabled={audioList.findIndex((x) => x.id === audio.id) >= audioList.length - 1}
+                onClick={() => { const i = audioList.findIndex((x) => x.id === audio.id); if (i < audioList.length - 1) setAudio(audioList[i + 1]); }}
+              >下一条 ›</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -439,6 +563,10 @@ function LiteApp() {
   const [updBusy, setUpdBusy] = useState(false);
   const [updPct, setUpdPct] = useState<number | null>(null);
   const [updErr, setUpdErr] = useState('');
+  // 首次启动模式选择 + 完整界面自动恢复
+  const [needChoice, setNeedChoice] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreErr, setRestoreErr] = useState('');
 
   useEffect(() => {
     const api = window.api as any;
@@ -452,12 +580,15 @@ function LiteApp() {
       setFullReady(!!m.fullUiReady);
       if (m.notice === 'simple') setNotice('已切换到简易模式。完整界面代码已删除，如需恢复请在「设置 → 运行偏好」中重新联网下载。');
       else if (m.notice === 'full') setNotice('已切换到完整模式，界面已重新加载。');
-      else if (m.notice === 'missing') setNotice('完整界面资源缺失或与当前版本不匹配，已自动切回简易模式。请在「设置 → 运行偏好」中重新下载完整界面。');
+      if (m.needModeChoice) setNeedChoice(true);
+      setRestoring(!!m.restoringFull);
+      setRestoreErr(m.restoreError || '');
       if (m.update?.hasUpdate) { setUpd(m.update); setUpdOpen(true); }
     });
     api.onUpdate?.((info: any) => { setUpd(info); setUpdErr(''); setUpdOpen(true); });
     api.onUpdateProgress?.((p: any) => setUpdPct(p.percent));
     api.onModeProgress?.((p: any) => setModePct(p.percent));
+    api.onRestoreError?.((err: string) => { setRestoring(false); setRestoreErr(err || '下载失败'); });
     const loadNet = () => api.getNetworkInfo().then((n: NetworkInfo) => setNet(n)).catch(() => { /* 忽略 */ });
     loadNet();
     const t = window.setInterval(loadNet, 60000);
@@ -503,6 +634,29 @@ function LiteApp() {
       setModePct(null);
       setModeErr(r?.error || '切换失败');
     }
+  };
+
+  /** 首次启动界面选择：直接落盘；选完整界面时主进程下载完成后自动重启 */
+  const chooseMode = async (simpleMode: boolean) => {
+    setModeErr('');
+    setModeBusy(true);
+    setModePct(0);
+    const r = await window.api.chooseStartMode(simpleMode);
+    if (!r?.success) {
+      setModeBusy(false);
+      setModePct(null);
+      setModeErr(r?.error || '操作失败');
+      return;
+    }
+    if (!r.restarting) setNeedChoice(false);
+  };
+
+  const retryRestore = async () => {
+    setRestoreErr('');
+    setModePct(0);
+    const r = await window.api.retryRestoreFull();
+    if (!r?.success) setRestoreErr(r?.error || '重试失败');
+    else setRestoring(true);
   };
 
   const checkUpdate = async () => {
@@ -735,6 +889,42 @@ function LiteApp() {
         onCancel={() => setNotice('')}
         onConfirm={() => setNotice('')}
       />
+
+      {/* 首次安装：选择简易模式或下载完整界面（避免用户找不到完整界面入口） */}
+      {needChoice && (
+        <div className="cd-mask">
+          <div className="cd-card">
+            <div className="cd-title">选择界面模式</div>
+            <div className="cd-desc">
+              简易模式轻量省资源、原生窗口；完整模式界面更精美（Liquid Glass 玻璃质感）。选择完整模式将联网下载界面资源包，之后可随时在「设置 → 运行偏好」中切换。
+            </div>
+            {modeErr && <div className="err">{modeErr}</div>}
+            <div className="cd-progress">{modeBusy ? `正在下载… ${modePct ?? 0}%` : ''}</div>
+            <div className="cd-actions">
+              <button className="cd-btn" onClick={() => void chooseMode(true)} disabled={modeBusy}>使用简易模式</button>
+              <button className="cd-btn primary" onClick={() => void chooseMode(false)} disabled={modeBusy}>下载并使用完整界面</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 完整界面自动恢复：下载中 / 失败重试 */}
+      {(restoring || restoreErr) && !needChoice && (
+        <div className="cd-mask">
+          <div className="cd-card">
+            <div className="cd-title">{restoreErr ? '完整界面恢复失败' : '正在恢复完整界面'}</div>
+            <div className="cd-desc">
+              {restoreErr
+                ? restoreErr + '。可重试，或改用简易模式（简易模式代码会保留完整界面设置，下次可再下载）。'
+                : `完整界面资源缺失或与当前版本不匹配，正在重新下载（${modePct ?? 0}%），完成后自动重启。`}
+            </div>
+            <div className="cd-actions">
+              <button className="cd-btn" onClick={() => void window.api.setMode(true)}>改用简易模式</button>
+              <button className="cd-btn primary" onClick={() => void retryRestore()} disabled={restoring}>重试</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <UpdateDialog
         open={updOpen}

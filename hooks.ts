@@ -37,7 +37,12 @@ export function useChat(openPeerId: string | null) {
     const onChat = (msg: ChatMessage) => {
       if (msg.peer !== openRef.current) return;
       setMessages((prev) => {
-        if (prev.some((m) => m.id === msg.id)) return prev;
+        const idx = prev.findIndex((m) => m.id === msg.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...prev[idx], ...msg };
+          return next;
+        }
         return [...prev, msg];
       });
       if (msg.dir === 'in') window.api.markRead(msg.peer);

@@ -34,6 +34,7 @@ export class Store {
   readonly partsDir: string;
   readonly voiceDir: string;
   readonly logDir: string;
+  readonly previewsDir: string;
   readonly historyDir: string;
   private downloadsDirValue = '';
 
@@ -43,8 +44,9 @@ export class Store {
     this.partsDir = path.join(this.cacheRoot, 'parts');
     this.voiceDir = path.join(this.cacheRoot, 'voice');
     this.logDir = path.join(this.cacheRoot, 'logs');
+    this.previewsDir = path.join(this.cacheRoot, 'previews');
     this.historyDir = path.join(this.root, 'history');
-    for (const d of [this.cacheRoot, this.partsDir, this.voiceDir, this.logDir, this.historyDir]) {
+    for (const d of [this.cacheRoot, this.partsDir, this.voiceDir, this.logDir, this.previewsDir, this.historyDir]) {
       fs.mkdirSync(d, { recursive: true });
     }
     // 迁移旧位置 → 统一缓存目录（一次性，幂等）
@@ -148,6 +150,11 @@ export class Store {
     return path.join(this.voiceDir, name);
   }
 
+  /** 媒体代理文件（图片缩略 / 视频封面）目录与路径：统一在 cache/previews 下，可一键清理 */
+  previewPath(name: string): string {
+    return path.join(this.previewsDir, name);
+  }
+
   // ── 运行日志 ──────────────────────────────────────────────────
   log(level: 'info' | 'warn' | 'error', msg: string): void {
     try {
@@ -184,7 +191,7 @@ export class Store {
 
   /** 清理整个缓存目录（保留目录结构；正在传输的分片会一并删除，由 UI 二次确认后调用） */
   clearCache(): void {
-    for (const d of [this.partsDir, this.voiceDir, this.logDir]) {
+    for (const d of [this.partsDir, this.voiceDir, this.logDir, this.previewsDir]) {
       for (const f of fs.readdirSync(d)) {
         const p = path.join(d, f);
         try {

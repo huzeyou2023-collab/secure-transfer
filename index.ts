@@ -49,6 +49,12 @@ const api = {
   // 界面模式（简易 / 完整）与自动更新
   getModeInfo: () => ipcRenderer.invoke('get-mode-info'),
   setMode: (simple: boolean) => ipcRenderer.invoke('set-mode', simple),
+  // 首次启动模式选择（不弹倒计时、直接落盘）与完整界面自动恢复重试
+  chooseStartMode: (simple: boolean) => ipcRenderer.invoke('choose-start-mode', simple),
+  retryRestoreFull: () => ipcRenderer.invoke('retry-restore-full'),
+  // 同版本安装修复：重下安装包覆盖安装，保留用户数据
+  repairApp: () => ipcRenderer.invoke('repair-app'),
+  savePreview: (id: string, dataUrl: string) => ipcRenderer.invoke('save-preview', id, dataUrl),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   downloadUpdate: () => ipcRenderer.invoke('download-update'),
   openExternal: (url: string) => ipcRenderer.invoke('open-external', url),
@@ -60,6 +66,14 @@ const api = {
   },
   onModeProgress: (cb: (p: any) => void) => {
     ipcRenderer.on('mode:progress', (_e, p) => cb(p));
+  },
+  onRepairProgress: (cb: (p: any) => void) => {
+    ipcRenderer.removeAllListeners('repair:progress');
+    ipcRenderer.on('repair:progress', (_e, p) => cb(p));
+  },
+  onRestoreError: (cb: (err: string) => void) => {
+    ipcRenderer.removeAllListeners('restore:error');
+    ipcRenderer.on('restore:error', (_e, err) => cb(err));
   },
 
   onContacts: (cb: (list: any[]) => void) => {

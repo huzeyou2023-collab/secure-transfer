@@ -60,6 +60,12 @@ export interface ChatMessage {
   secs?: number;
   /** 文件大小（字节，气泡展示用） */
   size?: number;
+  /** 接收占位：文件尚未落盘时的原始文件名 */
+  fname?: string;
+  pending?: boolean;
+  failed?: boolean;
+  /** 媒体代理文件绝对路径（图片缩略 / 视频封面），聊天流预览用 */
+  preview?: string;
 }
 
 export interface FileProgress {
@@ -139,8 +145,17 @@ declare global {
         fullUiReady: boolean;
         notice: string;
         update: any;
+        needModeChoice?: boolean;
+        restoringFull?: boolean;
+        restoreError?: string;
       }>;
       setMode(simple: boolean): Promise<{ success: boolean; restarting?: boolean; error?: string }>;
+      chooseStartMode(simple: boolean): Promise<{ success: boolean; restarting?: boolean; error?: string }>;
+      retryRestoreFull(): Promise<{ success: boolean; error?: string }>;
+      repairApp(): Promise<{ success: boolean; error?: string }>;
+      savePreview(id: string, dataUrl: string): Promise<{ success: boolean; path?: string }>;
+      onRepairProgress(cb: (p: { percent: number }) => void): void;
+      onRestoreError(cb: (msg: string) => void): void;
       checkUpdate(): Promise<any>;
       downloadUpdate(): Promise<{ success?: boolean; ok?: boolean; error?: string }>;
       openExternal(url: string): Promise<boolean>;

@@ -21,7 +21,21 @@ button, input, select, textarea { font: inherit; color: #000; }
 .lite-btn:hover { background: #e5f1fb; border-color: #0078d7; }
 .lite-btn.primary { background: #0078d7; border-color: #005a9e; color: #fff; }
 .lite-btn.primary:hover { background: #106ebe; }
-.lite-btn:disabled { background: #f5f5f5; border-color: #ccc; color: #999; cursor: default; }
+.lite-btn.danger { background: #c42b1c; border-color: #8f1f14; color: #fff; }
+.lite-btn.danger:hover { background: #a82316; border-color: #7a1a10; }
+.lite-btn:disabled,
+.lite-btn:disabled:hover,
+.lite-btn:disabled:active,
+.lite-btn.primary:disabled,
+.lite-btn.primary:disabled:hover,
+.lite-btn.primary:disabled:active,
+.lite-btn.danger:disabled,
+.lite-btn.danger:disabled:hover {
+  background: #f5f5f5;
+  border-color: #ccc;
+  color: #999;
+  cursor: default;
+}
 .lite-input, select, textarea { border: 1px solid #8a8a8a; background: #fff; padding: 3px 5px; }
 textarea { resize: none; user-select: text; }
 .flex1 { flex: 1; min-width: 0; }
@@ -75,6 +89,7 @@ textarea { resize: none; user-select: text; }
 .msg-status { margin-left: 6px; font-size: 12px; color: #555; }
 .msg-status.failed { color: #c00; }
 .msg-link { color: #0b57d0; text-decoration: underline; cursor: pointer; }
+.msg-link.disabled { color: #777; text-decoration: none; cursor: default; }
 .emoji-inline { width: 20px; height: 20px; vertical-align: -4px; }
 
 .chat-transfers { border-top: 1px solid #ccc; padding: 4px 8px; background: #f7f7f7; }
@@ -138,3 +153,34 @@ progress { width: 140px; height: 12px; }
 .cd-btn.primary { background: #0078d7; border-color: #005a9e; color: #fff; }
 .cd-btn.danger { background: #c42b1c; border-color: #8f1f14; color: #fff; }
 .cd-btn:disabled { background: #f5f5f5; border-color: #ccc; color: #999; cursor: default; }
+
+/* v6.2.0.4：工具行三按钮同尺寸；录音秒数；媒体消息 */
+.lite-btn.tool-btn {
+  width: 52px;
+  padding: 3px 0;
+  text-align: center;
+}
+.rec-secs { font-weight: 700; color: #c00; min-width: 34px; text-align: right; }
+.msg-img {
+  display: block;
+  max-width: 200px;
+  max-height: 150px;
+  border: 1px solid #999;
+  margin: 2px 0;
+  cursor: pointer;
+}
+.msg-video { position: relative; display: inline-block; margin: 2px 0; cursor: pointer; }
+.msg-video-img { display: block; width: 200px; height: 150px; object-fit: cover; border: 1px solid #999; }
+.msg-video-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 24px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+.lite-audio { width: 100%; margin-top: 8px; }
+.lite-audio-ctrl { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+

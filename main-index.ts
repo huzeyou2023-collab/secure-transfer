@@ -15,7 +15,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v6.2.0.3'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v6.2.0.4'; }
 })();
 
 interface AppearanceSettings {
@@ -174,6 +174,23 @@ let isQuitting = false;
 /** 最近一次更新检测结果 / 已通知过的版本（同一版本只弹一次） */
 let lastUpdate: UpdateInfo | null = null;
 let notifiedVersion = '';
+/** 首次启动是否待选择界面模式 / 完整界面自动恢复状态 */
+let modeChoicePending = false;
+let restoreState: { on: boolean; error: string } = { on: false, error: '' };
+
+/** 后台自动补下完整界面资源包：成功后自动重启回完整界面，失败保留简易界面并提示可重试 */
+function startFullUiRestore(): void {
+  restoreState = { on: true, error: '' };
+  installFullUi(fullUiDir(), app.getVersion(), (p) => sendToRenderer('mode:progress', p))
+    .then(() => {
+      restoreState = { on: false, error: '' };
+      setTimeout(relaunchApp, 400);
+    })
+    .catch((e: any) => {
+      restoreState = { on: false, error: e?.message || '下载失败' };
+      sendToRenderer('restore:error', restoreState.error);
+    });
+}
 
 // 简易模式：关闭 GPU 硬件加速，软件渲染更省电、占用更低（必须在 ready 之前调用）
 (() => {
@@ -662,13 +679,8 @@ async function bootstrap(): Promise<void> {
   if (!isPortable && readSettings().minimizeToTray) createTray();
   applyAutoStart(readSettings().autoStart);
 
-  // 完整界面资源缺失或与当前版本不匹配：回落到简易模式，并提示重新下载
-  const s0 = readSettings();
-  if (s0.simpleMode === false && !fullUiReady()) {
-    s0.simpleMode = true;
-    s0.modeNotice = 'missing';
-    writeSettings(s0);
-  }
+  // 完整界面缺失时保留用户模式选择：窗口先以简易界面打开，后台自动补下资源包，成功后自动重启回完整界面
+  if (readSettings().simpleMode === false && !fullUiReady()) startFullUiRestore();
 
   ipcMain.handle('get-mode-info', () => {
     const s = readSettings();
@@ -684,7 +696,37 @@ async function bootstrap(): Promise<void> {
       fullUiReady: fullUiReady(),
       notice,
       update: lastUpdate,
+      needModeChoice: modeChoicePending,
+      restoringFull: restoreState.on,
+      restoreError: restoreState.error,
     };
+  });
+
+  // 首次启动界面模式选择：写入选择并标记完成；选完整界面则下载资源后重启
+  ipcMain.handle('choose-start-mode', async (_e, simple: boolean) => {
+    const s = readSettings();
+    modeChoicePending = false;
+    try { fs.writeFileSync(path.join(app.getPath('userData'), 'mode-choice.json'), JSON.stringify({ chosen: true })); } catch { /* 忽略 */ }
+    if (simple) {
+      s.simpleMode = true;
+      writeSettings(s);
+      return { success: true, restarting: false };
+    }
+    s.simpleMode = false;
+    writeSettings(s);
+    try {
+      await installFullUi(fullUiDir(), app.getVersion(), (p) => sendToRenderer('mode:progress', p));
+    } catch (e: any) {
+      return { success: false, error: e?.message || '下载失败' };
+    }
+    setTimeout(relaunchApp, 400);
+    return { success: true, restarting: true };
+  });
+
+  ipcMain.handle('retry-restore-full', () => {
+    if (restoreState.on) return { success: false, error: '正在下载中' };
+    startFullUiRestore();
+    return { success: true };
   });
 
   ipcMain.handle('set-mode', async (_e, simple: boolean) => {
@@ -726,6 +768,37 @@ async function bootstrap(): Promise<void> {
     if (r.ok) setTimeout(() => { isQuitting = true; app.quit(); }, 1500);
     return r;
   });
+
+  // 同版本安装修复：重新下载本版本安装包并静默覆盖安装，保留用户数据（userData 不受安装器影响）
+  ipcMain.handle('repair-app', async () => {
+    try {
+      const info = await checkUpdate(isPortable, app.getVersion());
+      if (!info.url) {
+        if (isPortable) return { success: false, error: '便携版无法在线自修复：请从 GitHub 发布页或备份压缩包重新解压便携版文件，替换 exe 即可（Data 目录保留数据）。' };
+        return { success: false, error: info.error || '未找到安装包下载地址' };
+      }
+      const r = await installUpdate(info, isPortable, (p) => sendToRenderer('repair:progress', p));
+      if (!r.ok) return { success: false, error: r.error || '修复失败' };
+      setTimeout(() => { isQuitting = true; app.quit(); }, isPortable ? 800 : 1500);
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e?.message || '修复失败' };
+    }
+  });
+
+  // 首次启动模式选择判定：无 settings.json（全新安装）时询问；有配置文件（升级用户）按已有模式继续
+  {
+    const userData = app.getPath('userData');
+    const choiceFile = path.join(userData, 'mode-choice.json');
+    if (fs.existsSync(choiceFile)) {
+      modeChoicePending = false;
+    } else if (fs.existsSync(path.join(userData, 'settings.json'))) {
+      try { fs.writeFileSync(choiceFile, JSON.stringify({ chosen: true })); } catch { /* 忽略 */ }
+      modeChoicePending = false;
+    } else {
+      modeChoicePending = true;
+    }
+  }
 
   const win = await createWindow();
   mainWindow = win;

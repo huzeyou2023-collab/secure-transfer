@@ -107,15 +107,19 @@ function apiHeaders(url: string): Record<string, string> {
   return /^https:\/\/api\.github\.com\//.test(url) ? { Accept: 'application/octet-stream' } : {};
 }
 
-/** 检测更新：优先 GitHub Releases API，失败则回落到资源仓库 manifest.json */
-export async function checkUpdate(isPortable: boolean): Promise<UpdateInfo> {
+/** 检测更新：优先 GitHub Releases API，失败则回落到资源仓库 manifest.json；targetVersion 指定时取该版本发布（同版本修复用） */
+export async function checkUpdate(isPortable: boolean, targetVersion?: string): Promise<UpdateInfo> {
   const current = app.getVersion();
   const want = isPortable ? '便携版' : '安装程序';
   // GitHub 会把资产名里的非 ASCII 字符替换成点，故同时接受 ASCII 名称
   const wantAscii = isPortable ? 'portable' : 'setup';
   const base: UpdateInfo = { current, latest: current, hasUpdate: false, notes: '', url: '', size: 0, assetName: '', source: 'none' };
+  const tag = targetVersion ? String(targetVersion).replace(/^v/i, '') : '';
+  const relUrl = tag
+    ? `https://api.github.com/repos/${REPO_APP}/releases/tags/v${tag}`
+    : `https://api.github.com/repos/${REPO_APP}/releases/latest`;
   try {
-    const rel = await getJson(`https://api.github.com/repos/${REPO_APP}/releases/latest`);
+    const rel = await getJson(relUrl);
     const latest = String(rel.tag_name || '').replace(/^v/i, '');
     const asset = (rel.assets || []).find((a: any) => {
       const n = String(a.name || '');

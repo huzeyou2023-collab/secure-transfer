@@ -7,7 +7,7 @@ import React from 'react';
 export type IconName =
   | 'file' | 'paperclip' | 'mic' | 'folder' | 'stop' | 'lock'
   | 'user' | 'palette' | 'gear' | 'info' | 'download' | 'upload' | 'pin' | 'atom' | 'transfer'
-  | 'emoji' | 'resume';
+  | 'emoji' | 'resume' | 'play';
 
 /** 盾牌 Logo 图形：白心高光渐变 + 浅蓝边缘渐变 + 轮廓；路径与任务栏图标盾形一致 */
 export const ShieldGlyph: React.FC<{ size?: number }> = ({ size = 24 }) => (
@@ -167,12 +167,13 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   // 断点续传：底部开口矩形（顶边裁掉）+ 中间向上箭头（箭头自开口伸出）
-  resume: (
-    <>
+  resume: (    <>
       <path d="M6.2 8.6V15.6a1.2 1.2 0 0 0 1.2 1.2h9.2a1.2 1.2 0 0 0 1.2-1.2V8.6" {...S} />
       <path className="resume-arrow" d="M12 11.4V4.6M9.4 7 12 4.6l2.6 2.4" {...S} />
     </>
   ),
+  // 播放（实心三角）
+  play: <path d="M8.5 5.8v12.4c0 .8.9 1.3 1.6.9l9.2-6.2c.6-.4.6-1.4 0-1.8L10.1 4.9c-.7-.4-1.6.1-1.6.9z" fill="currentColor" stroke="none" />,
 };
 
 export const Icon: React.FC<{ name: IconName; size?: number }> = ({ name, size = 18 }) => (

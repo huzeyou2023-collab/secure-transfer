@@ -44,6 +44,12 @@ export const LiteSettings: React.FC<Props> = ({
   const [autoStart, setAutoStart] = useState(false);
   const [minToTray, setMinToTray] = useState(false);
   const [cache, setCache] = useState<{ path: string; size: number } | null>(null);
+  const [avatarZoom, setAvatarZoom] = useState(false);
+  /** 检查并修复程序代码 */
+  const [repairOpen, setRepairOpen] = useState(false);
+  const [repairBusy, setRepairBusy] = useState(false);
+  const [repairPct, setRepairPct] = useState<number | null>(null);
+  const [repairErr, setRepairErr] = useState('');
 
   useEffect(() => {
     const api = window.api as any;
@@ -102,6 +108,18 @@ export const LiteSettings: React.FC<Props> = ({
     setSendKey('enter');
     onSendKeyChange('enter');
   };
+  const repairApp = async () => {
+    if (repairBusy) return;
+    setRepairBusy(true);
+    setRepairPct(0);
+    setRepairErr('');
+    (window.api as any).onRepairProgress?.((p: any) => setRepairPct(p?.percent ?? 0));
+    const r = await (window.api as any).repairApp();
+    if (!r?.success) {
+      setRepairBusy(false);
+      setRepairErr(r?.error || '修复失败');
+    }
+  };
 
   return (
     <>
@@ -116,7 +134,7 @@ export const LiteSettings: React.FC<Props> = ({
           <input className="lite-input" value={nick} onChange={(e) => setNick(e.target.value)} maxLength={24} />
           <button className="lite-btn primary" onClick={() => void saveProfile(nick, avatar)}>保存</button>
           <button className="lite-btn" onClick={() => void changeAvatar()}>更换头像</button>
-          {avatar && <img src={avatar} alt="" style={{ width: 28, height: 28, objectFit: 'cover', border: '1px solid #999' }} />}
+          {avatar && <img src={avatar} alt="" title="点击查看完整头像" onClick={() => setAvatarZoom(true)} style={{ width: 28, height: 28, objectFit: 'cover', border: '1px solid #999', cursor: 'pointer' }} />}
         </div>
 
         <div className="lite-h">加密</div>
@@ -188,7 +206,41 @@ export const LiteSettings: React.FC<Props> = ({
           <br />
           GitHub：<span className="lite-link" onClick={() => void window.api.openExternal('https://github.com/huzeyou2023-collab/secure-transfer')}>https://github.com/huzeyou2023-collab/secure-transfer</span>
         </div>
+
+        <div className="lite-h">程序维护</div>
+        {!repairOpen ? (
+          <div className="lite-row">
+            <label>防止程序损坏</label>
+            <button className="lite-btn" onClick={() => setRepairOpen(true)}>检查并修复程序代码</button>
+          </div>
+        ) : (
+          <div className="lite-row">
+            <span>
+              {repairBusy
+                ? `正在下载安装包并覆盖安装… ${repairPct ?? 0}%`
+                : repairErr
+                  ? `修复失败：${repairErr}`
+                  : '将重新下载同版本安装包覆盖安装，保留聊天记录与全部设置（同版本安装，不算更新）。'}
+            </span>
+            {!repairBusy && (
+              <>
+                <button className="lite-btn primary" onClick={() => void repairApp()}>{repairErr ? '重试' : '开始修复'}</button>
+                <button className="lite-btn" onClick={() => { setRepairErr(''); setRepairOpen(false); }}>取消</button>
+              </>
+            )}
+          </div>
+        )}
       </div>
+
+      {avatarZoom && avatar && (
+        <div className="cd-mask" onClick={() => setAvatarZoom(false)}>
+          <div className="cd-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cd-title">完整头像</div>
+            <img src={avatar} alt="完整头像" style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
+            <div className="cd-actions"><button className="cd-btn" onClick={() => setAvatarZoom(false)}>关闭</button></div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

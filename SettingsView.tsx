@@ -156,8 +156,18 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [modePct, setModePct] = useState<number | null>(null);
   const [modeErr, setModeErr] = useState('');
   const [modeAsk, setModeAsk] = useState<null | 'simple' | 'full'>(null);
+  /** 头像大图预览 */
+  const [avatarZoom, setAvatarZoom] = useState(false);
+  /** 检查并修复程序代码：重新下载同版本安装包覆盖安装（保留用户数据） */
+  const [repairOpen, setRepairOpen] = useState(false);
+  const [repairBusy, setRepairBusy] = useState(false);
+  const [repairPct, setRepairPct] = useState<number | null>(null);
+  const [repairErr, setRepairErr] = useState('');
   const apRef = useRef<Appearance>(DEFAULT_APPEARANCE);
   const saveTimer = useRef<number | undefined>(undefined);
+
+  // 头像跟随本机资料刷新（保存后 self 更新）
+  useEffect(() => { setAvatar(self.avatar || ''); }, [self.avatar]);
 
   // 打开设置或切到「运行」页时刷新缓存占用
   useEffect(() => {
@@ -243,6 +253,20 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
     if (!av) return;
     setAvatar(av);
     await persistProfile(nick, av);
+  };
+
+  /** 检查并修复程序代码：重下同版本安装包覆盖安装，保留用户数据（同版本安装，不算更新） */
+  const repairApp = async () => {
+    if (repairBusy) return;
+    setRepairBusy(true);
+    setRepairPct(0);
+    setRepairErr('');
+    (window as any).api.onRepairProgress?.((p: any) => setRepairPct(p?.percent ?? 0));
+    const r = await (window as any).api.repairApp();
+    if (!r?.success) {
+      setRepairBusy(false);
+      setRepairErr(r?.error || '修复失败');
+    }
   };
 
   const toggle = (key: 'autoStart' | 'minimizeToTray', val: boolean) => {
@@ -389,7 +413,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v6.2.0.3'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.2.0.4'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -407,8 +431,10 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
               <>
                 <div className="settings-profile">
                   <div
-                    className="avatar self-avatar-lg"
+                    className={`avatar self-avatar-lg${avatar ? ' has-img' : ''}`}
                     style={avatar ? { backgroundImage: `url(${avatar})`, backgroundSize: 'cover' } : { background: getAvatarGradient(nick || self.name) }}
+                    title={avatar ? '点击查看完整头像' : undefined}
+                    onClick={() => { if (avatar) setAvatarZoom(true); }}
                   >{!avatar && getInitials(nick || self.name)}</div>
                   <div className="settings-profile-fields">
                     <label className="settings-label">显示名称</label>
@@ -430,9 +456,6 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-id">固定 IPv6：{net?.fixedIpv6 || '检测中…'}</div>
                 <div className="settings-id">公网 IPv4：{net?.publicIpv4 || '未获取（可能无外网）'}</div>
                 <div className="settings-id">本机 IPv4：{(net?.localIpv4 || []).join(' · ') || '检测中…'}</div>
-                <div className="settings-hint">
-                  昵称与头像会随设备发现广播给同一局域网内的设备；身份密钥不会离开本机。
-                </div>
               </>
             )}
 
@@ -714,7 +737,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
                   <div className="settings-hint-inline">
-                    当前 {runtime.version || 'v6.2.0.3'} · 每 6 小时自动检查更新，发现新版本自动弹窗，点「立即更新」直接下载并安装。
+                    当前 {runtime.version || 'v6.2.0.4'} · 每 6 小时自动检查更新，发现新版本自动弹窗，点「立即更新」直接下载并安装。
                   </div>
                 </div>
 
@@ -761,19 +784,50 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.2.0.3'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.2.0.4'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
                 </div>
                 <div className="settings-hint">
-                  版本号采用 4 位格式（当前 v6.2.0.3）。后续每次更新按改动幅度递增版本号。
+                  版本号采用 4 位格式（当前 v6.2.0.4）。后续每次更新按改动幅度递增版本号。
                 </div>
+                <div className="settings-section-title">程序维护</div>
+                {!repairOpen ? (
+                  <button className="btn glass-btn" onClick={() => setRepairOpen(true)}>检查并修复程序代码</button>
+                ) : (
+                  <div className="settings-reset-confirm">
+                    <span>
+                      {repairBusy
+                        ? `正在下载安装包并覆盖安装… ${repairPct ?? 0}%`
+                        : repairErr
+                          ? `修复失败：${repairErr}`
+                          : '将重新下载同版本安装包并覆盖安装，保留聊天记录与全部设置（同版本安装，不算更新）。'}
+                    </span>
+                    {!repairBusy && (
+                      <>
+                        <button className="btn btn-sm btn-primary" onClick={() => void repairApp()}>{repairErr ? '重试' : '开始修复'}</button>
+                        <button className="btn btn-sm glass-btn" onClick={() => { setRepairErr(''); setRepairOpen(false); }}>取消</button>
+                      </>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </div>
         </section>
       </div>
+      {avatarZoom && avatar && (
+        <div className="modal-mask media-lightbox" onClick={() => setAvatarZoom(false)}>
+          <div className="media-lightbox-card" onClick={(e) => e.stopPropagation()}>
+            <img className="media-lightbox-img avatar-full" src={avatar} alt="完整头像" draggable={false} />
+            <div className="media-lightbox-bar">
+              <span className="media-lightbox-name">完整头像</span>
+              <button className="btn btn-sm glass-btn" onClick={() => setAvatarZoom(false)}>关闭</button>
+            </div>
+          </div>
+        </div>
+      )}
       <ConfirmDialog
         open={controlsConfirm}
         title={ap.windowControls === 'win' ? '切换为 macOS 窗口控制键？' : '切换为 Windows 窗口控制键？'}
