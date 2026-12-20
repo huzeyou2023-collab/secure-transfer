@@ -1,4 +1,12 @@
 node_modules/
+node_modules
+./node_modules
+
 dist/
-release/
+dist
+./dist
+
+release*/
+.smoke*/
 *.log
+package-lock.json
