@@ -228,15 +228,17 @@ function fullUiFromEntry(want: string, f: any): FullUiInfo | null {
 }
 
 async function fetchFullUiFromRelease(want: string): Promise<FullUiInfo> {
-  const rel = await getJson(`https://api.github.com/repos/${REPO_RES}/releases/tags/full-ui-v${want}`);
-  const asset = (rel.assets || []).find((a: any) => /^full-ui-.*\.zip$/i.test(String(a.name || '')));
-  if (!asset?.url) throw new Error(`未找到 full-ui-v${want} 资源`);
-  return {
-    version: want,
-    url: String(asset.url),
-    sha256: '',
-    size: Number(asset.size) || 0,
-  };
+  let lastError: unknown;
+  for (const tag of [`full-ui-v${want}`, `full-ui-${want}`]) {
+    try {
+      const rel = await getJson(`https://api.github.com/repos/${REPO_RES}/releases/tags/${tag}`);
+      const asset = (rel.assets || []).find((a: any) => /^full-ui-.*\.zip$/i.test(String(a.name || '')));
+      if (asset?.url) {
+        return { version: want, url: String(asset.url), sha256: '', size: Number(asset.size) || 0 };
+      }
+    } catch (e) { lastError = e; }
+  }
+  throw lastError instanceof Error ? lastError : new Error(`未找到 full-ui ${want} 资源`);
 }
 
 export async function fetchFullUiInfo(appVersion?: string): Promise<FullUiInfo> {

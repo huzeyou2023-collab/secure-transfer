@@ -133,7 +133,7 @@ const AppearancePreview: React.FC<{ ap: Appearance }> = ({ ap }) => {
         <div className="preview-pill glass-demo">悬浮玻璃按钮</div>
       </div>
       <div className="settings-hint">
-        迷你窗口预览：背景颜色与浓度、不透明度、玻璃模糊、圆角、高光、投影全部实时联动；深色模式背景锁定纯黑。
+        预览实时反映背景、透明度、模糊、圆角、高光与投影；深色模式背景锁定纯黑。
       </div>
     </>
   );
@@ -161,6 +161,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [encErr, setEncErr] = useState('');
   const [encBusy, setEncBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [nickSaved, setNickSaved] = useState(false);
   const [ap, setAp] = useState<Appearance>(DEFAULT_APPEARANCE);
   const [net, setNet] = useState<NetworkInfo | null>(null);
   const [cacheInfo, setCacheInfo] = useState<{ path: string; size: number } | null>(null);
@@ -194,6 +195,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const tcSaved = useRef(100);
   const tcDeadline = useRef(0);
   const saveTimer = useRef<number | undefined>(undefined);
+  const nickTimer = useRef<number | undefined>(undefined);
 
   // 头像跟随本机资料刷新（保存后 self 更新）
   useEffect(() => { setAvatar(self.avatar || ''); }, [self.avatar]);
@@ -238,6 +240,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
     (window as any).api.getNetworkInfo().then((n: NetworkInfo) => setNet(n)).catch(() => { /* 忽略 */ });
     return () => {
       window.clearTimeout(saveTimer.current);
+      window.clearTimeout(nickTimer.current);
     };
   }, []);
 
@@ -267,6 +270,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
     }
   };
 
+  const cancelModeDownload = async () => {
+    await (window.api as any).cancelModeDownload?.();
+    setModeBusy(false);
+    setModePct(null);
+    setModeErr('已取消下载，临时文件已清理。');
+  };
+
   const persistProfile = async (nextNick: string, nextAvatar: string) => {
     setSaving(true);
     try {
@@ -277,7 +287,14 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
     }
   };
 
-  const saveNick = () => persistProfile(nick, avatar);
+  const nickDirty = nick.trim() !== self.name;
+  const saveNick = async () => {
+    if (saving || nickSaved || !nickDirty || !nick.trim()) return;
+    await persistProfile(nick, avatar);
+    setNickSaved(true);
+    window.clearTimeout(nickTimer.current);
+    nickTimer.current = window.setTimeout(() => setNickSaved(false), 1400);
+  };
 
   const changeAvatar = async () => {
     const raw = await pickAvatarImage();
@@ -543,12 +560,19 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                       <input
                         className="form-control form-control-sm"
                         value={nick}
-                        onChange={(e) => setNick(e.target.value)}
+                        onChange={(e) => { setNick(e.target.value); setNickSaved(false); window.clearTimeout(nickTimer.current); }}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveNick(); } }}
                         placeholder="我的显示名称"
                       />
-                      <button className="nick-save-btn" onClick={saveNick} disabled={saving || !nick.trim()} title="保存昵称" aria-label="保存昵称">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+                      <button
+                        className={`nick-save-btn glass-btn${nickDirty ? ' is-dirty' : ''}${nickSaved ? ' is-saved' : ''}`}
+                        onClick={() => void saveNick()}
+                        disabled={saving || nickSaved || !nickDirty}
+                        title="保存昵称"
+                      >
+                        {nickSaved ? (
+                          <svg className="nick-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+                        ) : saving ? '保存中' : '保存昵称'}
                       </button>
                     </div>
                     {!avatar && <div className="settings-hint">点击头像上的 + 可设置头像。</div>}
@@ -685,6 +709,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <GlassSlider label="玻璃高光" value={Math.round(ap.specular)} min={0} max={100} suffix="%" hint="玻璃面板的镜面高光与边缘反光：数值越高越透亮、越有玻璃质感。" onChange={(v) => updateAppearance({ specular: v })} />
                 <GlassSlider label="悬浮投影" value={Math.round(ap.shadow)} min={0} max={100} suffix="%" hint="面板与窗口悬浮投影的深浅：数值越高阴影越明显、悬浮感越强，0 为几乎无投影。" onChange={(v) => updateAppearance({ shadow: v })} />
 
+                <div className="settings-section-title accent-title">主题色</div>
                 <div className="accent-grid">
                   {ACCENT_PRESETS.map((c) => (
                     <button
@@ -878,6 +903,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   busy={modeBusy}
                   progress={modePct}
                   onPick={(s) => { setModeErr(''); setModeAsk(s ? 'simple' : 'full'); }}
+                  onCancel={() => void cancelModeDownload()}
                 />
                 {modeErr && <div className="settings-hint">{modeErr}</div>}
 
@@ -905,6 +931,38 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                     包含断点续传分片、语音临时文件、未送达消息、传输记录与运行日志。
                   </div>
                 </div>
+
+                <div className="settings-section-title">程序维护</div>
+                {!repairOpen ? (
+                  <div className="settings-reset-row">
+                    <button className="btn glass-btn" onClick={() => setRepairOpen(true)}>检查并修复程序</button>
+                    <div className="settings-hint-inline">重新下载同版本安装包并覆盖安装，保留聊天记录与全部设置。</div>
+                  </div>
+                ) : (
+                  <div className="settings-reset-row">
+                    <div className="settings-reset-confirm">
+                      <span>
+                        {repairBusy
+                          ? (repairPct ?? 0) >= 100
+                            ? '下载完成，正在启动安装程序…'
+                            : `正在下载安装包… ${repairPct ?? 0}%`
+                          : repairErr
+                            ? `修复失败：${repairErr}`
+                            : '将重新下载同版本安装包并覆盖安装，保留聊天记录与全部设置。'}
+                      </span>
+                      {repairBusy ? (
+                        <button className="btn btn-sm glass-btn" disabled={(repairPct ?? 0) >= 100} onClick={() => void cancelRepair()}>
+                          {(repairPct ?? 0) >= 100 ? '安装已启动' : '取消下载'}
+                        </button>
+                      ) : (
+                        <>
+                          <button className="btn btn-sm btn-primary" onClick={() => void repairApp()}>{repairErr ? '重试' : '开始修复'}</button>
+                          <button className="btn btn-sm glass-btn" onClick={() => { setRepairErr(''); setRepairOpen(false); }}>取消</button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <div className="settings-section-title">其他</div>
                 <div className="settings-reset-row">
@@ -940,36 +998,6 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-hint">
                   版本号采用 4 位格式（当前 {runtime.version || 'v6.3.1.1'}）。
                 </div>
-                <div className="settings-section-title">程序维护</div>
-                {!repairOpen ? (
-                  <button className="btn glass-btn" onClick={() => setRepairOpen(true)}>检查并修复程序</button>
-                ) : (
-                  <div className="settings-reset-confirm">
-                    <span>
-                      {repairBusy
-                        ? (repairPct ?? 0) >= 100
-                          ? '下载完成，正在启动安装程序…'
-                          : `正在下载安装包… ${repairPct ?? 0}%`
-                        : repairErr
-                          ? `修复失败：${repairErr}`
-                          : '将重新下载同版本安装包并覆盖安装，保留聊天记录与全部设置。'}
-                    </span>
-                    {repairBusy ? (
-                      <button
-                        className="btn btn-sm glass-btn"
-                        disabled={(repairPct ?? 0) >= 100}
-                        onClick={() => void cancelRepair()}
-                      >
-                        {(repairPct ?? 0) >= 100 ? '安装已启动' : '取消下载'}
-                      </button>
-                    ) : (
-                      <>
-                        <button className="btn btn-sm btn-primary" onClick={() => void repairApp()}>{repairErr ? '重试' : '开始修复'}</button>
-                        <button className="btn btn-sm glass-btn" onClick={() => { setRepairErr(''); setRepairOpen(false); }}>取消</button>
-                      </>
-                    )}
-                  </div>
-                )}
               </>
             )}
           </div>

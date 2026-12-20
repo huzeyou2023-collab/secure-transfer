@@ -243,19 +243,22 @@ FunctionEnd
   StrCmp $R0 "" 0 notifRankDone
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\electron.app.安全传输" "Rank" 1
   notifRankDone:
-  ; 显式重建桌面与开始菜单快捷方式，避免沿用旧 EXE 图标缓存
-  ${If} ${FileExists} "$INSTDIR\resources\icon.ico"
-    ${If} ${FileExists} "$newDesktopLink"
-      Delete "$newDesktopLink"
-      CreateShortcut "$newDesktopLink" "$appExe" "" "$INSTDIR\resources\icon.ico" 0 SW_SHOWNORMAL "" "安全传输"
-      WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
-    ${EndIf}
-    ${If} ${FileExists} "$newStartMenuLink"
-      Delete "$newStartMenuLink"
-      CreateShortcut "$newStartMenuLink" "$appExe" "" "$INSTDIR\resources\icon.ico" 0 SW_SHOWNORMAL "" "安全传输"
-      WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
-    ${EndIf}
+  ; 快捷方式改到当前用户目录：运行时可随界面/主题动态改写图标，无需管理员权限
+  Delete "$DESKTOP\安全传输.lnk"
+  Delete "$SMPROGRAMS\安全传输.lnk"
+  Delete "$SMPROGRAMS\安全传输\安全传输.lnk"
+  SetShellVarContext current
+  StrCpy $R0 "$INSTDIR\resources\icon.ico"
+  ${If} ${FileExists} "$APPDATA\安全传输\app-icon.ico"
+    StrCpy $R0 "$APPDATA\安全传输\app-icon.ico"
   ${EndIf}
+  Delete "$DESKTOP\安全传输.lnk"
+  Delete "$SMPROGRAMS\安全传输.lnk"
+  CreateShortcut "$DESKTOP\安全传输.lnk" "$appExe" "" "$R0" 0 SW_SHOWNORMAL "" "安全传输"
+  WinShell::SetLnkAUMI "$DESKTOP\安全传输.lnk" "${APP_ID}"
+  CreateShortcut "$SMPROGRAMS\安全传输.lnk" "$appExe" "" "$R0" 0 SW_SHOWNORMAL "" "安全传输"
+  WinShell::SetLnkAUMI "$SMPROGRAMS\安全传输.lnk" "${APP_ID}"
+  SetShellVarContext all
 
   ; 覆盖安装/修复后立即刷新资源管理器图标缓存
   nsExec::ExecToLog 'ie4uinit.exe -show'
@@ -291,6 +294,8 @@ FunctionEnd
   ; 仅真实卸载删除用户数据与快捷方式
   ${If} $R0 == "1"
     SetShellVarContext all
+    Delete "$DESKTOP\安全传输.lnk"
+    Delete "$SMPROGRAMS\安全传输.lnk"
     RMDir /r "$LOCALAPPDATA\${PRODUCT_FILENAME}"
     RMDir /r "$APPDATA\${PRODUCT_FILENAME}"
     RMDir /r "$LOCALAPPDATA\安全传输"

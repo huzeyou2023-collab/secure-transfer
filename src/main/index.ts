@@ -14,11 +14,12 @@ import { scheduledDark, sunTimes, type DaySchedule } from './theme-time';
 import { locateByIp } from './geo';
 
 app.setName('安全传输');
+app.setAppUserModelId('com.securetransfer.app');
 process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v6.3.1.1'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v6.3.1.4'; }
 })();
 
 interface AppearanceSettings {
@@ -125,9 +126,8 @@ const DEFAULT_APPEARANCE: AppearanceSettings = {
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
-  // 安全传输常开常连：安装版默认开机自启 + 关窗驻留托盘，保持在线不断线
-  autoStart: true,
-  minimizeToTray: true,
+  autoStart: false,
+  minimizeToTray: false,
   appearance: DEFAULT_APPEARANCE,
   physics: DEFAULT_PHYSICS,
   sendKey: 'enter',
@@ -211,6 +211,110 @@ let modeProgressState: ModeProgressView = { title: '', detail: '', percent: 0, d
 let modeProgressReady = false;
 let modeProgressCloseTimer: NodeJS.Timeout | null = null;
 
+const defaultIconPath = () => path.join(__dirname, '../../resources/icon.png');
+const liteIconPath = (dark = false) => path.join(__dirname, '../../resources', dark ? 'icon-lite-dark.png' : 'icon-lite-light.png');
+const runtimeIconFile = () => path.join(app.getPath('userData'), 'app-icon.png');
+const runtimeIcoFile = () => path.join(app.getPath('userData'), 'app-icon.ico');
+const iconStateFile = () => path.join(app.getPath('userData'), 'icon-state.json');
+function savedIconMode(): 'lite' | 'full' | '' {
+  try {
+    const v = JSON.parse(fs.readFileSync(iconStateFile(), 'utf-8'));
+    return v.mode === 'lite' || v.mode === 'full' ? v.mode : '';
+  } catch { return ''; }
+}
+function runtimeIconPath() {
+  try { return fs.existsSync(runtimeIconFile()) ? runtimeIconFile() : defaultIconPath(); }
+  catch { return defaultIconPath(); }
+}
+function liteIconForSettings() {
+  try {
+    const s = readSettings();
+    return liteIconPath(resolveThemeMain(s.simpleTheme || 'light', s.simpleSchedule) === 'dark');
+  } catch { return liteIconPath(false); }
+}
+function iconPathForMode(simple: boolean) {
+  if (simple) return liteIconForSettings();
+  try {
+    if (savedIconMode() === 'full' && fs.existsSync(runtimeIconFile())) return runtimeIconFile();
+  } catch { /* 忽略 */ }
+  return defaultIconPath();
+}
+function startupIconPath() {
+  try {
+    const s = readSettings();
+    return iconPathForMode(s.simpleMode !== false || !fullUiReady());
+  } catch { return defaultIconPath(); }
+}
+function iconDataUrl(file: string) {
+  try { return `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`; }
+  catch { return ''; }
+}
+function shortcutDirs(): string[] {
+  const dirs = new Set<string>();
+  const add = (p: string | undefined) => { if (p) dirs.add(p); };
+  try { add(app.getPath('desktop')); } catch { /* 忽略 */ }
+  try { const od = path.join(os.homedir(), 'OneDrive', 'Desktop'); if (fs.existsSync(od)) add(od); } catch { /* 忽略 */ }
+  try { add(path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')); } catch { /* 忽略 */ }
+  try { add(path.join(app.getPath('appData'), 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar')); } catch { /* 忽略 */ }
+  const pub = process.env.PUBLIC || 'C:\\Users\\Public';
+  add(path.join(pub, 'Desktop'));
+  add(path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'));
+  return [...dirs];
+}
+function syncShortcutIcons(iconFile: string): boolean {
+  if (!iconFile || !fs.existsSync(iconFile)) return false;
+  let changed = false;
+  for (const dir of shortcutDirs()) {
+    let files: string[] = [];
+    try { files = fs.readdirSync(dir); } catch { continue; }
+    for (const f of files) {
+      if (!f.toLowerCase().endsWith('.lnk')) continue;
+      const p = path.join(dir, f);
+      try {
+        const existing = shell.readShortcutLink(p);
+        const target = path.basename(String(existing?.target || '').toLowerCase());
+        if (!existing?.target || (target !== 'securetransfer.exe' && target !== '安全传输.exe')) continue;
+        shell.writeShortcutLink(p, 'replace', {
+          target: existing.target,
+          args: existing.args || '',
+          cwd: existing.cwd || '',
+          description: existing.description || '安全传输',
+          icon: iconFile,
+          iconIndex: 0,
+          appUserModelId: (existing as any).appUserModelId || 'com.securetransfer.app',
+        });
+        changed = true;
+      } catch { /* 单个快捷方式失败不影响整体 */ }
+    }
+  }
+  if (changed) refreshShellIcons();
+  return changed;
+}
+function writeRuntimeIcon(pngBuf: Buffer, mode: 'lite' | 'full'): { ico: string; icoOk: boolean } {
+  fs.writeFileSync(runtimeIconFile(), pngBuf);
+  let icoOk = false;
+  try { fs.writeFileSync(runtimeIcoFile(), pngToIco(pngBuf)); icoOk = true; } catch { /* 忽略 */ }
+  fs.writeFileSync(iconStateFile(), JSON.stringify({ mode }));
+  return { ico: runtimeIcoFile(), icoOk };
+}
+function syncStartupIconCache(): void {
+  try {
+    const simple = readSettings().simpleMode !== false || !fullUiReady();
+    const source = startupIconPath();
+    const png = fs.readFileSync(source);
+    const currentMode = savedIconMode();
+    const same = currentMode === (simple ? 'lite' : 'full') && fs.existsSync(runtimeIconFile()) && fs.readFileSync(runtimeIconFile()).equals(png);
+    if (!same) writeRuntimeIcon(png, simple ? 'lite' : 'full');
+    const ico = runtimeIcoFile();
+    if (fs.existsSync(ico)) syncShortcutIcons(ico);
+  } catch { /* 忽略 */ }
+}
+function refreshTrayIcon(): void {
+  if (!tray) return;
+  const img = nativeImage.createFromPath(iconPathForMode(readSettings().simpleMode !== false || !fullUiReady()));
+  if (!img.isEmpty()) tray.setImage(img.resize({ width: 16, height: 16, quality: 'best' }));
+}
+
 function closeModeProgress() {
   if (modeProgressCloseTimer) clearTimeout(modeProgressCloseTimer);
   modeProgressCloseTimer = null;
@@ -248,12 +352,17 @@ function showModeProgress(simple: boolean, detail: string) {
   if (x + width > area.x + area.width && pb) x = pb.x - width - 14;
   if (x < area.x) x = area.x + Math.round((area.width - width) / 2);
   const y = pb ? Math.max(area.y, Math.min(pb.y + 72, area.y + area.height - height)) : area.y + Math.round((area.height - height) / 2);
-  const a = readSettings().appearance || DEFAULT_SETTINGS.appearance;
-  const dark = resolveThemeMain(a.theme) === 'dark';
+  const s = readSettings();
+  const a = s.appearance || DEFAULT_SETTINGS.appearance;
+  const dark = simple
+    ? resolveThemeMain(s.simpleTheme || 'light', s.simpleSchedule) === 'dark'
+    : resolveThemeMain(a.theme) === 'dark';
+  const accent = simple ? '#0078d7' : (/^#[0-9a-fA-F]{6}$/.test(a.accent) ? a.accent : '#3b82f6');
+  const markPath = iconPathForMode(simple);
   const w = new BrowserWindow({
     width, height, x, y, parent, title: '正在切换界面', show: false,
     resizable: false, minimizable: false, maximizable: false, closable: false,
-    alwaysOnTop: true, skipTaskbar: true, autoHideMenuBar: true,
+    alwaysOnTop: true, skipTaskbar: true, autoHideMenuBar: true, icon: markPath,
     backgroundColor: dark ? '#111318' : '#f5f7fb',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -263,10 +372,10 @@ function showModeProgress(simple: boolean, detail: string) {
   w.on('closed', () => { if (modeProgressWin === w) { modeProgressWin = null; modeProgressReady = false; } });
   w.webContents.once('did-finish-load', () => { if (modeProgressWin === w) { modeProgressReady = true; renderModeProgress(); } });
   const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="color-scheme" content="${dark ? 'dark' : 'light'}"><style>
-    :root{--accent:${/^#[0-9a-fA-F]{6}$/.test(a.accent) ? a.accent : '#3b82f6'}}*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:${dark ? '#111318' : '#f5f7fb'};color:${dark ? '#f3f4f6' : '#20242c'};padding:22px;user-select:none}
-    main{display:flex;gap:14px;align-items:center}#mode-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent);color:white;font-size:20px}#mode-stage{font-size:16px;font-weight:650}#mode-detail{margin-top:8px;font-size:12px;line-height:1.5;color:${dark ? '#aeb4c0' : '#667085'};min-height:36px}
+    :root{--accent:${accent}}*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:${dark ? '#111318' : '#f5f7fb'};color:${dark ? '#f3f4f6' : '#20242c'};padding:22px;user-select:none}
+    main{display:flex;gap:14px;align-items:center}#mode-mark{display:block;width:38px;height:38px;border-radius:22%;object-fit:cover}#mode-stage{font-size:16px;font-weight:650}#mode-detail{margin-top:8px;font-size:12px;line-height:1.5;color:${dark ? '#aeb4c0' : '#667085'};min-height:36px}
     #mode-track{height:6px;margin-top:18px;border-radius:9px;background:${dark ? '#30343d' : '#dfe4ec'};overflow:hidden}#mode-bar{height:100%;width:0;background:var(--accent);transition:width .18s ease}footer{margin-top:12px;font-size:11px;color:${dark ? '#8e95a3' : '#8a94a6'}}</style></head><body>
-    <main><div id="mode-mark">↻</div><div><div id="mode-stage"></div><div id="mode-detail"></div></div></main><div id="mode-track"><div id="mode-bar"></div></div><footer>切换期间请勿重复操作，完成后会自动重新启动。</footer></body></html>`;
+    <main><img id="mode-mark" src="${iconDataUrl(markPath)}" alt=""><div><div id="mode-stage"></div><div id="mode-detail"></div></div></main><div id="mode-track"><div id="mode-bar"></div></div><footer>切换期间请勿重复操作，完成后会自动重新启动。</footer></body></html>`;
   void w.loadURL(`data:text/html;base64,${Buffer.from(html).toString('base64')}`).catch(() => { if (modeProgressWin === w) closeModeProgress(); });
 }
 
@@ -446,7 +555,7 @@ async function createWindow(): Promise<BrowserWindow> {
       minWidth: 760,
       minHeight: 500,
       title: '安全传输',
-      icon: path.join(__dirname, '../../resources/icon.png'),
+      icon: liteIconPath(simpleTheme === 'dark'),
       transparent: false,
       frame: true,
       backgroundColor: simpleTheme === 'dark' ? '#000000' : '#ffffff',
@@ -469,7 +578,7 @@ async function createWindow(): Promise<BrowserWindow> {
     const common = {
       show: false,
       title: '安全传输',
-      icon: path.join(__dirname, '../../resources/icon.png'),
+      icon: startupIconPath(),
       webPreferences: {
         preload: path.join(__dirname, '../preload/index.js'),
         contextIsolation: true,
@@ -563,10 +672,7 @@ async function createWindow(): Promise<BrowserWindow> {
       } else if (hide) {
         win.setFullScreen(true);
       } else {
-        suspendTopOnMax();
-        manualMaxBounds = win.getBounds();
-        win.setBounds(screen.getDisplayMatching(manualMaxBounds).workArea);
-        win.webContents.send('window:state', true);
+        win.maximize();
       }
     } else if (action === 'toggle-always-on-top') {
       const next = !win.isAlwaysOnTop();
@@ -602,49 +708,17 @@ async function createWindow(): Promise<BrowserWindow> {
     return { success: true };
   });
   ipcMain.removeHandler('set-app-icon');
-  ipcMain.handle('set-app-icon', (_e, dataUrl: string) => {    try {
+  ipcMain.handle('set-app-icon', (_e, dataUrl: string) => {
+    try {
       if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png')) return { success: false };
       const img = nativeImage.createFromDataURL(dataUrl);
       if (img.isEmpty()) return { success: false };
+      const simple = readSettings().simpleMode !== false || !fullUiReady();
       const win = mainWindow;
       if (win && !win.isDestroyed()) win.setIcon(img);
-      if (tray) tray.setImage(img.resize({ width: 16, height: 16 }));
-      // 桌面快捷方式图标同步跟随主题色（扫描当前用户桌面与所有用户公共桌面，写入合法 .ico）
-      try {
-        const userData = app.getPath('userData');
-        const iconPng = path.join(userData, 'app-icon.png');
-        const pngBuf = img.toPNG();
-        fs.writeFileSync(iconPng, pngBuf);
-        const iconIco = path.join(userData, 'app-icon.ico');
-        let icoOk = false;
-        try { fs.writeFileSync(iconIco, pngToIco(pngBuf)); icoOk = true; } catch { /* 忽略 */ }
-        const dirs = new Set<string>();
-        try { dirs.add(app.getPath('desktop')); } catch { /* 忽略 */ }
-        dirs.add(path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop'));
-        let changed = false;
-        for (const dir of dirs) {
-          let files: string[] = [];
-          try { files = fs.readdirSync(dir); } catch { continue; }
-          for (const f of files) {
-            if (!f.toLowerCase().endsWith('.lnk')) continue;
-            const p = path.join(dir, f);
-            try {
-              const existing = shell.readShortcutLink(p);
-              if (!existing || !existing.target) continue;
-              const t = path.basename(existing.target.toLowerCase());
-              if (t !== 'securetransfer.exe' && t !== '安全传输.exe') continue;
-              shell.writeShortcutLink(p, 'replace', {
-                target: existing.target,
-                args: existing.args || '',
-                icon: icoOk ? iconIco : iconPng,
-                iconIndex: 0,
-              });
-              changed = true;
-            } catch { /* 单个快捷方式失败不影响整体 */ }
-          }
-        }
-        if (changed) refreshShellIcons();
-      } catch { /* 快捷方式更新失败不影响窗口/托盘图标 */ }
+      if (tray) tray.setImage(img.resize({ width: 16, height: 16, quality: 'best' }));
+      const { ico, icoOk } = writeRuntimeIcon(img.toPNG(), simple ? 'lite' : 'full');
+      syncShortcutIcons(icoOk ? ico : runtimeIconFile());
       return { success: true };
     } catch {
       return { success: false };
@@ -722,6 +796,14 @@ async function createWindow(): Promise<BrowserWindow> {
   // 最大化 / 还原状态同步给渲染层；置顶的临时解除/恢复由模块级 suspendTopOnMax / restoreTopAfterMax 处理
   mainWindow.on('maximize', () => { suspendTopOnMax(); mainWindow?.webContents.send('window:state', true); });
   mainWindow.on('unmaximize', () => { restoreTopAfterMax(); mainWindow?.webContents.send('window:state', false); });
+  mainWindow.on('move', () => {
+    const win = mainWindow;
+    if (!win || win.isDestroyed() || win.isMaximized() || win.isFullScreen() || manualMaxBounds) return;
+    if (readSettings().appearance.themeStyle !== 'macos') return;
+    const cursor = screen.getCursorScreenPoint();
+    const area = screen.getDisplayMatching(win.getBounds()).workArea;
+    if (cursor.y <= area.y + 2 && cursor.x >= area.x && cursor.x <= area.x + area.width) win.maximize();
+  });
   // 全屏（最大化隐藏任务栏）同样按「最大化」布局处理
   mainWindow.on('enter-full-screen', () => { suspendTopOnMax(); mainWindow?.webContents.send('window:state', true); });
   mainWindow.on('leave-full-screen', () => { restoreTopAfterMax(); mainWindow?.webContents.send('window:state', false); });
@@ -748,11 +830,10 @@ async function createWindow(): Promise<BrowserWindow> {
 }
 
 function createTray(): void {
-  const iconPath = process.platform === 'win32'
-    ? path.join(__dirname, '../../resources/icon.ico')
-    : path.join(__dirname, '../../resources/icon.png');
+  const s = readSettings();
+  const iconPath = iconPathForMode(s.simpleMode !== false || !fullUiReady());
   const icon = nativeImage.createFromPath(iconPath);
-  tray = new Tray(icon.resize({ width: 16, height: 16 }));
+  tray = new Tray(icon.resize({ width: 16, height: 16, quality: 'best' }));
   tray.setToolTip('安全传输');
 
   const menu = Menu.buildFromTemplate([
@@ -794,6 +875,7 @@ async function doCheckUpdate(manual: boolean): Promise<UpdateInfo> {
 
 async function bootstrap(): Promise<void> {
   store = new Store();
+  syncStartupIconCache();
   const discovery = new DiscoveryService();
   peers = new PeerManager(store, discovery);
 
@@ -936,10 +1018,16 @@ async function bootstrap(): Promise<void> {
       await installFullUi(fullUiDir(), app.getVersion(), publishModeDownload, ctl.signal);
     } catch (e: any) {
       modeSwitching = false;
-      const error = ctl.signal.aborted ? '已取消下载' : (e?.message || '下载失败');
-      if (ctl.signal.aborted) closeModeProgress();
-      else failModeProgress(error);
-      return { success: false, canceled: ctl.signal.aborted, error };
+      const aborted = ctl.signal.aborted;
+      const error = aborted ? '已取消下载，临时文件已清理' : (e?.message || '下载失败');
+      if (aborted) {
+        s.simpleMode = true;
+        writeSettings(s);
+        try { fs.rmSync(path.join(app.getPath('userData'), 'mode-choice.json'), { force: true }); } catch { /* 忽略 */ }
+        modeChoicePending = true;
+        closeModeProgress();
+      } else failModeProgress(error);
+      return { success: false, canceled: aborted, error };
     } finally {
       if (fullUiCtl === ctl) fullUiCtl = null;
     }

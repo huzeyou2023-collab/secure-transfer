@@ -9,7 +9,7 @@ import { CountdownDialog } from './components/CountdownDialog';
 import { UpdateDialog, type UpdateInfoLike } from './components/UpdateDialog';
 import { IntroOverlay } from './components/IntroOverlay';
 import { EncSetupModal } from './components/EncSetupModal';
-import { applyAppearance, normalizeAppearance } from './appearance';
+import { applyAppearance, drawAppIcon, normalizeAppearance } from './appearance';
 import { setAmbientInfo } from './shadowfx';
 import { installRipple } from './ripple';
 import { getInitials, getAvatarGradient } from './services/device';
@@ -50,40 +50,34 @@ const ContactRow: React.FC<{
   );
 };
 
-/** 苹果式双实心黑三角（最大化 / 还原）：主对角线排列（左上↖ + 右下↘），黑色不随主题变化 */
-const MaxGlyph: React.FC<{ restored?: boolean; size?: number; className?: string }> = ({ restored, size = 9, className }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
+const MaxGlyph: React.FC<{ restored?: boolean }> = ({ restored }) => (
+  <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
     {restored ? (
       <>
-        <path d="M5.4 5.4 1.2 5.4 5.4 1.2Z" fill="#1b1b1b" stroke="none" />
-        <path d="M6.6 6.6 10.8 6.6 6.6 10.8Z" fill="#1b1b1b" stroke="none" />
+        <path d="M4.2 2.8H2.8v1.4M7.8 2.8h1.4v1.4M4.2 9.2H2.8V7.8M7.8 9.2h1.4V7.8" />
       </>
     ) : (
-      <>
-        <path d="M1.2 5.4 1.2 1.2 5.4 1.2Z" transform="translate(0.4 0.6)" fill="#1b1b1b" stroke="none" />
-        <path d="M6.6 10.8 10.8 10.8 10.8 6.6Z" transform="translate(-0.4 -0.6)" fill="#1b1b1b" stroke="none" />
-      </>
+      <path d="M6 3.8v4.4M3.8 6h4.4" />
     )}
   </svg>
 );
 
-/** macOS 红绿灯符号（悬停显示）：叉 / 横线用黑色描边，最大化用黑色双三角，均不随深色主题变色 */
 const LightGlyph: React.FC<{ kind: 'close' | 'min' | 'max'; restored?: boolean }> = ({ kind, restored }) => {
   if (kind === 'close') {
     return (
       <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
-        <path d="M3.3 3.3l5.4 5.4M8.7 3.3L3.3 8.7" stroke="#1b1b1b" strokeWidth="1.35" strokeLinecap="round" fill="none" />
+        <path d="M4 4l4 4M8 4L4 8" />
       </svg>
     );
   }
   if (kind === 'min') {
     return (
       <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
-        <path d="M2.7 6h6.6" stroke="#1b1b1b" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+        <path d="M4 6h4" />
       </svg>
     );
   }
-  return <MaxGlyph restored={restored} className="light-glyph" />;
+  return <MaxGlyph restored={restored} />;
 };
 
 export default function App() {
@@ -107,6 +101,7 @@ export default function App() {
   const [maximized, setMaximized] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [runtime, setRuntime] = useState<{ version: string; isPortable: boolean }>({ version: '', isPortable: false });
+  const [brandIcon, setBrandIcon] = useState(() => drawAppIcon('#007aff', 192));
   const [sendKey, setSendKey] = useState<SendKeyMode>('enter');
   const [net, setNet] = useState<NetworkInfo | null>(null);
   const [copied, setCopied] = useState('');
@@ -176,12 +171,13 @@ export default function App() {
     api.getRuntimeInfo().then((r: any) => {
       const appearance = normalizeAppearance(r.settings?.appearance);
       applyAppearance(appearance);
+      setBrandIcon(drawAppIcon(appearance.accent, 192));
       setWinControls(appearance.windowControls);
       setRuntime({ version: r.version || '', isPortable: !!r.isPortable });
       setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
       setShowIntro(!r.settings?.onboardingDone);
       setHasEncSecret(!!r.settings?.hasEncSecret);
-    });
+    }).finally(() => { document.documentElement.dataset.boot = '1'; });
     const loadNet = () => {
       api.getNetworkInfo().then((n: NetworkInfo) => setNet(n)).catch(() => { /* 忽略 */ });
     };
@@ -286,7 +282,7 @@ export default function App() {
   };
 
   return (
-    <div className={`app-root ${maximized ? 'maximized' : ''}`}>
+    <div className={`app-root ${maximized ? 'maximized' : ''} ${showIntro ? 'intro-open' : ''}`}>
       {/* 透明窗口：边缘自绘缩放手柄（拖动调整窗口大小；最大化/全屏时不渲染） */}
       {winControls === 'mac' && !maximized && (
         <>
@@ -535,8 +531,7 @@ export default function App() {
             />
           ) : (
             <div className="empty-pane">
-              {/* 纸飞机底：主题色渐变圆角块（与动态应用图标同款质感） */}
-              <div className="empty-logo"><div className="shield-tile"><ShieldGlyph size={34} /></div></div>
+              <img className="empty-brand" src={brandIcon} alt="" draggable={false} />
               <div className="empty-title">选择一个好友，开始聊天</div>
               <div className="empty-sub">文字和文件都能发，原图原文件无损传输</div>
             </div>

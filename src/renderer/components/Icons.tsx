@@ -6,13 +6,13 @@ import React from 'react';
  */
 export type IconName =
   | 'file' | 'paperclip' | 'mic' | 'folder' | 'stop' | 'lock'
-  | 'user' | 'palette' | 'gear' | 'info' | 'download' | 'upload' | 'pin' | 'atom' | 'transfer'
+  | 'user' | 'palette' | 'gear' | 'info' | 'download' | 'upload' | 'atom' | 'transfer'
   | 'emoji' | 'resume' | 'play';
 
 /** 纸飞机 Logo 图形：纯白剪影，轮廓与应用图标一致 */
 export const ShieldGlyph: React.FC<{ size?: number }> = ({ size = 24 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M19.8 6.1 4.2 11l3.65 1.3.35 3.8 2.4-2.2 3.5 1.9Z" fill="#ffffff" />
+    <path d="M19.8 6.1 4.2 11l3.65 1.3.35 3.8 2.4-2.2 3.5 1.9Z" fill="currentColor" />
   </svg>
 );
 

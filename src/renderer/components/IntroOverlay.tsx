@@ -1,17 +1,26 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShieldGlyph } from './Icons';
+import { drawAppIcon, normalizeAppearance } from '../appearance';
 
 interface Props {
   onDone: () => void;
 }
 
-/** 首次启动简介页：仅第一次打开显示，跳过后不再出现 */
 export const IntroOverlay: React.FC<Props> = ({ onDone }) => {
+  const [brand, setBrand] = useState(() => drawAppIcon('#007aff', 256));
+
+  useEffect(() => {
+    (window.api as any).getRuntimeInfo?.().then((r: any) => {
+      setBrand(drawAppIcon(normalizeAppearance(r.settings?.appearance).accent, 256));
+    }).catch(() => { /* 使用默认品牌色 */ });
+  }, []);
+
   return (
     <div className="intro-overlay">
-      <button className="intro-skip glass-btn" onClick={onDone}>跳过</button>
       <div className="intro-card glass-panel">
-        <img className="intro-hero" src="./intro-hero.png" alt="" draggable={false} />
+        <div className="intro-hero intro-brand-wrap">
+          <img className="intro-brand" src={brand} alt="" draggable={false} />
+        </div>
         <div className="intro-body">
           <div className="intro-head">
             <div className="intro-logo"><ShieldGlyph size={30} /></div>

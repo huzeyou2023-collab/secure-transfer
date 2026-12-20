@@ -6,10 +6,11 @@ interface Props {
   busy: boolean;
   progress: number | null;
   onPick: (simple: boolean) => void;
+  onCancel: () => void;
 }
 
 /** 界面模式选择：两项卡片，单选圈在左，粗体标题 + 浅底说明；当前项不可重复点击 */
-export const ModeSelect: React.FC<Props> = ({ simple, fullReady, busy, progress, onPick }) => {
+export const ModeSelect: React.FC<Props> = ({ simple, fullReady, busy, progress, onPick, onCancel }) => {
   const pick = (want: boolean) => {
     if (busy || want === simple) return;
     onPick(want);
@@ -60,7 +61,12 @@ export const ModeSelect: React.FC<Props> = ({ simple, fullReady, busy, progress,
       </div>
       <div className="mode-warn">
         切换到简易模式会删除已下载的完整界面代码，且不可恢复；之后若要恢复，只能重新联网下载。请谨慎操作。
-        {busy && <div className="mode-progress">正在下载完整界面资源包… {progress ?? 0}%</div>}
+        {busy && (
+          <div className="mode-progress-row">
+            <div className="mode-progress">正在下载完整界面资源包… {progress ?? 0}%</div>
+            <button type="button" className="btn btn-sm glass-btn" onClick={onCancel}>取消并清理缓存</button>
+          </div>
+        )}
       </div>
     </>
   );

@@ -15,8 +15,8 @@ import { LiteSettings } from './components/LiteSettings';
 import type { Contact, ChatMessage, FileProgress, EncryptionStrength, SendKeyMode, NetworkInfo } from './types';
 import { ENCRYPTION_STRENGTHS, DEFAULT_ENCRYPTION_STRENGTH } from './types';
 import './lite.css';
-import { applyLiteTheme, type LiteTheme } from './lite-theme';
-import { drawAppIcon, resolveTheme } from './appearance';
+import { applyLiteTheme, drawLiteIcon } from './lite-theme';
+import { resolveTheme } from './appearance';
 
 /** 语音内置播放：模块级单例，同时只播一条 */
 const voiceCbs = new Set<(id: string | null) => void>();
@@ -94,14 +94,6 @@ const LiteHeaderMenus: React.FC<{
     setOpen('');
   };
 
-  const clearCache = async () => {
-    if (!window.confirm('删除已下载的完整界面资源？下次切换时需要重新联网下载。')) return;
-    const r = await window.api.clearFullUiCache();
-    if (!r?.success) alert(r?.error || '清理失败');
-    else alert('完整界面缓存已清理');
-    setOpen('');
-  };
-
   return (
     <span className="lite-head-tools">
       {open && <span className="lite-menu-backdrop" onClick={() => setOpen('')} />}
@@ -143,9 +135,6 @@ const LiteHeaderMenus: React.FC<{
               <>
                 <button className="lite-menu-item primary" onClick={() => { setOpen(''); onSwitchFull(); }}>
                   {fullReady ? '切换到完整模式' : '下载并替换为完整界面'}
-                </button>
-                <button className="lite-menu-item" disabled={!fullReady} onClick={() => void clearCache()}>
-                  清理已下载的完整界面缓存
                 </button>
               </>
             )}
@@ -815,6 +804,7 @@ function LiteApp() {
   const [updErr, setUpdErr] = useState('');
   // 首次启动模式选择 + 完整界面自动恢复
   const [needChoice, setNeedChoice] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreErr, setRestoreErr] = useState('');
 
@@ -827,6 +817,7 @@ function LiteApp() {
       const schedule = r.settings?.simpleSchedule || null;
       setThemeMode(mode);
       setThemeSchedule(schedule);
+      setGuideOpen(!r.settings?.onboardingDone);
       applyLiteTheme(resolveTheme(mode, schedule));
     });
     api.getCryptoInfo?.().then((c: any) => { if (c?.strength) setMyStrength(c.strength); }).catch(() => { /* 忽略 */ });
@@ -847,15 +838,19 @@ function LiteApp() {
     const loadNet = () => api.getNetworkInfo().then((n: NetworkInfo) => setNet(n)).catch(() => { /* 忽略 */ });
     loadNet();
     const t = window.setInterval(loadNet, 60000);
+    Promise.allSettled([api.getRuntimeInfo(), api.getModeInfo?.()]).finally(() => {
+      document.documentElement.dataset.boot = '1';
+    });
     return () => window.clearInterval(t);
   }, []);
 
   useEffect(() => {
-    applyLiteTheme(resolveTheme(themeMode, themeSchedule));
+    const apply = () => applyLiteTheme(resolveTheme(themeMode, themeSchedule));
+    apply();
     if (themeMode !== 'system' && themeMode !== 'time') return;
-    const timer = window.setInterval(() => applyLiteTheme(resolveTheme(themeMode, themeSchedule)), 30000);
+    const timer = window.setInterval(apply, 30000);
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
-    const onChange = () => applyLiteTheme(resolveTheme(themeMode, themeSchedule));
+    const onChange = apply;
     try { mq?.addEventListener?.('change', onChange); } catch { /* 旧版 Electron */ }
     return () => {
       window.clearInterval(timer);
@@ -919,6 +914,18 @@ function LiteApp() {
     if (!r.restarting) setNeedChoice(false);
   };
 
+  const cancelFirstDownload = async () => {
+    await window.api.cancelModeDownload?.();
+    setModeBusy(false);
+    setModePct(null);
+    setModeErr('已取消下载，临时文件已清理。');
+  };
+
+  const finishGuide = async () => {
+    setGuideOpen(false);
+    await window.api.setSettings({ onboardingDone: true });
+  };
+
   const retryRestore = async () => {
     setRestoreErr('');
     setModePct(0);
@@ -961,7 +968,8 @@ function LiteApp() {
   const friends = contacts.filter((c) => !c.lan);
   const lan = contacts.filter((c) => c.lan);
   const selected = contacts.find((c) => c.id === selectedId) || null;
-  const brandIcon = useMemo(() => drawAppIcon('#7c6cff', 192), []);
+  const liteTheme = resolveTheme(themeMode, themeSchedule);
+  const brandIcon = useMemo(() => drawLiteIcon(liteTheme, 192), [liteTheme]);
   const headerMenus = (
     <LiteHeaderMenus
       transfers={transfers}
@@ -1031,6 +1039,7 @@ function LiteApp() {
             modePct={modePct}
             modeErr={modeErr}
             onPickMode={(s) => { setModeErr(''); setModeAsk(s ? 'simple' : 'full'); }}
+            onCancelMode={() => void cancelFirstDownload()}
             onCheckUpdate={() => void checkUpdate()}
             onClose={() => setView('chat')}
             onProfileSaved={refreshSelf}
@@ -1198,8 +1207,29 @@ function LiteApp() {
             {modeErr && <div className="err">{modeErr}</div>}
             <div className="cd-progress">{modeBusy ? `正在下载… ${modePct ?? 0}%` : ''}</div>
             <div className="cd-actions">
-              <button className="cd-btn" onClick={() => void chooseMode(true)} disabled={modeBusy}>使用简易模式</button>
-              <button className="cd-btn primary" onClick={() => void chooseMode(false)} disabled={modeBusy}>下载并使用完整界面</button>
+              {modeBusy ? (
+                <button className="cd-btn danger" onClick={() => void cancelFirstDownload()}>取消并清理缓存</button>
+              ) : (
+                <>
+                  <button className="cd-btn" onClick={() => void chooseMode(true)}>使用简易模式</button>
+                  <button className="cd-btn primary" onClick={() => void chooseMode(false)}>下载并使用完整界面</button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {guideOpen && !needChoice && (
+        <div className="cd-mask">
+          <div className="cd-card lite-guide-card">
+            <img className="lite-guide-logo" src={brandIcon} alt="" draggable={false} />
+            <div className="cd-title">欢迎使用安全传输</div>
+            <div className="cd-desc">
+              同一网络下可直接发现设备；跨网络时输入对方的固定地址。文字、语音和文件均经端到端加密，原图原文件无损传输。
+            </div>
+            <div className="cd-actions">
+              <button className="cd-btn primary" onClick={() => void finishGuide()}>开始使用</button>
             </div>
           </div>
         </div>

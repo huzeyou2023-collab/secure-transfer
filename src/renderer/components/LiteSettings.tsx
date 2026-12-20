@@ -19,6 +19,7 @@ interface Props {
   modePct: number | null;
   modeErr: string;
   onPickMode: (simple: boolean) => void;
+  onCancelMode: () => void;
   onCheckUpdate: () => void;
   onClose: () => void;
   onProfileSaved: () => void;
@@ -38,7 +39,7 @@ function fmtSize(n?: number): string {
 /** 简易模式设置页：原生控件，功能与完整模式设置一致 */
 export const LiteSettings: React.FC<Props> = ({
   self, version, isPortable, simple, fullReady, modeBusy, modePct, modeErr,
-  onPickMode, onCheckUpdate, onClose, onProfileSaved, onSendKeyChange, onStrengthChange, onThemeChange,
+  onPickMode, onCancelMode, onCheckUpdate, onClose, onProfileSaved, onSendKeyChange, onStrengthChange, onThemeChange,
 }) => {
   const [nick, setNick] = useState(self.name);
   const [avatar, setAvatar] = useState(self.avatar || '');
@@ -284,7 +285,7 @@ export const LiteSettings: React.FC<Props> = ({
         )}
 
         <div className="lite-row"><label>界面模式</label></div>
-        <ModeSelect simple={simple} fullReady={fullReady} busy={modeBusy} progress={modePct} onPick={onPickMode} />
+        <ModeSelect simple={simple} fullReady={fullReady} busy={modeBusy} progress={modePct} onPick={onPickMode} onCancel={onCancelMode} />
         {modeErr && <div className="err">{modeErr}</div>}
 
         <div className="lite-row">
