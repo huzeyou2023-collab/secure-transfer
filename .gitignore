@@ -9,4 +9,3 @@ dist
 release*/
 .smoke*/
 *.log
-package-lock.json
