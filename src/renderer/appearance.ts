@@ -431,6 +431,7 @@ export function drawAppIcon(accent: string, size = 256): string {
 let iconTimer: number | undefined;
 /** 主题色变化后 120ms 防抖同步图标（IPC 通知主进程 setIcon） */
 function scheduleAppIcon(accent: string): void {
+  window.dispatchEvent(new CustomEvent('st-app-icon', { detail: accent }));
   window.clearTimeout(iconTimer);
   iconTimer = window.setTimeout(() => {
     try {

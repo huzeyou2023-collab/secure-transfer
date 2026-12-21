@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldGlyph } from './Icons';
 import { drawAppIcon, normalizeAppearance } from '../appearance';
 
 interface Props {
@@ -23,7 +22,7 @@ export const IntroOverlay: React.FC<Props> = ({ onDone }) => {
         </div>
         <div className="intro-body">
           <div className="intro-head">
-            <div className="intro-logo"><ShieldGlyph size={30} /></div>
+            <img className="intro-logo" src={brand} alt="" draggable={false} />
             <div>
               <h1 className="intro-title">安全传输</h1>
               <p className="intro-sub">局域网里的加密聊天与文件传输，不经过任何服务器。</p>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getInitials, getAvatarGradient } from '../services/device';
 import { pickAvatarImage } from '../services/avatar';
 import { AvatarCropModal } from './AvatarCropModal';
@@ -6,6 +6,7 @@ import {
   applyAppearance,
   buildBackgroundCss,
   resolveTheme,
+  drawAppIcon,
   BACKGROUND_PRESETS,
   ACCENT_PRESETS,
   DEFAULT_APPEARANCE,
@@ -18,7 +19,7 @@ import { DEFAULT_ENCRYPTION_STRENGTH, ENCRYPTION_STRENGTHS } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CountdownDialog } from './CountdownDialog';
 import { ModeSelect } from './ModeSelect';
-import { Icon, type IconName, ShieldGlyph } from './Icons';
+import { Icon, type IconName } from './Icons';
 
 interface Props {
   self: { id: string; name: string; ips?: string[]; avatar?: string };
@@ -192,6 +193,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [repairPct, setRepairPct] = useState<number | null>(null);
   const [repairErr, setRepairErr] = useState('');
   const apRef = useRef<Appearance>(DEFAULT_APPEARANCE);
+  const brandIcon = useMemo(() => drawAppIcon(ap.accent, 256), [ap.accent]);
   const tcSaved = useRef(100);
   const tcDeadline = useRef(0);
   const saveTimer = useRef<number | undefined>(undefined);
@@ -413,7 +415,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
     try {
       const r = await (window as any).api.locateGeo(false);
       if (!r?.success) {
-        updateAppearance({ useSunTimes: false });
+        if (apRef.current.lat == null || apRef.current.lon == null) updateAppearance({ useSunTimes: false });
         alert(r?.error || '无法获取日出日落信息，请检查网络后重试');
         return;
       }
@@ -617,8 +619,8 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                         checked={ap.useSunTimes}
                         onChange={(e) => {
                           const v = e.target.checked;
-                          if (v && (ap.lat == null || ap.lon == null)) void locateSun();
-                          else updateAppearance({ useSunTimes: v });
+                          if (v) void locateSun();
+                          else updateAppearance({ useSunTimes: false });
                         }}
                       />
                     </label>
@@ -911,7 +913,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
                   <div className="settings-hint-inline">
-                    当前 {runtime.version || 'v6.3.1.1'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
+                    当前 {runtime.version || 'v6.3.1.5'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
                   </div>
                 </div>
 
@@ -983,21 +985,27 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             {tab === 'about' && (
               <>
                 <div className="about-hero">
-                  <div className="about-logo"><ShieldGlyph size={34} /></div>
+                  <img className="about-logo" src={brandIcon} alt="" draggable={false} />
                   <div>
                     <div className="about-name">安全传输</div>
                     <div className="about-desc">局域网 / 公网点对点加密通信与文件传输</div>
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.3.1.1'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.3.1.5'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
                 </div>
-                <div className="settings-hint">
-                  版本号采用 4 位格式（当前 {runtime.version || 'v6.3.1.1'}）。
-                </div>
+                <button
+                  className="net-row about-github"
+                  onClick={() => void (window.api as any).openExternal('https://github.com/huzeyou2023-collab/secure-transfer')}
+                  title="打开 GitHub 仓库"
+                >
+                  <span className="net-label">GitHub</span>
+                  <span className="net-value mono">github.com/huzeyou2023-collab/secure-transfer</span>
+                  <span className="net-action">打开</span>
+                </button>
               </>
             )}
           </div>

@@ -969,7 +969,7 @@ function LiteApp() {
   const lan = contacts.filter((c) => c.lan);
   const selected = contacts.find((c) => c.id === selectedId) || null;
   const liteTheme = resolveTheme(themeMode, themeSchedule);
-  const brandIcon = useMemo(() => drawLiteIcon(liteTheme, 192), [liteTheme]);
+  const brandIcon = useMemo(() => drawLiteIcon(liteTheme, 256), [liteTheme]);
   const headerMenus = (
     <LiteHeaderMenus
       transfers={transfers}

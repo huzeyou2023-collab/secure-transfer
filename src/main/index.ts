@@ -19,7 +19,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v6.3.1.4'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v6.3.1.5'; }
 })();
 
 interface AppearanceSettings {
@@ -214,6 +214,7 @@ let modeProgressCloseTimer: NodeJS.Timeout | null = null;
 const defaultIconPath = () => path.join(__dirname, '../../resources/icon.png');
 const liteIconPath = (dark = false) => path.join(__dirname, '../../resources', dark ? 'icon-lite-dark.png' : 'icon-lite-light.png');
 const runtimeIconFile = () => path.join(app.getPath('userData'), 'app-icon.png');
+const fullIconFile = () => path.join(app.getPath('userData'), 'app-icon-full.png');
 const runtimeIcoFile = () => path.join(app.getPath('userData'), 'app-icon.ico');
 const iconStateFile = () => path.join(app.getPath('userData'), 'icon-state.json');
 function savedIconMode(): 'lite' | 'full' | '' {
@@ -235,6 +236,7 @@ function liteIconForSettings() {
 function iconPathForMode(simple: boolean) {
   if (simple) return liteIconForSettings();
   try {
+    if (fs.existsSync(fullIconFile())) return fullIconFile();
     if (savedIconMode() === 'full' && fs.existsSync(runtimeIconFile())) return runtimeIconFile();
   } catch { /* 忽略 */ }
   return defaultIconPath();
@@ -332,7 +334,6 @@ function renderModeProgress() {
     document.getElementById('mode-stage').textContent=s.title;
     document.getElementById('mode-detail').textContent=s.detail;
     const bar=document.getElementById('mode-bar');bar.style.width=s.percent+'%';bar.style.background=s.error?'#dc2626':'var(--accent)';
-    document.getElementById('mode-mark').textContent=s.error?'!':(s.done?'✓':'↻');
   })()`).catch(() => {});
 }
 
@@ -373,7 +374,7 @@ function showModeProgress(simple: boolean, detail: string) {
   w.webContents.once('did-finish-load', () => { if (modeProgressWin === w) { modeProgressReady = true; renderModeProgress(); } });
   const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="color-scheme" content="${dark ? 'dark' : 'light'}"><style>
     :root{--accent:${accent}}*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:${dark ? '#111318' : '#f5f7fb'};color:${dark ? '#f3f4f6' : '#20242c'};padding:22px;user-select:none}
-    main{display:flex;gap:14px;align-items:center}#mode-mark{display:block;width:38px;height:38px;border-radius:22%;object-fit:cover}#mode-stage{font-size:16px;font-weight:650}#mode-detail{margin-top:8px;font-size:12px;line-height:1.5;color:${dark ? '#aeb4c0' : '#667085'};min-height:36px}
+    main{display:flex;gap:14px;align-items:center}#mode-mark{display:block;width:38px;height:38px;object-fit:contain}#mode-stage{font-size:16px;font-weight:650}#mode-detail{margin-top:8px;font-size:12px;line-height:1.5;color:${dark ? '#aeb4c0' : '#667085'};min-height:36px}
     #mode-track{height:6px;margin-top:18px;border-radius:9px;background:${dark ? '#30343d' : '#dfe4ec'};overflow:hidden}#mode-bar{height:100%;width:0;background:var(--accent);transition:width .18s ease}footer{margin-top:12px;font-size:11px;color:${dark ? '#8e95a3' : '#8a94a6'}}</style></head><body>
     <main><img id="mode-mark" src="${iconDataUrl(markPath)}" alt=""><div><div id="mode-stage"></div><div id="mode-detail"></div></div></main><div id="mode-track"><div id="mode-bar"></div></div><footer>切换期间请勿重复操作，完成后会自动重新启动。</footer></body></html>`;
   void w.loadURL(`data:text/html;base64,${Buffer.from(html).toString('base64')}`).catch(() => { if (modeProgressWin === w) closeModeProgress(); });
@@ -717,8 +718,15 @@ async function createWindow(): Promise<BrowserWindow> {
       const win = mainWindow;
       if (win && !win.isDestroyed()) win.setIcon(img);
       if (tray) tray.setImage(img.resize({ width: 16, height: 16, quality: 'best' }));
-      const { ico, icoOk } = writeRuntimeIcon(img.toPNG(), simple ? 'lite' : 'full');
+      const png = img.toPNG();
+      const { ico, icoOk } = writeRuntimeIcon(png, simple ? 'lite' : 'full');
+      if (!simple) fs.writeFileSync(fullIconFile(), png);
       syncShortcutIcons(icoOk ? ico : runtimeIconFile());
+      if (modeProgressWin && !modeProgressWin.isDestroyed()) {
+        modeProgressWin.setIcon(img);
+        const url = `data:image/png;base64,${png.toString('base64')}`;
+        void modeProgressWin.webContents.executeJavaScript(`(()=>{const m=document.getElementById('mode-mark');if(m)m.src=${JSON.stringify(url)};})()`).catch(() => {});
+      }
       return { success: true };
     } catch {
       return { success: false };

@@ -152,7 +152,7 @@ progress { width: 140px; height: 12px; }
 .transfer-pop { max-height: 320px; overflow: auto; }
 
 .lite-empty-chat { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 28px; text-align: center; }
-.lite-empty-logo { width: 108px; height: 108px; border-radius: 22.5%; box-shadow: 0 10px 26px rgba(0, 0, 0, .12); }
+.lite-empty-logo { width: 108px; height: 108px; display: block; object-fit: contain; border-radius: 0; box-shadow: none; }
 .lite-empty-title { font-size: 16px; font-weight: 700; }
 .lite-empty-sub { color: #777; font-size: 12px; }
 html[data-lite-theme='dark'] .lite-head-chip,
@@ -164,7 +164,6 @@ html[data-lite-theme='dark'] .lite-menu-empty,
 html[data-lite-theme='dark'] .lite-empty-sub,
 html[data-lite-theme='dark'] .lite-tr em { color: #aaa; }
 html[data-lite-theme='dark'] .lite-tr { border-color: #333; }
-html[data-lite-theme='dark'] .lite-empty-logo { box-shadow: 0 12px 30px rgba(0, 0, 0, .45); }
 
 .lite-schedule { margin: 4px 0 8px; padding: 7px 8px; border: 1px solid #aaa; background: #f7f7f7; }
 .lite-schedule-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 6px; }
@@ -443,11 +442,20 @@ html[data-lite-theme='dark'] *::-webkit-scrollbar-track { background: #000; }
 select,
 textarea,
 .lite-note,
+.lite-schedule,
+.lite-schedule input[type='time'],
+.contact-del,
+.contact-tag,
+.chip,
+.emoji-cell,
 .mode-cards,
 .mode-card,
 .lite-media-card,
 .lite-forward-item,
-.lite-avatar { border-radius: 8px; }
+.lite-avatar,
+.lite-video,
+.lite-audio-fail,
+.lite-toast { border-radius: 8px; }
 
 .lite-menu-item.primary,
 html[data-lite-theme='dark'] .lite-menu-item.primary {
@@ -463,7 +471,6 @@ html[data-lite-theme='dark'] .lite-menu-item.primary:hover { background: #1a86d9
   width: 84px;
   height: 84px;
   margin: 2px auto 12px;
-  border-radius: 22.5%;
   display: block;
 }
 .lite-guide-card .cd-actions { justify-content: center; }

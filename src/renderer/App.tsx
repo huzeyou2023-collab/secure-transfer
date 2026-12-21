@@ -2,6 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useContacts, useChat, useTransfers, useFriendRequests } from './hooks';
 import { ChatView } from './components/ChatView';
 import { SettingsView } from './components/SettingsView';
+import { AvatarCropModal } from './components/AvatarCropModal';
+import { pickAvatarImage } from './services/avatar';
 import { AddFriendModal } from './components/AddFriendModal';
 import { FriendRequestModal } from './components/FriendRequestModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -13,7 +15,7 @@ import { applyAppearance, drawAppIcon, normalizeAppearance } from './appearance'
 import { setAmbientInfo } from './shadowfx';
 import { installRipple } from './ripple';
 import { getInitials, getAvatarGradient } from './services/device';
-import { ShieldGlyph, Icon } from './components/Icons';
+import { Icon } from './components/Icons';
 import type { Contact, NetworkInfo, SendKeyMode, EncryptionStrength, FileProgress } from './types';
 import { DEFAULT_ENCRYPTION_STRENGTH } from './types';
 
@@ -88,6 +90,7 @@ export default function App() {
   const { requests, respond: respondRequest } = useFriendRequests();
   const [showSettings, setShowSettings] = useState(false);
   const [avatarZoom, setAvatarZoom] = useState(false);
+  const [avatarCrop, setAvatarCrop] = useState('');
   const [showAddFriend, setShowAddFriend] = useState(false);
   const [showRequests, setShowRequests] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
@@ -101,7 +104,8 @@ export default function App() {
   const [maximized, setMaximized] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [runtime, setRuntime] = useState<{ version: string; isPortable: boolean }>({ version: '', isPortable: false });
-  const [brandIcon, setBrandIcon] = useState(() => drawAppIcon('#007aff', 192));
+  const [accent, setAccent] = useState('#007aff');
+  const brandIcon = useMemo(() => drawAppIcon(accent, 256), [accent]);
   const [sendKey, setSendKey] = useState<SendKeyMode>('enter');
   const [net, setNet] = useState<NetworkInfo | null>(null);
   const [copied, setCopied] = useState('');
@@ -159,6 +163,13 @@ export default function App() {
   // 苹果式点击水波（委托到所有悬浮玻璃交互元素）
   useEffect(() => installRipple(), []);
 
+  // 主题色变化时同步所有运行时品牌图
+  useEffect(() => {
+    const on = (e: Event) => setAccent((e as CustomEvent<string>).detail || '#007aff');
+    window.addEventListener('st-app-icon', on);
+    return () => window.removeEventListener('st-app-icon', on);
+  }, []);
+
   const toggleAlwaysOnTop = async () => {
     try {
       const r = await (window.api as any).windowAction('toggle-always-on-top');
@@ -171,7 +182,7 @@ export default function App() {
     api.getRuntimeInfo().then((r: any) => {
       const appearance = normalizeAppearance(r.settings?.appearance);
       applyAppearance(appearance);
-      setBrandIcon(drawAppIcon(appearance.accent, 192));
+      setAccent(appearance.accent);
       setWinControls(appearance.windowControls);
       setRuntime({ version: r.version || '', isPortable: !!r.isPortable });
       setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
@@ -647,11 +658,30 @@ export default function App() {
         <div className="modal-mask media-lightbox" role="dialog" aria-modal="true" aria-label="完整头像" onClick={(e) => { e.stopPropagation(); setAvatarZoom(false); }}>
           <div className="media-lightbox-card" onClick={(e) => e.stopPropagation()}>
             <img className="media-lightbox-img avatar-full" src={self.avatar} alt="完整头像" draggable={false} />
-            <div className="media-lightbox-bar">
+            <div className="media-lightbox-bar avatar-zoom-bar">
               <span className="media-lightbox-name">完整头像</span>
+              <button
+                className="btn btn-sm glass-btn avatar-change-btn"
+                onClick={async () => {
+                  const raw = await pickAvatarImage();
+                  if (raw) setAvatarCrop(raw);
+                }}
+              >更换头像</button>
             </div>
           </div>
         </div>
+      )}
+      {avatarCrop && (
+        <AvatarCropModal
+          src={avatarCrop}
+          onCancel={() => setAvatarCrop('')}
+          onConfirm={async (av) => {
+            setAvatarCrop('');
+            setAvatarZoom(false);
+            await (window.api as any).setSelfProfile(self.name, av);
+            refreshSelf();
+          }}
+        />
       )}
     </div>
   );

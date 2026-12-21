@@ -121,7 +121,7 @@ export const LiteSettings: React.FC<Props> = ({
     try {
       const r = await window.api.locateGeo(true);
       if (!r?.success) {
-        changeSchedule({ useSunTimes: false });
+        if (schedule.lat == null || schedule.lon == null) changeSchedule({ useSunTimes: false });
         alert(r?.error || '无法获取日出日落信息，请检查网络后重试');
         return;
       }
@@ -244,8 +244,8 @@ export const LiteSettings: React.FC<Props> = ({
                 checked={!!schedule.useSunTimes}
                 onChange={(e) => {
                   const v = e.target.checked;
-                  if (v && (schedule.lat == null || schedule.lon == null)) void locateSun();
-                  else changeSchedule({ useSunTimes: v });
+                  if (v) void locateSun();
+                  else changeSchedule({ useSunTimes: false });
                 }}
               />
               跟随当地日出日落
@@ -306,18 +306,6 @@ export const LiteSettings: React.FC<Props> = ({
           <button className="lite-btn" onClick={() => void clearFullUiCache()}>清理界面包</button>
         </div>
 
-        <div className="lite-row">
-          <label>其他</label>
-          <button className="lite-btn" onClick={() => void resetAll()}>恢复默认设置</button>
-        </div>
-
-        <div className="lite-h">关于</div>
-        <div className="lite-note">
-          安全传输 {version || ''}（{isPortable ? '便携版' : '安装版'}）· 局域网 / 公网点对点加密通信与文件传输 · X25519 握手 + AES-GCM · MIT 协议开源
-          <br />
-          GitHub：<span className="lite-link" onClick={() => void window.api.openExternal('https://github.com/huzeyou2023-collab/secure-transfer')}>https://github.com/huzeyou2023-collab/secure-transfer</span>
-        </div>
-
         <div className="lite-h">程序维护</div>
         {!repairOpen ? (
           <div className="lite-row">
@@ -345,6 +333,18 @@ export const LiteSettings: React.FC<Props> = ({
             )}
           </div>
         )}
+
+        <div className="lite-row">
+          <label>其他</label>
+          <button className="lite-btn" onClick={() => void resetAll()}>恢复默认设置</button>
+        </div>
+
+        <div className="lite-h">关于</div>
+        <div className="lite-note">
+          安全传输 {version || ''}（{isPortable ? '便携版' : '安装版'}）· 局域网 / 公网点对点加密通信与文件传输 · X25519 握手 + AES-GCM · MIT 协议开源
+          <br />
+          GitHub：<span className="lite-link" onClick={() => void window.api.openExternal('https://github.com/huzeyou2023-collab/secure-transfer')}>https://github.com/huzeyou2023-collab/secure-transfer</span>
+        </div>
       </div>
 
       {avatarZoom && avatar && (
