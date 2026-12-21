@@ -154,14 +154,12 @@ progress { width: 140px; height: 12px; }
 .lite-empty-chat { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 28px; text-align: center; }
 .lite-empty-logo { width: 108px; height: 108px; display: block; object-fit: contain; border-radius: 0; box-shadow: none; }
 .lite-empty-title { font-size: 16px; font-weight: 700; }
-.lite-empty-sub { color: #777; font-size: 12px; }
 html[data-lite-theme='dark'] .lite-head-chip,
 html[data-lite-theme='dark'] .lite-menu-pop,
 html[data-lite-theme='dark'] .lite-menu-item { background: #171717; color: #f2f2f2; border-color: #4a4a4a; }
 html[data-lite-theme='dark'] .lite-menu-item.primary { background: #0078d7; border-color: #0078d7; }
 html[data-lite-theme='dark'] .lite-menu-info,
 html[data-lite-theme='dark'] .lite-menu-empty,
-html[data-lite-theme='dark'] .lite-empty-sub,
 html[data-lite-theme='dark'] .lite-tr em { color: #aaa; }
 html[data-lite-theme='dark'] .lite-tr { border-color: #333; }
 

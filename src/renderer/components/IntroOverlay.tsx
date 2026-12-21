@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { drawAppIcon, normalizeAppearance } from '../appearance';
+import { drawDisplayIcon, normalizeAppearance } from '../appearance';
 
 interface Props {
   onDone: () => void;
 }
 
 export const IntroOverlay: React.FC<Props> = ({ onDone }) => {
-  const [brand, setBrand] = useState(() => drawAppIcon('#007aff', 256));
+  const [brand, setBrand] = useState(() => drawDisplayIcon('#007aff', 256));
 
   useEffect(() => {
     (window.api as any).getRuntimeInfo?.().then((r: any) => {
-      setBrand(drawAppIcon(normalizeAppearance(r.settings?.appearance).accent, 256));
+      setBrand(drawDisplayIcon(normalizeAppearance(r.settings?.appearance).accent, 256));
     }).catch(() => { /* 使用默认品牌色 */ });
   }, []);
 

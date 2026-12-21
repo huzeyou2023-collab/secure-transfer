@@ -1071,8 +1071,7 @@ function LiteApp() {
             </div>
             <div className="lite-empty-chat">
               <img className="lite-empty-logo" src={brandIcon} alt="" draggable={false} />
-              <div className="lite-empty-title">选择一个好友，开始聊天</div>
-              <div className="lite-empty-sub">文字和文件都能发，原图原文件无损传输</div>
+              <div className="lite-empty-title">选择一个好友开始聊天</div>
             </div>
           </>
         )}

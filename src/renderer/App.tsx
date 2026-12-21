@@ -11,7 +11,7 @@ import { CountdownDialog } from './components/CountdownDialog';
 import { UpdateDialog, type UpdateInfoLike } from './components/UpdateDialog';
 import { IntroOverlay } from './components/IntroOverlay';
 import { EncSetupModal } from './components/EncSetupModal';
-import { applyAppearance, drawAppIcon, normalizeAppearance } from './appearance';
+import { applyAppearance, drawDisplayIcon, normalizeAppearance } from './appearance';
 import { setAmbientInfo } from './shadowfx';
 import { installRipple } from './ripple';
 import { getInitials, getAvatarGradient } from './services/device';
@@ -105,7 +105,7 @@ export default function App() {
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [runtime, setRuntime] = useState<{ version: string; isPortable: boolean }>({ version: '', isPortable: false });
   const [accent, setAccent] = useState('#007aff');
-  const brandIcon = useMemo(() => drawAppIcon(accent, 256), [accent]);
+  const brandIcon = useMemo(() => drawDisplayIcon(accent, 256), [accent]);
   const [sendKey, setSendKey] = useState<SendKeyMode>('enter');
   const [net, setNet] = useState<NetworkInfo | null>(null);
   const [copied, setCopied] = useState('');
@@ -543,8 +543,7 @@ export default function App() {
           ) : (
             <div className="empty-pane">
               <img className="empty-brand" src={brandIcon} alt="" draggable={false} />
-              <div className="empty-title">选择一个好友，开始聊天</div>
-              <div className="empty-sub">文字和文件都能发，原图原文件无损传输</div>
+              <div className="empty-title">选择一个好友开始聊天</div>
             </div>
           )}
         </div>

@@ -184,7 +184,7 @@ body:has(.app-root.maximized) #root { padding: 0; }
 }
 .traffic {
   display: flex;
-  gap: 9px;                     /* macOS pitch 23pt = 14 + 9 */
+  gap: 8px;
   -webkit-app-region: no-drag;
   align-items: center;
 }
@@ -192,8 +192,8 @@ html[data-win-controls='mac'] .window-bar {
   padding-left: calc(var(--app-radius) * 0.35 + 13px);
 }
 .traffic .light {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   corner-shape: round;
   border: 0;
@@ -213,10 +213,15 @@ html[data-win-controls='mac'] .window-bar {
 .traffic .light:hover { filter: brightness(1.04); }
 .traffic .light:active { transform: scale(1.14); }
 .light-glyph {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   opacity: 0;
-  color: var(--text-2);
+  color: rgba(0, 0, 0, 0.62);
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
   transition: opacity 0.12s ease;
   pointer-events: none;
 }
@@ -711,7 +716,6 @@ html[data-win-controls='mac'] .window-bar {
   filter: none;
 }
 .empty-title { font-size: 17px; font-weight: 700; color: var(--text); }
-.empty-sub { font-size: 12px; color: var(--text-3); }
 
 /* ── 聊天 ─────────────────────────────────────────────────── */
 .chat-view { height: 100%; display: flex; flex-direction: column; position: relative; }
@@ -1793,7 +1797,7 @@ html[data-theme='dark'] .file-icon {
 }
 .nick-input-wrap { position: relative; }
 .nick-input-wrap .form-control { padding-right: 92px; }
-.nick-save-btn {
+.nick-input-wrap .nick-save-btn {
   position: absolute;
   right: 5px;
   top: 50%;
@@ -1812,15 +1816,17 @@ html[data-theme='dark'] .file-icon {
   opacity: .72;
   transition: color .18s ease, opacity .18s ease, background .18s ease, box-shadow .18s ease, transform .12s ease;
 }
-.nick-save-btn.is-dirty {
+.nick-input-wrap .nick-save-btn:hover { transform: translateY(-50%); }
+.nick-input-wrap .nick-save-btn:active { transform: translateY(-50%) scale(.97); }
+.nick-input-wrap .nick-save-btn.is-dirty {
   color: var(--accent);
   opacity: 1;
   cursor: pointer;
   border-color: color-mix(in srgb, var(--accent) 34%, var(--glass-border));
 }
-.nick-save-btn.is-dirty:hover { box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--accent) 55%, transparent), inset 0 1px 0 rgba(var(--w-rgb), var(--glass-sheen)); }
-.nick-save-btn.is-dirty:active { transform: translateY(-50%) scale(.97); }
-.nick-save-btn.is-saved { color: var(--accent); opacity: 1; }
+.nick-input-wrap .nick-save-btn.is-dirty:hover { box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--accent) 55%, transparent), inset 0 1px 0 rgba(var(--w-rgb), var(--glass-sheen)); }
+.nick-input-wrap .nick-save-btn.is-dirty:active { transform: translateY(-50%) scale(.97); }
+.nick-input-wrap .nick-save-btn.is-saved { color: var(--accent); opacity: 1; }
 .nick-check { animation: nick-check-in .22s cubic-bezier(.2,.9,.3,1.2); }
 @keyframes nick-check-in { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: scale(1); } }
 .accent-title { margin-top: 18px; }
