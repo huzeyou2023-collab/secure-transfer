@@ -52,34 +52,40 @@ const ContactRow: React.FC<{
   );
 };
 
-const MaxGlyph: React.FC<{ restored?: boolean }> = ({ restored }) => (
-  <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
+/** 苹果式双实心黑三角（最大化 / 还原）：主对角线排列（左上↖ + 右下↘），黑色不随主题变化 */
+const MaxGlyph: React.FC<{ restored?: boolean; size?: number; className?: string }> = ({ restored, size = 9, className }) => (
+  <svg className={className} width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
     {restored ? (
       <>
-        <path d="M4.2 2.8H2.8v1.4M7.8 2.8h1.4v1.4M4.2 9.2H2.8V7.8M7.8 9.2h1.4V7.8" />
+        <path d="M5.4 5.4 1.2 5.4 5.4 1.2Z" fill="#1b1b1b" stroke="none" />
+        <path d="M6.6 6.6 10.8 6.6 6.6 10.8Z" fill="#1b1b1b" stroke="none" />
       </>
     ) : (
-      <path d="M6 3.8v4.4M3.8 6h4.4" />
+      <>
+        <path d="M1.2 5.4 1.2 1.2 5.4 1.2Z" transform="translate(0.4 0.6)" fill="#1b1b1b" stroke="none" />
+        <path d="M6.6 10.8 10.8 10.8 10.8 6.6Z" transform="translate(-0.4 -0.6)" fill="#1b1b1b" stroke="none" />
+      </>
     )}
   </svg>
 );
 
+/** macOS 红绿灯符号（悬停显示）：叉 / 横线用黑色描边，最大化用黑色双三角，均不随深色主题变色 */
 const LightGlyph: React.FC<{ kind: 'close' | 'min' | 'max'; restored?: boolean }> = ({ kind, restored }) => {
   if (kind === 'close') {
     return (
       <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
-        <path d="M4 4l4 4M8 4L4 8" />
+        <path d="M3.3 3.3l5.4 5.4M8.7 3.3L3.3 8.7" stroke="#1b1b1b" strokeWidth="1.35" strokeLinecap="round" fill="none" />
       </svg>
     );
   }
   if (kind === 'min') {
     return (
       <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
-        <path d="M4 6h4" />
+        <path d="M2.7 6h6.6" stroke="#1b1b1b" strokeWidth="1.5" strokeLinecap="round" fill="none" />
       </svg>
     );
   }
-  return <MaxGlyph restored={restored} />;
+  return <MaxGlyph restored={restored} className="light-glyph" />;
 };
 
 export default function App() {

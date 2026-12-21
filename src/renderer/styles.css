@@ -184,16 +184,13 @@ body:has(.app-root.maximized) #root { padding: 0; }
 }
 .traffic {
   display: flex;
-  gap: 8px;
+  gap: 9px;                     /* macOS pitch 23pt = 14 + 9 */
   -webkit-app-region: no-drag;
   align-items: center;
 }
-html[data-win-controls='mac'] .window-bar {
-  padding-left: calc(var(--app-radius) * 0.35 + 13px);
-}
 .traffic .light {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   corner-shape: round;
   border: 0;
@@ -213,15 +210,10 @@ html[data-win-controls='mac'] .window-bar {
 .traffic .light:hover { filter: brightness(1.04); }
 .traffic .light:active { transform: scale(1.14); }
 .light-glyph {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   opacity: 0;
-  color: rgba(0, 0, 0, 0.62);
-  stroke: currentColor;
-  stroke-width: 1.45;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  fill: none;
+  color: var(--text-2);
   transition: opacity 0.12s ease;
   pointer-events: none;
 }
@@ -704,7 +696,7 @@ html[data-win-controls='mac'] .window-bar {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 28px;
   color: var(--text-2);
 }
 .empty-brand {

@@ -913,7 +913,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
                   <div className="settings-hint-inline">
-                    当前 {runtime.version || 'v6.3.1.6'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
+                    当前 {runtime.version || 'v6.3.1.7'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
                   </div>
                 </div>
 
@@ -992,7 +992,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.3.1.6'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.3.1.7'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>

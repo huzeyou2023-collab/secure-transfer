@@ -389,7 +389,7 @@ function luminance(hex: string): number {
 /** 纸飞机轮廓（24×24 网格，机头指向右上） */
 const PLANE_PATH = 'M19.8 6.1 4.2 11l3.65 1.3.35 3.8 2.4-2.2 3.5 1.9Z';
 
-function drawBrandIcon(accent: string, size: number, lift: number): string {
+function drawBrandIcon(accent: string, size: number): string {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -405,9 +405,9 @@ function drawBrandIcon(accent: string, size: number, lift: number): string {
 
   // 底色：主题色渐变，整体调浅并降低底部压暗
   const grad = ctx.createLinearGradient(0, 0, 0, size);
-  grad.addColorStop(0, mixWhite(accent, 0.38 + lift));
-  grad.addColorStop(0.55, mixWhite(accent, 0.20 + lift));
-  grad.addColorStop(1, mixWhite(accent, 0.08 + lift));
+  grad.addColorStop(0, mixWhite(accent, 0.38));
+  grad.addColorStop(0.55, mixWhite(accent, 0.20));
+  grad.addColorStop(1, mixWhite(accent, 0.08));
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
@@ -429,12 +429,12 @@ function drawBrandIcon(accent: string, size: number, lift: number): string {
 
 /** 在 256×256 画布上绘制应用图标并返回 dataURL（底色为主题色，白色纸飞机） */
 export function drawAppIcon(accent: string, size = 256): string {
-  return drawBrandIcon(accent, size, 0);
+  return drawBrandIcon(accent, size);
 }
 
-/** 界面内大尺寸品牌图：比任务栏小图标略提亮，抵消大尺寸下的视觉偏深 */
+/** 界面内品牌图与任务栏/托盘/窗口图标共用同一份绘制结果，确保取色一致 */
 export function drawDisplayIcon(accent: string, size = 256): string {
-  return drawBrandIcon(accent, size, 0.04);
+  return drawAppIcon(accent, size);
 }
 
 let iconTimer: number | undefined;
