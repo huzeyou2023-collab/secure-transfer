@@ -79,7 +79,7 @@ export async function getJson(url: string): Promise<any> {
 export function downloadFile(url: string, dest: string, onProgress?: (p: Progress) => void, headers?: Record<string, string>, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     let out: fs.WriteStream | null = null;
-    openUrl(url, headers || {}, 5, 20000, signal).then(async (res) => {
+    openUrl(url, headers || {}, 5, 120000, signal).then(async (res) => {
       const total = Number(res.headers['content-length'] || 0);
       let received = 0;
       try {
