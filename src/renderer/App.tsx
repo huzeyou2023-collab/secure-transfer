@@ -10,7 +10,6 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { CountdownDialog } from './components/CountdownDialog';
 import { UpdateDialog, type UpdateInfoLike } from './components/UpdateDialog';
 import { IntroOverlay } from './components/IntroOverlay';
-import { EncSetupModal } from './components/EncSetupModal';
 import { applyAppearance, drawDisplayIcon, normalizeAppearance } from './appearance';
 import { setAmbientInfo } from './shadowfx';
 import { installRipple } from './ripple';
@@ -100,9 +99,6 @@ export default function App() {
   const [showAddFriend, setShowAddFriend] = useState(false);
   const [showRequests, setShowRequests] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
-  /** 首次介绍页跳过后弹出「是否设置密钥」 */
-  const [showEncSetup, setShowEncSetup] = useState(false);
-  const [hasEncSecret, setHasEncSecret] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Contact | null>(null);
   /** 选中尚未通过好友申请的局域网设备：弹「发送好友申请」提示，不进入聊天界面 */
   const [reqTarget, setReqTarget] = useState<Contact | null>(null);
@@ -193,7 +189,6 @@ export default function App() {
       setRuntime({ version: r.version || '', isPortable: !!r.isPortable });
       setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
       setShowIntro(!r.settings?.onboardingDone);
-      setHasEncSecret(!!r.settings?.hasEncSecret);
     }).finally(() => { document.documentElement.dataset.boot = '1'; });
     const loadNet = () => {
       api.getNetworkInfo().then((n: NetworkInfo) => setNet(n)).catch(() => { /* 忽略 */ });
@@ -524,7 +519,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v6.3.1.1'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.0.0.0'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -625,21 +620,9 @@ export default function App() {
           onDone={() => {
             setShowIntro(false);
             window.api.setSettings({ onboardingDone: true });
-            // 首次介绍页跳过后：还没设置密钥就弹「是否设置密钥」
-            if (!hasEncSecret) setShowEncSetup(true);
           }}
         />
       )}
-      <EncSetupModal
-        open={showEncSetup}
-        onClose={() => {
-          setShowEncSetup(false);
-          // 保存密钥后同步状态（避免再次弹出）
-          (window.api as any).getSettings?.().then((s: any) => {
-            if (s) setHasEncSecret(!!s.hasEncSecret);
-          }).catch(() => { /* 忽略 */ });
-        }}
-      />
       {/* 界面模式切换后的一次性提示：只剩「关闭」 */}
       <CountdownDialog
         open={!!notice}

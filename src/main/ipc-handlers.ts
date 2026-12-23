@@ -12,22 +12,21 @@ interface SettingsApi {
   isPortable: boolean;
   getSettings: () => {
     autoStart: boolean; minimizeToTray: boolean; appearance: any; sendKey: SendKeyMode;
-    encStrength: Strength; encSecret: string; textChannel: number; onboardingDone: boolean;
+    encStrength: Strength; textChannel: number; onboardingDone: boolean;
     darkNoticeOff: boolean;
   };
   getCryptoInfo: () => { strength: Strength; hasCustomKey: boolean };
   setSettings: (s: Partial<{
     autoStart: boolean; minimizeToTray: boolean; appearance: any; sendKey: SendKeyMode;
-    encStrength: Strength; encSecret: string; textChannel: number; onboardingDone: boolean;
+    encStrength: Strength; textChannel: number; onboardingDone: boolean;
     darkNoticeOff: boolean;
   }>) => any;
-  setEncryption: (strength: Strength, password: string | null, oldPassword?: string) => any;
+  setEncryption: (strength: Strength, password?: string | null, oldPassword?: string) => any;
 }
 
-/** 返回给渲染层的设置：自定义密钥种子不落地到界面 */
+/** 返回给渲染层的设置（不再有本机全局密钥；保留 hasEncSecret=false 兼容旧界面字段） */
 function publicSettings(s: ReturnType<SettingsApi['getSettings']>) {
-  const { encSecret, ...rest } = s;
-  return { ...rest, hasEncSecret: !!encSecret };
+  return { ...s, hasEncSecret: false };
 }
 
 /** 渲染层不允许直接改加密字段与界面模式字段（必须走 set-encryption / set-mode，便于界面做二次确认） */
@@ -118,9 +117,8 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
     return { success: true };
   });
 
-  ipcMain.handle('respond-friend-request', (_e, id: string, accepted: boolean) => {
-    peers.respondFriendRequest(id, !!accepted);
-    return { success: true };
+  ipcMain.handle('respond-friend-request', (_e, id: string, accepted: boolean, key?: string) => {
+    return peers.respondFriendRequest(id, !!accepted, key);
   });
 
   ipcMain.handle('send-text', (_e, peerId: string, text: string) => {

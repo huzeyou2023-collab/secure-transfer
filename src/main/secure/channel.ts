@@ -54,12 +54,8 @@ interface PeerInfo {
 
 export interface HandshakeOptions {
   strength: Strength;
-  /** 自定义密钥材料（null = 使用默认 ECDH 派生）；仅作兜底，优先用 pskSeeds */
-  psk: Buffer | null;
-  /** 候选密钥种子（PBKDF2 结果），协商换强度时按新强度重新派生；null = 无密钥 */
-  pskSeeds?: (Buffer | null)[];
-  /** 允许跟随对端协商强度与密钥状态（v6.1.3.0+ 双方生效） */
-  negotiate?: boolean;
+  /** 候选共享密钥种子（PBKDF2 结果，null = 无密钥），按顺序尝试；默认仅无密钥 */
+  candidates?: (Buffer | null)[];
 }
 
 export interface HandshakeResult {
@@ -71,7 +67,7 @@ export interface HandshakeResult {
   hasPsk: boolean;
 }
 
-const PROTO_VERSION = 5;
+const PROTO_VERSION = 7;
 
 export function generateIdentity(): IdentityKey {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('x25519');
@@ -293,7 +289,7 @@ export class SecureChannel extends EventEmitter {
   }
 }
 
-/** 客户端：对服务端发起加密握手 */
+/** 客户端：对服务端发起加密握手（共享密钥按候选顺序尝试，null = 无密钥） */
 export async function clientHandshake(
   socket: net.Socket,
   identity: IdentityKey,
@@ -301,19 +297,10 @@ export async function clientHandshake(
   opts: HandshakeOptions,
 ): Promise<HandshakeResult> {
   let strength = normalizeStrength(opts.strength);
-  // psk 种子候选队列：好友单独密钥 → 全局密钥 → 默认（无密钥）。协商换强度时按新强度重新派生
-  const seeds: (Buffer | null)[] = [];
-  const seen = new Set<string>();
-  const push = (s: Buffer | null) => {
-    const tag = s ? s.toString('base64') : '<plain>';
-    if (!seen.has(tag)) { seen.add(tag); seeds.push(s); }
-  };
-  if (opts.pskSeeds && opts.pskSeeds.length) for (const s of opts.pskSeeds) push(s);
-  if (opts.negotiate !== false) push(null);
-  if (!seeds.length) push(null);
-  const maxTries = Math.max(3, seeds.length);
+  const candidates: (Buffer | null)[] = opts.candidates?.length ? [...opts.candidates] : [null];
+  const maxTries = candidates.length + 4;
 
-  let epk = crypto.generateKeyPairSync('x25519');
+  const epk = crypto.generateKeyPairSync('x25519');
   const mkH1 = (s: Strength, p: Buffer | null) => {
     const epPub = epk.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
     return {
@@ -329,37 +316,43 @@ export async function clientHandshake(
     };
   };
 
+  let seedIdx = 0;
   for (let attempt = 0; attempt < maxTries; attempt++) {
-    const seed = seeds[0];
+    const seed = candidates[seedIdx] ?? null;
     const psk = seed ? pskMaterial(seed, strength) : null;
     writeRawFrame(socket, Buffer.from(JSON.stringify(mkH1(strength, psk)), 'utf-8'));
 
     const h2aFrame = await readRawFrame(socket);
     const h2a = JSON.parse(h2aFrame.toString('utf-8'));
-    if (h2a.v !== PROTO_VERSION) throw new Error('对方版本过旧，请双方都升级到 v6.1.5.0 或更高版本');
-    // 对端要求按它的配置重新协商（以被连接方为准）：强度取其值、密钥状态换候选
+    if (h2a.v !== PROTO_VERSION) throw new Error('对方版本过旧，请双方都升级到 v7.0.0.0 或更高版本');
+    // 对端要求按它的配置重新协商：强度取其值；密钥状态不符时切换到匹配的候选
     if (h2a.code === 'NEGO') {
       strength = normalizeStrength(h2a.s);
       const wantPsk = !!h2a.k;
-      seeds.shift();
-      if (!seeds.length) push(null);
-      if (wantPsk && seeds[0] === null) {
-        throw new Error('密钥不一致：对方设置了自定义密钥，请在本机「添加好友」里填入对方相同的密钥');
+      if (wantPsk === !!seed) {
+        if (attempt >= maxTries - 1) throw new Error('加密配置协商失败，请检查双方加密强度设置');
+        continue;
       }
-      if (attempt < maxTries - 1) continue;
-      throw new Error('加密配置协商失败，请检查双方密钥与强度设置');
+      const next = candidates.findIndex((s, i) => i !== seedIdx && !!s === wantPsk);
+      if (next < 0) {
+        throw new Error(wantPsk
+          ? '连接密钥不一致：对方为该好友设置了密钥，请填写相同的连接密钥'
+          : '连接密钥不一致：对方未设置该密钥，请将密钥留空');
+      }
+      seedIdx = next;
+      if (attempt >= maxTries - 1) throw new Error('加密配置协商失败，请检查双方加密强度设置');
+      continue;
     }
     if (h2a.err) throw new Error(String(h2a.err));
 
     const peerStrength = normalizeStrength(h2a.s);
     if (peerStrength !== strength) {
-      throw new Error(`加密强度不一致：本机 ${strength} 位，对方 ${peerStrength} 位，请在设置中调成一致`);
+      throw new Error(`加密强度不一致：本机 ${strength} 位，对方 ${peerStrength} 位`);
     }
-    const peerHasPsk = !!h2a.k;
-    if (peerHasPsk !== !!psk) {
+    if (!!h2a.k !== !!psk) {
       throw new Error(psk
-        ? '对方没有设置自定义密钥，请对方在设置中填入相同密钥，或本机留空'
-        : '对方设置了自定义密钥，请在本机「添加好友」里填入相同密钥');
+        ? '连接密钥不一致：对方未设置该密钥，请将密钥留空'
+        : '连接密钥不一致：对方设置了密钥，请填写相同的连接密钥');
     }
 
     const epPriv = epk.privateKey;
@@ -373,7 +366,9 @@ export async function clientHandshake(
     try {
       h2 = JSON.parse(openLayers(kCs, 0, h2bFrame, 'hs').toString('utf-8'));
     } catch {
-      throw new Error('密钥不一致：双方自定义密钥不同，请确认两端填写完全相同的密钥');
+      throw new Error(psk
+        ? '连接密钥不一致：对方设置的密钥与本机填写的不一致'
+        : '握手失败：默认加密协商异常');
     }
     const channel = new SecureChannel(socket, { send: kCs, recv: kSc }, {
       sendMat: k.matCs, recvMat: k.matSc, seedSend: k.seedCs, seedRecv: k.seedSc, strength,
@@ -389,7 +384,7 @@ export async function clientHandshake(
       hasPsk: !!psk,
     };
   }
-  throw new Error('加密配置协商失败，请检查双方密钥与强度设置');
+  throw new Error('加密配置协商失败，请检查双方加密强度设置');
 }
 
 /** 服务端：接受一个连接并完成加密握手，book 由服务端生成（每次会话不同） */
@@ -398,7 +393,7 @@ export async function serverHandshake(
   identity: IdentityKey,
   self: PeerInfo,
   book: HaoMiBook,
-  opts: HandshakeOptions,
+  opts: { strength: Strength },
   pskForPeer: (peerId: string) => Buffer | null,
 ): Promise<HandshakeResult> {
   const strength = normalizeStrength(opts.strength);
@@ -408,26 +403,29 @@ export async function serverHandshake(
     } catch {}
   };
 
-  // 以被连接方（本机）配置为准：客户端强度/密钥状态不一致时发 NEGO，让其按本机配置重发 H1
+  // 以服务端配置为准：强度或密钥状态不一致时发 NEGO，让客户端按本端要求重发 H1
   let h1: any;
   let psk: Buffer | null = null;
+  let matched = false;
   for (let attempt = 0; attempt < 4; attempt++) {
     const h1Frame = await readRawFrame(socket);
     h1 = JSON.parse(h1Frame.toString('utf-8'));
     if (h1.v !== PROTO_VERSION) {
-      reply({ err: '对方版本不匹配，请升级到 v6.1.5.0 或更高' });
+      reply({ err: '对方版本不匹配，请升级到 v7.0.0.0 或更高' });
       throw new Error('对方版本过旧，无法建立加密通道');
     }
     const clientStrength = normalizeStrength(h1.s);
-    psk = pskForPeer(String(h1.id || ''));
-    if (clientStrength !== strength || !!h1.k !== !!psk) {
-      reply({ code: 'NEGO', k: psk ? 1 : 0, err: '加密配置不一致，正在按被连接方配置重新协商（需要 v6.1.5.0 或更高版本）' });
+    const expected = pskForPeer(String(h1.id || ''));
+    if (clientStrength !== strength || !!h1.k !== !!expected) {
+      reply({ code: 'NEGO', k: expected ? 1 : 0, err: '加密配置不一致，正在重新协商（需要 v7.0.0.0 或更高版本）' });
       continue;
     }
+    psk = expected;
+    matched = true;
     break;
   }
-  if (normalizeStrength(h1.s) !== strength || !!h1.k !== !!psk) {
-    throw new Error('加密配置协商失败：对方客户端过旧，或密钥/强度确实不一致');
+  if (!matched) {
+    throw new Error('加密配置协商失败：对方客户端过旧，或连接密钥/强度不一致');
   }
 
   const epk = crypto.generateKeyPairSync('x25519');
@@ -464,7 +462,7 @@ export async function serverHandshake(
     channel.once('error', (e: { message?: string }) => { clearTimeout(timer); reject(e); });
   }).catch((e: Error) => {
     channel.destroy();
-    throw new Error(e?.message === '握手超时' ? '握手超时：对方未响应' : '握手失败：自定义密钥不一致或连接异常');
+    throw new Error(e?.message === '握手超时' ? '握手超时：对方未响应' : '握手失败：连接密钥不一致或连接异常');
   });
 
   return {

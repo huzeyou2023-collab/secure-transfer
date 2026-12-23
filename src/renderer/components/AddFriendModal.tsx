@@ -14,7 +14,7 @@ function strengthText(v?: EncryptionStrength): string {
   return v <= 256 ? `${v} 位 · 单层 AES-${v}-GCM（AES-NI）` : `${v} 位 · ${v / 256} × AES-256-GCM 级联`;
 }
 
-/** 添加好友弹窗：ID → 端口 → 强度 → 密钥（密钥留空使用默认密钥） */
+/** 添加好友弹窗：ID → 端口 → 强度 → 可选连接密钥（双方共用的双向密钥） */
 export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
   const [host, setHost] = useState('');
   const [port, setPort] = useState('42815');
@@ -22,7 +22,7 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
   const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<{ text: string; ok?: boolean } | null>(null);
-  const [crypto, setCrypto] = useState<{ strength?: EncryptionStrength; hasCustomKey?: boolean }>({});
+  const [crypto, setCrypto] = useState<{ strength?: EncryptionStrength }>({});
   const [strength, setStrength] = useState<EncryptionStrength>(256);
 
   useEffect(() => {
@@ -75,7 +75,7 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
     <div className="modal-mask" onClick={() => { if (!busy) onClose(); }} role="dialog" aria-modal="true">
       <div className="modal-card add-friend-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-title">添加好友</div>
-        <div className="modal-desc">依次填写对方 ID、端口、强度与密钥；密钥留空即使用默认密钥。</div>
+        <div className="modal-desc">依次填写对方 ID、端口、强度与密钥；密钥为本次好友连接的可选共享密钥，设置后对方同意时必须输入相同密钥，留空则直接使用默认加密。</div>
 
         <div className="modal-field">
           <label htmlFor="af-host">ID</label>
@@ -119,7 +119,7 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
         </div>
 
         <div className="modal-field">
-          <label htmlFor="af-key">密钥（可选）</label>
+          <label htmlFor="af-key">连接密钥（可选）</label>
           <div className="key-input-row">
             <input
               id="af-key"
@@ -128,7 +128,7 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
               value={key}
               spellCheck={false}
               autoComplete="off"
-              placeholder={crypto.hasCustomKey ? '对方设置了密钥就填对方的；留空 = 本机全局密钥' : '对方设置了密钥就填对方的；留空 = 默认密钥（推荐）'}
+              placeholder="可留空；填写后对方同意申请时需输入相同密钥"
               onChange={(e) => setKey(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
             />
@@ -140,9 +140,8 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
 
         <div className="modal-hint">
           本机加密强度：{strengthText(crypto.strength)}
-          {crypto.hasCustomKey ? ' · 已启用全局密钥' : ''}
           <br />
-          以被连接方配置为准：对方设置了密钥就在上面填入对方密钥、并选对方的强度；双方强度不同时自动按对方协商适配；密钥只以哈希形式保存在本机。
+          连接密钥按好友关系双向共用：你填写后，对方同意申请时必须输入相同密钥；对方发来的申请带密钥时，你同意时也要输入相同密钥；双方都留空则直接使用默认加密。密钥只以哈希形式保存在本机。
         </div>
 
         {err && <div className={`modal-err ${err.ok ? 'ok' : ''}`}>{err.text}</div>}

@@ -153,12 +153,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [encStrength, setEncStrength] = useState<EncryptionStrength>(DEFAULT_ENCRYPTION_STRENGTH);
   const [textChannel, setTextChannel] = useState(100);
   const [tcCountdown, setTcCountdown] = useState(0);
-  const [hasEncSecret, setHasEncSecret] = useState(false);
-  const [keyInput, setKeyInput] = useState('');
-  const [keyVisible, setKeyVisible] = useState(false);
-  const [oldKeyInput, setOldKeyInput] = useState('');
-  const [oldKeyVisible, setOldKeyVisible] = useState(false);
-  const [encConfirm, setEncConfirm] = useState<null | { kind: 'strength'; strength: EncryptionStrength } | { kind: 'key' } | { kind: 'clear' }>(null);
+  const [encConfirm, setEncConfirm] = useState<null | { kind: 'strength'; strength: EncryptionStrength }>(null);
   const [encErr, setEncErr] = useState('');
   const [encBusy, setEncBusy] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -229,7 +224,6 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
       const channel = typeof r.settings?.textChannel === 'number' ? r.settings.textChannel : 100;
       tcSaved.current = channel;
       setTextChannel(channel);
-      setHasEncSecret(!!r.settings?.hasEncSecret);
       const appearance = normalizeAppearance(r.settings?.appearance);
       apRef.current = appearance;
       setAp(appearance);
@@ -461,20 +455,17 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
     setResetConfirm(false);
   };
 
-  /** 应用加密设置（强度 / 密钥）：修改或清除密钥必须验证旧密钥 */
-  const applyEncryption = async (strength: EncryptionStrength, password: string | null, oldPassword?: string) => {
+  /** 应用加密强度（连接密钥在添加好友时按好友关系设置） */
+  const applyEncryption = async (strength: EncryptionStrength) => {
     setEncBusy(true);
     setEncErr('');
     try {
-      const r = await (window as any).api.setEncryption(strength, password, oldPassword);
+      const r = await (window as any).api.setEncryption(strength, null);
       if (!r?.success) {
         setEncErr(r?.error || '保存失败');
         return;
       }
       setEncStrength(r.settings?.encStrength || strength);
-      setHasEncSecret(!!r.settings?.hasEncSecret);
-      if (password !== null) setKeyInput('');
-      setOldKeyInput('');
     } finally {
       setEncBusy(false);
       setEncConfirm(null);
@@ -485,28 +476,6 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
     if (v === encStrength) return;
     setEncErr('');
     setEncConfirm({ kind: 'strength', strength: v });
-  };
-
-  const requestSaveKey = () => {
-    if (!keyInput.trim()) {
-      setEncErr('请先输入新密钥');
-      return;
-    }
-    if (hasEncSecret && !oldKeyInput.trim()) {
-      setEncErr('修改密钥必须先输入旧密钥');
-      return;
-    }
-    setEncErr('');
-    setEncConfirm({ kind: 'key' });
-  };
-
-  const requestClearKey = () => {
-    if (hasEncSecret && !oldKeyInput.trim()) {
-      setEncErr('清除密钥必须先输入旧密钥');
-      return;
-    }
-    setEncErr('');
-    setEncConfirm({ kind: 'clear' });
   };
 
   const title = TABS.find((t) => t.id === tab)?.label || '设置';
@@ -530,7 +499,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v6.3.1.1'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.0.0.0'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -779,76 +748,22 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 )}
 
-                <div className="settings-section-title">加密密钥（可选）</div>
-                <div className="settings-field">
-                  <label className="settings-label">
-                    自定义密钥
-                    <span className="settings-value">{hasEncSecret ? '已启用' : '未设置（默认密钥）'}</span>
-                  </label>
-                  {hasEncSecret && (
-                    <div className="key-input-row" style={{ marginBottom: 8 }}>
-                      <input
-                        className="form-control"
-                        type={oldKeyVisible ? 'text' : 'password'}
-                        value={oldKeyInput}
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="修改或清除密钥前：输入当前旧密钥"
-                        onChange={(e) => setOldKeyInput(e.target.value)}
-                      />
-                      <button className="btn btn-sm glass-btn" onClick={() => setOldKeyVisible((v) => !v)}>
-                        {oldKeyVisible ? '隐藏' : '显示'}
-                      </button>
-                    </div>
-                  )}
-                  <div className="key-input-row">
-                    <input
-                      className="form-control"
-                      type={keyVisible ? 'text' : 'password'}
-                      value={keyInput}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder={hasEncSecret ? '已设置；输入新密钥可替换' : '未填写则使用默认密钥（ECDH 自动协商）'}
-                      onChange={(e) => setKeyInput(e.target.value)}
-                    />
-                    <button className="btn btn-sm glass-btn" onClick={() => setKeyVisible((v) => !v)}>
-                      {keyVisible ? '隐藏' : '显示'}
-                    </button>
-                  </div>
-                  <div className="settings-btn-row">
-                    <button className="btn btn-sm btn-primary" onClick={requestSaveKey} disabled={encBusy || !keyInput.trim()}>
-                      保存密钥
-                    </button>
-                    {hasEncSecret && (
-                      <button className="btn btn-sm glass-btn" onClick={requestClearKey} disabled={encBusy}>
-                        清除密钥
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <div className="settings-section-title">连接密钥</div>
                 <div className="settings-hint">
-                  密钥按当前加密强度经 PBKDF2-SHA512（21 万轮）派生，本机只保存哈希、不保存明文；与对方填入完全相同的密钥才能连接。
-                  修改或清除已设置的密钥，必须先输入旧密钥验证。
-                  连接时以<b>被连接方</b>配置为准：对方设置了密钥，就在添加好友时填对方的密钥并选对方的强度。
+                  不再在设置中填写本机个人密钥。添加好友时可选择填写一个连接密钥，该密钥由这段好友关系双向共用：对方同意申请时必须输入相同密钥才能建立连接；对方发来的申请带密钥时，你同意时也要输入相同密钥；双方都留空则直接使用默认加密。
                 </div>
                 {encErr && <div className="add-err">{encErr}</div>}
 
                 <ConfirmDialog
                   open={!!encConfirm}
-                  title={encConfirm?.kind === 'clear' ? '清除自定义密钥？' : encConfirm?.kind === 'key' ? '设置自定义密钥？' : '修改加密强度？'}
-                  description={encConfirm?.kind === 'strength'
-                    ? `将把加密强度改为 ${encConfirm.strength} 位。以被连接方配置为准：连接时按对方强度自动协商；已连接的会话在下次重连时生效。`
-                    : encConfirm?.kind === 'clear'
-                      ? '清除后将回到默认密钥（ECDH 自动协商）。若对方仍在使用自定义密钥，将无法连接。'
-                      : `将使用你输入的密钥，按当前 ${encStrength} 位强度派生新密钥。必须与对方填入相同的密钥，否则无法连接。`}
-                  confirmText={encConfirm?.kind === 'clear' ? '清除' : '确定'}
-                  danger={encConfirm?.kind === 'clear'}
+                  title="修改加密强度？"
+                  description={encConfirm
+                    ? `将把加密强度改为 ${encConfirm.strength} 位。已连接的会话在下次重连时生效，双方强度不同时会自动协商。`
+                    : ''}
+                  confirmText="确定"
                   onCancel={() => setEncConfirm(null)}
                   onConfirm={() => {
-                    if (!encConfirm) return;
-                    if (encConfirm.kind === 'strength') void applyEncryption(encConfirm.strength, null);
-                    else if (encConfirm.kind === 'key') void applyEncryption(encStrength, keyInput, oldKeyInput);
-                    else void applyEncryption(encStrength, '', oldKeyInput);
+                    if (encConfirm) void applyEncryption(encConfirm.strength);
                   }}
                 />
               </>
@@ -913,7 +828,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
                   <div className="settings-hint-inline">
-                    当前 {runtime.version || 'v6.3.1.7'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
+                    当前 {runtime.version || 'v7.0.0.0'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
                   </div>
                 </div>
 
@@ -977,7 +892,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                       <button className="btn btn-sm glass-btn" onClick={() => setResetConfirm(false)}>取消</button>
                     </div>
                   )}
-                  <div className="settings-hint-inline">包含「恢复默认外观」及简易模式主题设置；不会删除好友和聊天记录。加密强度与自定义密钥不会被重置（需在「加密」页单独修改）。</div>
+                  <div className="settings-hint-inline">包含「恢复默认外观」及简易模式主题设置；不会删除好友和聊天记录。加密强度不会被重置（需在「加密」页单独修改）。</div>
                 </div>
               </>
             )}
@@ -992,7 +907,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.3.1.7'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.0.0.0'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>

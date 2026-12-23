@@ -12,7 +12,7 @@ import { VideoThumb } from './components/VideoThumb';
 import { CountdownDialog } from './components/CountdownDialog';
 import { UpdateDialog, type UpdateInfoLike } from './components/UpdateDialog';
 import { LiteSettings } from './components/LiteSettings';
-import type { Contact, ChatMessage, FileProgress, EncryptionStrength, SendKeyMode, NetworkInfo } from './types';
+import type { Contact, ChatMessage, FileProgress, EncryptionStrength, SendKeyMode, NetworkInfo, FriendRequest } from './types';
 import { ENCRYPTION_STRENGTHS, DEFAULT_ENCRYPTION_STRENGTH } from './types';
 import './lite.css';
 import { applyLiteTheme, drawLiteIcon } from './lite-theme';
@@ -783,6 +783,9 @@ function LiteApp() {
   const [addStrength, setAddStrength] = useState<EncryptionStrength>(DEFAULT_ENCRYPTION_STRENGTH);
   const [addErr, setAddErr] = useState('');
   const [reqOpen, setReqOpen] = useState(false);
+  const [reqKeyFor, setReqKeyFor] = useState<FriendRequest | null>(null);
+  const [reqKeyInput, setReqKeyInput] = useState('');
+  const [reqKeyErr, setReqKeyErr] = useState('');
   const [gate, setGate] = useState<Contact | null>(null);
   const [gateSent, setGateSent] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Contact | null>(null);
@@ -882,6 +885,22 @@ function LiteApp() {
     setHost('');
     setKey('');
     if (r.pending) alert('好友申请已发送，等待对方同意');
+  };
+
+  const acceptReq = async (r: FriendRequest) => {
+    setReqKeyErr('');
+    const res = await respond(r.id, true);
+    if (res?.success === false) alert(res.error || '操作失败');
+  };
+
+  const confirmReqKey = async () => {
+    if (!reqKeyFor) return;
+    if (!reqKeyInput.trim()) { setReqKeyErr('请输入对方设置的连接密钥'); return; }
+    setReqKeyErr('');
+    const res = await respond(reqKeyFor.id, true, reqKeyInput);
+    if (res?.success === false) { setReqKeyErr(res.error || '操作失败'); return; }
+    setReqKeyFor(null);
+    setReqKeyInput('');
   };
 
   const applyMode = async () => {
@@ -1008,7 +1027,7 @@ function LiteApp() {
         </div>
         <div className="side-actions">
           <button className="lite-btn" onClick={() => { setAddErr(''); setAddOpen(true); }}>添加好友</button>
-          <button className="lite-btn" onClick={() => setReqOpen(true)}>申请{requests.length ? `（${requests.length}）` : ''}</button>
+          <button className="lite-btn" onClick={() => { setReqOpen(true); setReqKeyFor(null); setReqKeyInput(''); setReqKeyErr(''); }}>申请{requests.length ? `（${requests.length}）` : ''}</button>
           <button className="lite-btn" onClick={() => setView((v) => (v === 'settings' ? 'chat' : 'settings'))}>设置</button>
         </div>
         <div className="side-list">
@@ -1084,7 +1103,7 @@ function LiteApp() {
             <div className="cd-title">添加好友</div>
             <div className="lite-row"><label>地址</label><input className="lite-input flex1" value={host} onChange={(e) => setHost(e.target.value)} placeholder="对方 IP 或主机名" /></div>
             <div className="lite-row"><label>端口</label><input className="lite-input" value={port} onChange={(e) => setPort(e.target.value)} /></div>
-            <div className="lite-row"><label>密钥</label><input className="lite-input flex1" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="对方设置了自定义密钥时填写" /></div>
+            <div className="lite-row"><label>密钥（可选）</label><input className="lite-input flex1" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="可留空；填写后对方同意申请时需输入相同密钥" /></div>
             <div className="lite-row">
               <label>加密强度</label>
               <select value={addStrength} onChange={(e) => setAddStrength(Number(e.target.value) as EncryptionStrength)}>
@@ -1100,20 +1119,57 @@ function LiteApp() {
         </div>
       )}
 
-      {/* 好友申请列表 */}
+      {/* 好友申请列表：带密钥的申请需先输入相同密钥才能同意 */}
       {reqOpen && (
-        <div className="cd-mask" onClick={() => setReqOpen(false)}>
+        <div className="cd-mask" onClick={() => { setReqOpen(false); setReqKeyFor(null); setReqKeyErr(''); }}>
           <div className="cd-card" onClick={(e) => e.stopPropagation()}>
-            <div className="cd-title">好友申请</div>
-            {requests.length === 0 && <div className="cd-desc">暂无申请</div>}
-            {requests.map((r) => (
-              <div className="lite-row" key={r.id}>
-                <span className="flex1">{r.name}（{r.host}:{r.port}）</span>
-                <button className="lite-btn primary" onClick={() => void respond(r.id, true)}>同意</button>
-                <button className="lite-btn" onClick={() => void respond(r.id, false)}>拒绝</button>
-              </div>
-            ))}
-            <div className="cd-actions"><button className="cd-btn" onClick={() => setReqOpen(false)}>关闭</button></div>
+            {reqKeyFor ? (
+              <>
+                <div className="cd-title">输入连接密钥</div>
+                <div className="cd-desc">「{reqKeyFor.name}」的好友申请设置了连接密钥，请输入与对方相同的密钥后才能同意并建立连接。</div>
+                <div className="lite-row">
+                  <label>连接密钥</label>
+                  <input
+                    className="lite-input flex1"
+                    type="password"
+                    value={reqKeyInput}
+                    autoFocus
+                    onChange={(e) => setReqKeyInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') void confirmReqKey(); }}
+                    placeholder="输入对方设置的连接密钥"
+                  />
+                </div>
+                {reqKeyErr && <div className="err">{reqKeyErr}</div>}
+                <div className="cd-actions">
+                  <button className="cd-btn" onClick={() => { setReqKeyFor(null); setReqKeyInput(''); setReqKeyErr(''); }}>取消</button>
+                  <button className="cd-btn primary" onClick={() => void confirmReqKey()} disabled={!reqKeyInput.trim()}>同意并连接</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="cd-title">好友申请</div>
+                {requests.length === 0 && <div className="cd-desc">暂无申请</div>}
+                {requests.map((r) => (
+                  <div className="lite-row" key={r.id}>
+                    <span className="flex1">{r.name}（{r.host}:{r.port}）{r.keyRequired ? ' · 需要连接密钥' : ''}</span>
+                    <button
+                      className="lite-btn primary"
+                      onClick={() => {
+                        if (r.keyRequired) {
+                          setReqKeyFor(r);
+                          setReqKeyInput('');
+                          setReqKeyErr('');
+                        } else {
+                          void acceptReq(r);
+                        }
+                      }}
+                    >同意</button>
+                    <button className="lite-btn" onClick={() => void respond(r.id, false)}>拒绝</button>
+                  </div>
+                ))}
+                <div className="cd-actions"><button className="cd-btn" onClick={() => setReqOpen(false)}>关闭</button></div>
+              </>
+            )}
           </div>
         </div>
       )}

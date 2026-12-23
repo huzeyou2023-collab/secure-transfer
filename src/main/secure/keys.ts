@@ -65,6 +65,11 @@ export function pskMaterial(seed: Buffer, strength: Strength): Buffer {
   return hkdf(seed, PROTO, `psk|${strength}`, strength / 8);
 }
 
+/** 共享密钥种子 → 校验值（仅用于好友申请时确认双方填写的是同一密钥） */
+export function pskVerifier(seed: Buffer): string {
+  return crypto.createHmac('sha256', seed).update(`${PROTO}|key-verify`).digest('base64');
+}
+
 function layerNonce(counter: number, layer: number): Buffer {
   const n = Buffer.alloc(12);
   n.writeUInt32BE(counter >>> 0, 4);

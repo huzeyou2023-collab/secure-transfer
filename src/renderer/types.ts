@@ -10,7 +10,7 @@ export interface Contact {
   friend?: boolean;
   lan?: boolean;
   fp?: string;
-  /** 该好友是否单独设置了自定义密钥 */
+  /** 该好友是否设置了双向连接密钥 */
   hasCustomKey?: boolean;
   /** 当前会话实际使用的加密强度（位） */
   strength?: EncryptionStrength;
@@ -87,6 +87,8 @@ export interface FriendRequest {
   name: string;
   host: string;
   port: number;
+  /** 对方发来的申请设置了连接密钥，同意时必须输入相同密钥 */
+  keyRequired?: boolean;
 }
 
 declare global {
@@ -110,7 +112,7 @@ declare global {
       getTransfers(): Promise<FileProgress[]>;
       selectFiles(): Promise<string[]>;
       getPathForFile(file: File): string;
-      respondFriendRequest(id: string, accepted: boolean): Promise<any>;
+      respondFriendRequest(id: string, accepted: boolean, key?: string): Promise<{ success: boolean; error?: string }>;
       openDownloads(): Promise<any>;
       getCacheInfo(): Promise<{ path: string; size: number }>;
       clearCache(): Promise<{ success: boolean; path?: string; size?: number; error?: string }>;

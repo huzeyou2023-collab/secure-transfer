@@ -7,8 +7,7 @@ import { DiscoveryService } from './discovery/discovery-service';
 import { Store } from './secure/store';
 import { PeerManager } from './secure/session';
 import { registerIpcHandlers } from './ipc-handlers';
-import { DEFAULT_STRENGTH, Strength, normalizeStrength, pskSeedFromPassword } from './secure/keys';
-import { cryptSecret, decryptSecret } from './util';
+import { DEFAULT_STRENGTH, Strength, normalizeStrength } from './secure/keys';
 import { checkUpdate, installUpdate, installFullUi, type UpdateInfo, type Progress } from './updater';
 import { scheduledDark, sunTimes, type DaySchedule } from './theme-time';
 import { locateByIp } from './geo';
@@ -19,7 +18,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v6.3.1.7'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v7.0.0.0'; }
 })();
 
 interface AppearanceSettings {
@@ -73,8 +72,6 @@ interface AppSettings {
   sendKey: SendKeyMode;
   /** 加密强度（位）：64/128/192/256/512/1024，默认 256 */
   encStrength: Strength;
-  /** 自定义密钥种子（PBKDF2-SHA512 结果 base64，空串 = 使用默认 ECDH 派生密钥）。落盘时经 safeStorage 加密 */
-  encSecret: string;
   /** 文字通道位置：0 = 与文件同一通道，1..100 = 独立加密通道 */
   textChannel: number;
   /** 首次启动简介页是否已跳过 */
@@ -132,7 +129,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   physics: DEFAULT_PHYSICS,
   sendKey: 'enter',
   encStrength: DEFAULT_STRENGTH,
-  encSecret: '',
   textChannel: 100,
   onboardingDone: false,
   darkNoticeOff: false,
@@ -517,13 +513,13 @@ function readSettings(): AppSettings {
   merged.physics = { ...DEFAULT_PHYSICS, ...(merged.physics || {}) };
   merged.simpleTheme = ['dark', 'system', 'time'].includes(merged.simpleTheme as string) ? merged.simpleTheme : 'light';
   merged.simpleSchedule = { ...DEFAULT_SETTINGS.simpleSchedule, ...(merged.simpleSchedule || {}) };
-  // 密钥种子落盘时已加密，读出时解密（兼容旧版明文）
-  merged.encSecret = decryptSecret(merged.encSecret);
+  // 旧版本机全局密钥已废弃，读取时直接丢弃
+  delete (merged as any).encSecret;
   return merged;
 }
 
 function writeSettings(s: AppSettings): void {
-  store.writeJson('settings.json', { ...s, encSecret: cryptSecret(s.encSecret) });
+  store.writeJson('settings.json', s);
 }
 
 function applyAutoStart(on: boolean): void {
@@ -901,32 +897,17 @@ async function bootstrap(): Promise<void> {
       if (next.minimizeToTray && !isPortable && !tray) createTray();
       if (!next.minimizeToTray && tray) { tray.destroy(); tray = null; }
       // 加密配置变化：立即用于后续所有连接（已建立的会话保持原密钥，重连后生效）
-      if (next.encStrength !== prev.encStrength || next.encSecret !== prev.encSecret) {
-        peers.setCryptoConfig({ strength: next.encStrength, pskSeed: next.encSecret });
+      if (next.encStrength !== prev.encStrength) {
+        peers.setCryptoConfig({ strength: next.encStrength });
       }
       if (next.textChannel !== prev.textChannel) peers.setTextChannel(next.textChannel);
       return next;
     },
-    /** 设置加密强度 / 自定义密钥（password 为 null 表示不改动，空串表示清除）
-     *  修改或清除密钥时必须先验证旧密钥：oldPassword 派生的种子须与当前存的一致 */
-    setEncryption: (strength: Strength, password: string | null, oldPassword?: string) => {
-      const prev = readSettings();
-      const next: AppSettings = { ...prev, encStrength: normalizeStrength(strength) };
-      if (password !== null) {
-        const changing = !!prev.encSecret;
-        // 已有密钥时，替换或清除都必须验证旧密钥
-        if (changing) {
-          const oldSeed = (oldPassword && oldPassword.trim())
-            ? pskSeedFromPassword(oldPassword.trim()).toString('base64')
-            : '';
-          if (oldSeed !== prev.encSecret) {
-            throw new Error('旧密钥不正确，无法修改');
-          }
-        }
-        next.encSecret = password.trim() ? pskSeedFromPassword(password.trim()).toString('base64') : '';
-      }
+    /** 设置全局加密强度（连接密钥在添加好友时按好友关系设置） */
+    setEncryption: (strength: Strength) => {
+      const next: AppSettings = { ...readSettings(), encStrength: normalizeStrength(strength) };
       writeSettings(next);
-      peers.setCryptoConfig({ strength: next.encStrength, pskSeed: next.encSecret });
+      peers.setCryptoConfig({ strength: next.encStrength });
       return next;
     },
   });
@@ -951,7 +932,7 @@ async function bootstrap(): Promise<void> {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('friend:request', req);
     }
-    notify('好友申请', `${req.name} 请求添加你为好友`);
+    notify('好友申请', req.keyRequired ? `${req.name} 请求添加你为好友（需输入连接密钥）` : `${req.name} 请求添加你为好友`);
   });
   peers.on('friendaccept', (info) => {
     mainWindow?.webContents.send('friend:accepted', info);
@@ -969,11 +950,8 @@ async function bootstrap(): Promise<void> {
     notify('安全警告', `与 ${w.name} 的身份校验失败，连接已拒绝`);
   });
 
-  // 先应用一次加密配置，保证后续入站/外连使用正确的强度与密钥
-  peers.setCryptoConfig({
-    strength: readSettings().encStrength,
-    pskSeed: readSettings().encSecret,
-  });
+  // 先应用一次加密配置，保证后续入站/外连使用正确的强度
+  peers.setCryptoConfig({ strength: readSettings().encStrength });
   peers.setTextChannel(readSettings().textChannel);
   peers.start();
 

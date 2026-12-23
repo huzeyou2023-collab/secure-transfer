@@ -106,7 +106,9 @@ export function useFriendRequests() {
 
   useEffect(() => {
     const onReq = (req: FriendRequest) => {
-      setRequests((prev) => (prev.some((r) => r.id === req.id) ? prev : [...prev, req]));
+      setRequests((prev) => (prev.some((r) => r.id === req.id)
+        ? prev.map((r) => (r.id === req.id ? { ...r, ...req } : r))
+        : [...prev, req]));
     };
     const onAccept = (info: { id: string; name: string }) => {
       alert(`「${info.name}」同意了你的好友申请`);
@@ -126,9 +128,11 @@ export function useFriendRequests() {
     };
   }, []);
 
-  const respond = useCallback(async (id: string, accepted: boolean) => {
-    await window.api.respondFriendRequest(id, accepted);
+  const respond = useCallback(async (id: string, accepted: boolean, key?: string) => {
+    const r = await window.api.respondFriendRequest(id, accepted, key);
+    if (r?.success === false) return r;
     setRequests((prev) => prev.filter((r) => r.id !== id));
+    return r || { success: true };
   }, []);
 
   return { requests, respond };

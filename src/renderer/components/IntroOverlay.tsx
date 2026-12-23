@@ -33,7 +33,7 @@ export const IntroOverlay: React.FC<Props> = ({ onDone }) => {
             <li><b>点对点直连</b>——同一网络自动发现设备，跨网段填 ID 和端口就能连。</li>
             <li><b>离线也能发</b>——对方不在线时消息先存本机，上线后自动补发。</li>
           </ul>
-          <p className="intro-foot">加密强度、自定义密钥，之后都能在「设置」里改。</p>
+          <p className="intro-foot">加密强度，之后能在「设置」里改；连接密钥在添加好友时按需设置。</p>
           <button className="btn btn-primary intro-start" onClick={onDone}>开始使用</button>
         </div>
       </div>

@@ -24,6 +24,7 @@ import {
   normalizeStrength,
   pskMaterial,
   pskSeedFromPassword,
+  pskVerifier,
 } from './keys';
 import { DiscoveryService } from '../discovery/discovery-service';
 import { Peer } from '../discovery/types';
@@ -49,7 +50,7 @@ export interface Contact {
   /** 是否为已通过申请的好友（false = 局域网设备，选中时先弹发送申请提示） */
   friend?: boolean;
   fp?: string;
-  /** 该好友是否单独设置了自定义密钥 */
+  /** 该好友是否设置了双向连接密钥 */
   hasCustomKey?: boolean;
   /** 当前会话实际使用的加密强度（在线时才有） */
   strength?: Strength;
@@ -95,9 +96,9 @@ interface ContactRecord {
   host: string;
   port: number;
   fp: string;
-  /** 该好友的固定密钥种子（PBKDF2 结果 base64）；缺省 = 使用全局密钥/默认密钥 */
-  pskSeed?: string;
-  /** 连接该好友时使用的加密强度（= 对方强度）；缺省 = 跟随本机全局强度 */
+  /** 双向连接密钥种子（PBKDF2 结果 base64，双方相同）；缺省 = 使用默认 ECDH 派生 */
+  sharedKey?: string;
+  /** 连接该好友时使用的加密强度；缺省 = 跟随本机全局强度 */
   encStrength?: Strength;
 }
 
@@ -138,6 +139,8 @@ interface Conn {
   host: string;
   port: number;
   fp: string;
+  /** 当前连接握手是否使用了共享密钥 */
+  hasPsk: boolean;
 }
 
 interface RecvState {
@@ -185,6 +188,10 @@ export class PeerManager extends EventEmitter {
   private resumeLocks = new Set<string>();
   private lanPeers: Peer[] = [];
   private started = false;
+  /** 首次添加好友时暂存的共享密钥与强度，对方同意后写入联系人 */
+  private pendingFriend = new Map<string, { sharedKey?: string; encStrength?: Strength }>();
+  /** 收到的好友申请元数据（是否要求输入密钥、密钥校验值） */
+  private incomingReq = new Map<string, { keyRequired: boolean; verifier?: string }>();
   private pendingDial = new Map<string, ReturnType<typeof setTimeout>>();
   /** 正在尝试连接的 peer（用于界面显示“连接中…”） */
   private dialing = new Set<string>();
@@ -221,8 +228,8 @@ export class PeerManager extends EventEmitter {
       return '';
     }
   }
-  /** 当前加密配置：强度 + 全局自定义密钥种子与材料（null = 默认 ECDH 派生） */
-  private cryptoConfig: { strength: Strength; pskSeed: Buffer | null; psk: Buffer | null } = { strength: DEFAULT_STRENGTH, pskSeed: null, psk: null };
+  /** 当前加密配置：全局强度（连接密钥按好友关系单独保存） */
+  private cryptoConfig: { strength: Strength } = { strength: DEFAULT_STRENGTH };
   /** 文字通道位置：0 = 与文件同一通道，1..100 = 独立通道（越大越独立） */
   private textChannel = 0;
 
@@ -233,9 +240,13 @@ export class PeerManager extends EventEmitter {
     this.identity = store.getIdentity();
     this.self = { id: discovery.selfId, name: discovery.selfName };
     this.contacts = store
-      .readJson<ContactRecord[]>('contacts.json', [])
+      .readJson<any[]>('contacts.json', [])
       .filter((c) => c.id !== this.self.id)
-      .map((c) => (c.pskSeed ? { ...c, pskSeed: decryptSecret(c.pskSeed) } : c));
+      .map((c) => {
+        // 旧版 pskSeed 是“对方的本机密钥”，新模型改为双方共用的 sharedKey，旧字段直接丢弃
+        const { pskSeed: _legacy, ...rest } = c || {};
+        return rest.sharedKey ? { ...rest, sharedKey: decryptSecret(rest.sharedKey) } : rest;
+      });
     this.seen = store.readJson<string[]>('seen.json', []);
     this.outbox = store.readJson<OutboxEntry[]>('outbox.json', []);
     this.transfers = store.readJson<TransferRecord[]>('transfers.json', []);
@@ -282,12 +293,12 @@ export class PeerManager extends EventEmitter {
     const now = Date.now();
     const connectingOf = (id: string): boolean =>
       !this.conns.has(id) && (this.dialing.has(id) || now - (this.lastDialAttempt.get(id) || 0) < 2500);
-    const out: Contact[] = this.contacts.map((c) => ({
+    const out: Contact[] = this.contacts.map(({ sharedKey, ...c }) => ({
       ...c,
       friend: true,
       online: this.conns.has(c.id),
       connecting: connectingOf(c.id),
-      hasCustomKey: !!c.pskSeed,
+      hasCustomKey: !!sharedKey,
       strength: this.conns.get(c.id)?.strength,
       enc: c.encStrength ?? this.cryptoConfig.strength,
     }));
@@ -311,22 +322,16 @@ export class PeerManager extends EventEmitter {
   }
 
   /** 添加好友：先加密握手，非好友则发送好友申请，对方同意后双方才互为好友（未经同意无法互传任何数据）
-   *  key：对方设置的自定义密钥（无则留空）；strength：对方加密强度（缺省跟随本机全局强度）
-   *  以被连接方（对方）配置为准：握手自动按对方强度/密钥状态重新协商 */
+   *  key：可选的双向连接密钥；设置后对方同意申请时必须输入相同密钥，留空则使用默认加密直接连接 */
   async addFriend(host: string, port: number, key?: string, strength?: Strength): Promise<{ ok: boolean; pending?: boolean; error?: string }> {
     const encStrength = normalizeStrength(strength ?? this.cryptoConfig.strength);
-    // 添加好友时填写的密钥：只存 PBKDF2 种子，不存明文；留空则沿用全局密钥（可能为空 = 默认 ECDH）
     const keySeed = key && key.trim() ? pskSeedFromPassword(key.trim()) : null;
-    const psk = keySeed ? pskMaterial(keySeed, encStrength) : this.cryptoConfig.psk;
     const socket = net.createConnection({ host, port });
     socket.setTimeout(8000);
+    // 新好友先以无密钥握手送达申请，好友关系建立后再按共享密钥重连；已是好友且带密钥时自动切换到该密钥
     const r = await clientHandshake(
       socket, this.identity, { ...this.self, port: this.listenPort },
-      {
-        strength: encStrength,
-        psk,
-        pskSeeds: [keySeed, this.cryptoConfig.pskSeed, null],
-      },
+      { strength: encStrength, candidates: keySeed ? [null, keySeed] : [null] },
     );
     socket.setTimeout(0);
     const fp = fingerprint(r.peerStaticPub);
@@ -337,100 +342,171 @@ export class PeerManager extends EventEmitter {
       return { ok: false, error: '对方身份密钥已更改，连接已拒绝。请核实对方身份后重新添加好友。' };
     }
     if (existing) {
-      // 已是好友：更新地址直接连接
+      if (keySeed && !existing.sharedKey) {
+        r.channel.destroy();
+        return { ok: false, error: '该好友当前没有设置连接密钥；如需更换密钥，请双方先删除好友后重新添加。' };
+      }
+      // 已是好友：更新地址后直接连接，连接密钥保持双方已有的共享密钥
       existing.host = host;
       existing.port = port;
       existing.name = r.peer.name;
       existing.fp = fp;
-      existing.pskSeed = keySeed ? keySeed.toString('base64') : undefined;
       existing.encStrength = r.strength;
+      this.pendingFriend.delete(r.peer.id);
       this.saveContacts();
-      this.attach(r.channel, r.peer, 'client', r.book!, fp, r.strength, { host, port });
+      this.attach(r.channel, r.peer, 'client', r.book!, fp, r.strength, { host, port, hasPsk: r.hasPsk });
       return { ok: true };
     }
-    // 非好友：建立通道并发送好友申请，等待对方同意
-    this.attach(r.channel, r.peer, 'client', r.book!, fp, r.strength, { host, port });
-    this.sendFriendRequest(r.peer.id);
+    // 非好友：暂存共享密钥，待对方输入相同密钥并同意后写入联系人
+    this.pendingFriend.set(r.peer.id, {
+      sharedKey: keySeed ? keySeed.toString('base64') : undefined,
+      encStrength: r.strength,
+    });
+    this.attach(r.channel, r.peer, 'client', r.book!, fp, r.strength, { host, port, hasPsk: r.hasPsk });
+    this.sendFriendRequest(r.peer.id, keySeed);
     return { ok: true, pending: true };
   }
 
   /** 通过已有连接向对端发送好友申请（对方尚未同意前连接处于“申请中”状态） */
-  private sendFriendRequest(peerId: string): void {
+  private sendFriendRequest(peerId: string, keySeed?: Buffer | null): void {
     const conn = this.conns.get(peerId);
     if (!conn) return;
-    conn.channel.send({ json: { t: 'FREQ' } });
-    // 30 秒无响应自动断开，避免空挂连接
+    const payload: any = { t: 'FREQ' };
+    if (keySeed) {
+      payload.kr = 1;
+      payload.kv = pskVerifier(keySeed);
+    }
+    conn.channel.send({ json: payload });
+    // 120 秒无响应自动断开，避免空挂连接（对方需要时间输入连接密钥）
     const timer = setTimeout(() => {
       const c = this.conns.get(conn.id);
       if (c === conn && !this.contacts.find((x) => x.id === conn.id)) {
         c.channel.destroy();
+        this.pendingFriend.delete(conn.id);
         this.emit('frienddeny', { id: conn.id, name: conn.name });
       }
-    }, 30_000);
+    }, 120_000);
     timer.unref?.();
     conn.timers.push(timer);
   }
 
-  /** 处理收到的好友申请：同意后互加好友；拒绝则断开连接 */
-  respondFriendRequest(id: string, accept: boolean): void {
+  /** 处理收到的好友申请：同意后互加好友；拒绝则断开连接。带密钥的申请必须输入相同密钥才能同意 */
+  respondFriendRequest(id: string, accept: boolean, key?: string): { success: boolean; error?: string } {
     const conn = this.conns.get(id);
-    if (!conn) return;
+    if (!conn) return { success: false, error: '对方连接已断开，请稍后重试' };
     if (!accept) {
+      this.incomingReq.delete(id);
       try { conn.channel.send({ json: { t: 'FDEN' } }); } catch {}
       conn.channel.destroy();
       this.conns.delete(id);
-      return;
+      return { success: true };
     }
-    if (!this.contacts.find((c) => c.id === id)) {
-      this.contacts.push({
-        id: conn.id, name: conn.name, host: conn.host || '', port: conn.port || 0, fp: conn.fp || '',
-      });
-      this.saveContacts();
+    if (this.contacts.find((c) => c.id === id)) {
+      try { conn.channel.send({ json: { t: 'FACC' } }); } catch {}
+      this.incomingReq.delete(id);
+      return { success: true };
     }
+    const req = this.incomingReq.get(id) || { keyRequired: false };
+    let sharedKey: string | undefined;
+    if (req.keyRequired) {
+      const raw = typeof key === 'string' ? key.trim() : '';
+      if (!raw) return { success: false, error: '对方给好友申请设置了连接密钥，请输入相同密钥' };
+      const seed = pskSeedFromPassword(raw);
+      let ok = false;
+      try {
+        const got = Buffer.from(pskVerifier(seed), 'base64');
+        const expect = Buffer.from(req.verifier || '', 'base64');
+        ok = expect.length === 32 && got.length === expect.length && crypto.timingSafeEqual(got, expect);
+      } catch { ok = false; }
+      if (!ok) return { success: false, error: '连接密钥不一致，无法同意该好友申请' };
+      sharedKey = seed.toString('base64');
+    }
+    this.incomingReq.delete(id);
+    this.contacts.push({
+      id: conn.id, name: conn.name, host: conn.host || '', port: conn.port || 0, fp: conn.fp || '',
+      sharedKey, encStrength: conn.strength,
+    });
+    this.saveContacts();
     try { conn.channel.send({ json: { t: 'FACC' } }); } catch {}
     this.emitContacts();
+    if (sharedKey && !conn.hasPsk) {
+      // 申请阶段走的是无密钥临时连接；同意后按共享密钥重新建立正式连接
+      const timer = setTimeout(() => {
+        const cur = this.conns.get(id);
+        if (cur === conn) conn.channel.destroy();
+      }, 300);
+      timer.unref?.();
+    }
+    return { success: true };
   }
 
-  private onFriendRequest(conn: Conn): void {
+  private onFriendRequest(conn: Conn, body?: any): void {
     // 已是好友则直接确认（双方状态同步）
     if (this.contacts.find((c) => c.id === conn.id)) {
       try { conn.channel.send({ json: { t: 'FACC' } }); } catch {}
       return;
     }
-    this.emit('friendreq', { id: conn.id, name: conn.name, host: conn.host || '', port: conn.port || 0 });
+    const keyRequired = !!body?.kr;
+    const verifier = typeof body?.kv === 'string' ? body.kv : '';
+    if (keyRequired && !verifier) {
+      try { conn.channel.send({ json: { t: 'FDEN' } }); } catch {}
+      try { conn.channel.destroy(); } catch {}
+      return;
+    }
+    this.incomingReq.set(conn.id, { keyRequired, verifier: keyRequired ? verifier : undefined });
+    this.emit('friendreq', { id: conn.id, name: conn.name, host: conn.host || '', port: conn.port || 0, keyRequired });
   }
 
   private onFriendAccept(conn: Conn): void {
-    if (!this.contacts.find((c) => c.id === conn.id)) {
+    const meta = this.pendingFriend.get(conn.id);
+    this.pendingFriend.delete(conn.id);
+    const existing = this.contacts.find((c) => c.id === conn.id);
+    if (!existing) {
       this.contacts.push({
-        id: conn.id, name: conn.name, host: conn.host || '', port: conn.port || 0, fp: conn.fp || '',
+        id: conn.id,
+        name: conn.name,
+        host: conn.host || '',
+        port: conn.port || 0,
+        fp: conn.fp || '',
+        sharedKey: meta?.sharedKey,
+        encStrength: meta?.encStrength ?? conn.strength,
       });
+      this.saveContacts();
+    } else if (meta) {
+      // 双方同时互加时，联系人可能已由 respondFriendRequest 提前建立：合并本次的共享密钥与强度
+      if (meta.sharedKey && !existing.sharedKey) existing.sharedKey = meta.sharedKey;
+      if (meta.encStrength) existing.encStrength = meta.encStrength;
       this.saveContacts();
     }
     this.emit('friendaccept', { id: conn.id, name: conn.name });
     this.emitContacts();
+    const contact = this.contacts.find((c) => c.id === conn.id);
+    if (contact?.sharedKey && !conn.hasPsk) {
+      // 申请阶段走的是无密钥临时连接；双方都保存共享密钥后关闭它，按密钥重新连接
+      const timer = setTimeout(() => {
+        const cur = this.conns.get(conn.id);
+        if (cur === conn) conn.channel.destroy();
+      }, 100);
+      timer.unref?.();
+    }
   }
 
   private onFriendDeny(conn: Conn): void {
+    this.pendingFriend.delete(conn.id);
+    this.incomingReq.delete(conn.id);
     this.emit('frienddeny', { id: conn.id, name: conn.name });
     try { conn.channel.destroy(); } catch {}
     this.conns.delete(conn.id);
   }
 
-  /** 设置当前加密配置（强度 + 全局自定义密钥种子），由主进程在启动与设置变更时调用 */
-  setCryptoConfig(cfg: { strength: Strength; pskSeed?: string }): void {
-    const strength = normalizeStrength(cfg.strength);
-    const seed = cfg.pskSeed ? Buffer.from(cfg.pskSeed, 'base64') : null;
-    this.cryptoConfig = {
-      strength,
-      pskSeed: seed,
-      psk: seed ? pskMaterial(seed, strength) : null,
-    };
+  /** 设置当前加密配置（仅全局强度；连接密钥按好友关系单独保存） */
+  setCryptoConfig(cfg: { strength: Strength }): void {
+    this.cryptoConfig = { strength: normalizeStrength(cfg.strength) };
   }
 
-  /** 供界面显示：当前强度与是否启用自定义密钥 */
+  /** 供界面显示：当前强度与是否启用自定义密钥（已无本机全局密钥） */
   getCryptoInfo(): { strength: Strength; hasCustomKey: boolean } {
-    return { strength: this.cryptoConfig.strength, hasCustomKey: !!this.cryptoConfig.psk };
+    return { strength: this.cryptoConfig.strength, hasCustomKey: false };
   }
 
   /** 文字通道位置 0..100（0 = 与文件同通道，100 = 全独立） */
@@ -438,23 +514,26 @@ export class PeerManager extends EventEmitter {
     this.textChannel = Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
   }
 
-  /** 某个好友应使用的密钥：好友单独设置的优先，否则用全局密钥 */
-  private pskForContact(contact?: ContactRecord): Buffer | null {
-    if (contact?.pskSeed) {
-      try {
-        return pskMaterial(Buffer.from(contact.pskSeed, 'base64'), this.cryptoConfig.strength);
-      } catch { /* 坏数据回退全局 */ }
+  /** 好友记录中的共享密钥种子 */
+  private contactSeed(contact?: ContactRecord): Buffer | null {
+    if (!contact?.sharedKey) return null;
+    try {
+      return Buffer.from(contact.sharedKey, 'base64');
+    } catch {
+      return null;
     }
-    return this.cryptoConfig.psk;
   }
 
-  /** 入站连接按握手携带的对方 ID 选择密钥 */
-  private pskForPeerId(peerId: string): Buffer | null {
-    return this.pskForContact(this.contacts.find((c) => c.id === peerId));
+  /** 入站连接按对方 ID 查找已保存的共享密钥（双向共用同一把密钥） */
+  private inboundPskForPeer(peerId: string, strength: Strength): Buffer | null {
+    const seed = this.contactSeed(this.contacts.find((c) => c.id === peerId));
+    return seed ? pskMaterial(seed, strength) : null;
   }
 
   removeFriend(id: string): void {
     this.contacts = this.contacts.filter((c) => c.id !== id);
+    this.pendingFriend.delete(id);
+    this.incomingReq.delete(id);
     this.saveContacts();
     const conn = this.conns.get(id);
     if (conn) {
@@ -483,7 +562,7 @@ export class PeerManager extends EventEmitter {
   }
 
   private saveContacts(): void {
-    this.store.writeJson('contacts.json', this.contacts.map((c) => (c.pskSeed ? { ...c, pskSeed: cryptSecret(c.pskSeed) } : c)));
+    this.store.writeJson('contacts.json', this.contacts.map((c) => (c.sharedKey ? { ...c, sharedKey: cryptSecret(c.sharedKey) } : c)));
   }
 
   // ── 监听 ───────────────────────────────────────────────────────
@@ -507,10 +586,11 @@ export class PeerManager extends EventEmitter {
   private async onInbound(socket: net.Socket): Promise<void> {
     try {
       const book: HaoMiBook = createBook();
+      const strength = this.cryptoConfig.strength;
       const r = await serverHandshake(
         socket, this.identity, { ...this.self, port: this.listenPort }, book,
-        { strength: this.cryptoConfig.strength, psk: null },
-        (peerId) => this.pskForPeerId(peerId),
+        { strength },
+        (peerId) => this.inboundPskForPeer(peerId, strength),
       );
       const fp = fingerprint(r.peerStaticPub);
       const known = this.contacts.find((c) => c.id === r.peer.id);
@@ -520,7 +600,7 @@ export class PeerManager extends EventEmitter {
         this.store.log('warn', `已拒绝 ${known.name || known.id} 的身份变更连接`);
         return;
       }
-      this.attach(r.channel, r.peer, 'server', book, fp, r.strength);
+      this.attach(r.channel, r.peer, 'server', book, fp, r.strength, { hasPsk: r.hasPsk });
     } catch (e) {
       console.error('入站握手失败:', (e as Error).message);
       try { socket.destroy(); } catch {}
@@ -548,16 +628,12 @@ export class PeerManager extends EventEmitter {
     const socket = net.createConnection({ host, port });
     socket.setTimeout(6000);
     try {
-      // 以被连接方为准：强度优先用「好友记录的对方强度」，密钥候选为 [好友密钥种子, 全局种子, 无]
+      // 强度优先用「好友记录的强度」；连接密钥使用该好友的共享密钥（双方相同，无密钥则留空）
       const encStrength = normalizeStrength(contact?.encStrength ?? this.cryptoConfig.strength);
-      const friendSeed = contact?.pskSeed ? Buffer.from(contact.pskSeed, 'base64') : null;
+      const seed = this.contactSeed(contact);
       const r = await clientHandshake(
         socket, this.identity, { ...this.self, port: this.listenPort },
-        {
-          strength: encStrength,
-          psk: friendSeed ? pskMaterial(friendSeed, encStrength) : this.cryptoConfig.psk,
-          pskSeeds: [friendSeed, this.cryptoConfig.pskSeed, null],
-        },
+        { strength: encStrength, candidates: [seed] },
       );
       socket.setTimeout(0);
       const fp = fingerprint(r.peerStaticPub);
@@ -571,7 +647,7 @@ export class PeerManager extends EventEmitter {
         contact.encStrength = r.strength;
         this.saveContacts();
       }
-      this.attach(r.channel, r.peer, 'client', r.book!, fp, r.strength, { host, port });
+      this.attach(r.channel, r.peer, 'client', r.book!, fp, r.strength, { host, port, hasPsk: r.hasPsk });
       this.backoff.set(id, 0);
       return true;
     } catch (e) {
@@ -604,8 +680,10 @@ export class PeerManager extends EventEmitter {
       }
       this.emitContacts();
       return ok ? { success: true } : { success: false, error: '连接失败，对方可能不在线' };
-    } catch {
+    } catch (e: any) {
       this.backoff.set(peerId, 2000);
+      const msg = String(e?.message || '');
+      if (msg.includes('密钥')) return { success: false, error: msg };
       // 常见于对方换网后地址过期：告知会自动重试，并提示反向连接兜底
       return { success: false, error: '连接失败，将自动重试；若对方在线仍连不上，可让对方先向你发起一次连接' };
     }
@@ -672,7 +750,7 @@ export class PeerManager extends EventEmitter {
     book: HaoMiBook,
     fp: string,
     strength: Strength,
-    extra?: { host?: string; port?: number },
+    extra?: { host?: string; port?: number; hasPsk?: boolean },
   ): void {
     // 防御：同机自连接（历史遗留的好友记录等）直接拒绝，避免自连风暴
     if (peer.id === this.self.id) {
@@ -719,6 +797,7 @@ export class PeerManager extends EventEmitter {
       host: role === 'client' ? (extra?.host || '') : (channel.remoteHost || ''),
       port: role === 'client' ? (extra?.port || peer.port || 0) : (peer.port || 0),
       fp,
+      hasPsk: !!extra?.hasPsk,
     };
     this.conns.set(peer.id, conn);
     this.backoff.set(peer.id, 0);
@@ -752,6 +831,7 @@ export class PeerManager extends EventEmitter {
     if (!conn) return;
     conn.timers.forEach(clearInterval);
     this.conns.delete(id);
+    this.incomingReq.delete(id);
     this.backoff.set(id, 0);
     this.store.log('warn', `连接断开 ${conn.name || id}`);
     // 断线后立即安排一次快速重连（对方重新上线可秒连）
@@ -823,7 +903,7 @@ export class PeerManager extends EventEmitter {
         await this.onFileOffer(conn, body);
         return;
       case 'FREQ':
-        this.onFriendRequest(conn);
+        this.onFriendRequest(conn, body);
         return;
       case 'FACC':
         this.onFriendAccept(conn);

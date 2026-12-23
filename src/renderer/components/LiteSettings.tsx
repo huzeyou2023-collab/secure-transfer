@@ -44,9 +44,6 @@ export const LiteSettings: React.FC<Props> = ({
   const [nick, setNick] = useState(self.name);
   const [avatar, setAvatar] = useState(self.avatar || '');
   const [strength, setStrength] = useState<EncryptionStrength>(DEFAULT_ENCRYPTION_STRENGTH);
-  const [hasKey, setHasKey] = useState(false);
-  const [key, setKey] = useState('');
-  const [oldKey, setOldKey] = useState('');
   const [encErr, setEncErr] = useState('');
   const [sendKey, setSendKey] = useState<SendKeyMode>('enter');
   const [liteTheme, setLiteTheme] = useState<ThemeMode>('light');
@@ -72,7 +69,6 @@ export const LiteSettings: React.FC<Props> = ({
       setAutoStart(!!r.settings?.autoStart);
       setMinToTray(!!r.settings?.minimizeToTray);
       setStrength(r.settings?.encStrength || DEFAULT_ENCRYPTION_STRENGTH);
-      setHasKey(!!r.settings?.hasEncSecret);
     });
     api.getCacheInfo().then((c: any) => setCache(c)).catch(() => { /* 忽略 */ });
     if (!isPortable) api.getLoginItem().then((v: boolean) => setAutoStart(v)).catch(() => { /* 忽略 */ });
@@ -93,14 +89,11 @@ export const LiteSettings: React.FC<Props> = ({
     setAvatar(a);
     await saveProfile(nick, a);
   };
-  const applyEnc = async (s: EncryptionStrength, pwd: string | null, old?: string) => {
+  const applyEnc = async (s: EncryptionStrength) => {
     setEncErr('');
-    const r = await window.api.setEncryption(s, pwd, old);
+    const r = await window.api.setEncryption(s, null);
     if (!r?.success) { setEncErr(r?.error || '保存失败'); return; }
     setStrength(s);
-    setHasKey(!!r.settings?.hasEncSecret);
-    setKey('');
-    setOldKey('');
     onStrengthChange(s);
   };
   const changeSendKey = (m: SendKeyMode) => {
@@ -147,7 +140,7 @@ export const LiteSettings: React.FC<Props> = ({
     if (!r?.success) window.alert(r?.error || '清理失败');
   };
   const resetAll = async () => {
-    if (!window.confirm('确定恢复所有设置为默认状态吗？只恢复设置，不会删除好友和聊天记录；加密强度与自定义密钥不会被重置。')) return;
+    if (!window.confirm('确定恢复所有设置为默认状态吗？只恢复设置，不会删除好友和聊天记录；加密强度不会被重置。')) return;
     const nextSchedule = { dayStart: '07:00', nightStart: '19:00', useSunTimes: false, lat: null, lon: null, geoLabel: '' };
     await window.api.setSettings({ autoStart: false, minimizeToTray: false, sendKey: 'enter', simpleTheme: 'light', simpleSchedule: nextSchedule });
     setAutoStart(false);
@@ -208,25 +201,13 @@ export const LiteSettings: React.FC<Props> = ({
         <div className="lite-h">加密</div>
         <div className="lite-row">
           <label>加密强度</label>
-          <select value={strength} onChange={(e) => void applyEnc(Number(e.target.value) as EncryptionStrength, null)}>
+          <select value={strength} onChange={(e) => void applyEnc(Number(e.target.value) as EncryptionStrength)}>
             {ENCRYPTION_STRENGTHS.map((s) => <option key={s} value={s}>{s} 位</option>)}
           </select>
-          <span>当前 {strength} 位 · {hasKey ? '已设置自定义密钥' : '默认密钥（ECDH 自动协商）'}</span>
+          <span>当前 {strength} 位</span>
         </div>
-        <div className="lite-row">
-          <label>自定义密钥</label>
-          <input className="lite-input" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="与对方填写相同的密钥" />
-          <button className="lite-btn" onClick={() => void applyEnc(strength, key, oldKey)} disabled={!key.trim()}>设置密钥</button>
-          <button className="lite-btn" onClick={() => void applyEnc(strength, '', oldKey)} disabled={!hasKey}>清除密钥</button>
-        </div>
-        {hasKey && (
-          <div className="lite-row">
-            <label>旧密钥</label>
-            <input className="lite-input" type="password" value={oldKey} onChange={(e) => setOldKey(e.target.value)} placeholder="修改或清除密钥时必须填写" />
-          </div>
-        )}
         {encErr && <div className="err">{encErr}</div>}
-        <div className="lite-note">连接时以被连接方的配置为准，强度不一致会自动协商；修改后已建立的连接在下次重连时生效。</div>
+        <div className="lite-note">连接密钥在「添加好友」时按需设置，由双方共用且必须一致；未设置则直接使用默认加密。强度不一致会自动协商；修改后已建立的连接在下次重连时生效。</div>
 
         <div className="lite-h">外观</div>
         <div className="lite-row">
