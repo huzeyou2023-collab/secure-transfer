@@ -530,7 +530,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.0.0.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v6.3.1.1'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -827,9 +827,9 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="settings-hint">
-                  密钥按当前加密强度经 PBKDF2-SHA512（21 万轮）派生，本机只保存哈希、不保存明文；这是本机的连接密钥，别人连接你时需要填写它。
+                  密钥按当前加密强度经 PBKDF2-SHA512（21 万轮）派生，本机只保存哈希、不保存明文；与对方填入完全相同的密钥才能连接。
                   修改或清除已设置的密钥，必须先输入旧密钥验证。
-                  连接时以<b>被连接方</b>配置为准：连接设置了密钥的好友时，在「添加好友」中填写对方的密钥并选对方的强度。
+                  连接时以<b>被连接方</b>配置为准：对方设置了密钥，就在添加好友时填对方的密钥并选对方的强度。
                 </div>
                 {encErr && <div className="add-err">{encErr}</div>}
 
@@ -839,8 +839,8 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   description={encConfirm?.kind === 'strength'
                     ? `将把加密强度改为 ${encConfirm.strength} 位。以被连接方配置为准：连接时按对方强度自动协商；已连接的会话在下次重连时生效。`
                     : encConfirm?.kind === 'clear'
-                      ? '清除后将回到默认密钥（ECDH 自动协商）。别人连接你时不再需要填写你的密钥；你仍可用已保存的好友密钥连接设置了密钥的好友。'
-                      : `将使用你输入的密钥，按当前 ${encStrength} 位强度派生本机连接密钥。别人连接你时必须填写这个密钥，否则无法连接。`}
+                      ? '清除后将回到默认密钥（ECDH 自动协商）。若对方仍在使用自定义密钥，将无法连接。'
+                      : `将使用你输入的密钥，按当前 ${encStrength} 位强度派生新密钥。必须与对方填入相同的密钥，否则无法连接。`}
                   confirmText={encConfirm?.kind === 'clear' ? '清除' : '确定'}
                   danger={encConfirm?.kind === 'clear'}
                   onCancel={() => setEncConfirm(null)}
@@ -913,7 +913,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
                   <div className="settings-hint-inline">
-                    当前 {runtime.version || 'v7.0.0.0'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
+                    当前 {runtime.version || 'v6.3.1.7'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
                   </div>
                 </div>
 
@@ -992,7 +992,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.0.0.0'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v6.3.1.7'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>

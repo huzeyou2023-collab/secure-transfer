@@ -215,7 +215,7 @@ export const LiteSettings: React.FC<Props> = ({
         </div>
         <div className="lite-row">
           <label>自定义密钥</label>
-          <input className="lite-input" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="本机连接密钥（别人连接你时填写）" />
+          <input className="lite-input" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="与对方填写相同的密钥" />
           <button className="lite-btn" onClick={() => void applyEnc(strength, key, oldKey)} disabled={!key.trim()}>设置密钥</button>
           <button className="lite-btn" onClick={() => void applyEnc(strength, '', oldKey)} disabled={!hasKey}>清除密钥</button>
         </div>
@@ -226,7 +226,7 @@ export const LiteSettings: React.FC<Props> = ({
           </div>
         )}
         {encErr && <div className="err">{encErr}</div>}
-        <div className="lite-note">连接时以被连接方的配置为准：连接设置了密钥的好友，需在「添加好友」中填写对方的密钥；本机密钥用于别人连接你时验证。强度不一致会自动协商；修改后已建立的连接在下次重连时生效。</div>
+        <div className="lite-note">连接时以被连接方的配置为准，强度不一致会自动协商；修改后已建立的连接在下次重连时生效。</div>
 
         <div className="lite-h">外观</div>
         <div className="lite-row">

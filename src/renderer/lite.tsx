@@ -1084,7 +1084,7 @@ function LiteApp() {
             <div className="cd-title">添加好友</div>
             <div className="lite-row"><label>地址</label><input className="lite-input flex1" value={host} onChange={(e) => setHost(e.target.value)} placeholder="对方 IP 或主机名" /></div>
             <div className="lite-row"><label>端口</label><input className="lite-input" value={port} onChange={(e) => setPort(e.target.value)} /></div>
-            <div className="lite-row"><label>密钥</label><input className="lite-input flex1" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="填写对方设置的本机连接密钥；对方未设置则留空" /></div>
+            <div className="lite-row"><label>密钥</label><input className="lite-input flex1" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="对方设置了自定义密钥时填写" /></div>
             <div className="lite-row">
               <label>加密强度</label>
               <select value={addStrength} onChange={(e) => setAddStrength(Number(e.target.value) as EncryptionStrength)}>
