@@ -10,6 +10,8 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { CountdownDialog } from './components/CountdownDialog';
 import { UpdateDialog, type UpdateInfoLike } from './components/UpdateDialog';
 import { IntroOverlay } from './components/IntroOverlay';
+import { AiChatPane, PinSeparator, ContactActionPopover, PinSeparatorSettings } from './components/AiAssistant';
+import { AI_FRIEND_ID, DEFAULT_META, buildListSections, aiConfigured, type ContactMetaState, type ContactMetaItem } from './contact-list-utils';
 import { applyAppearance, drawDisplayIcon, normalizeAppearance } from './appearance';
 import { setAmbientInfo } from './shadowfx';
 import { installRipple } from './ripple';
@@ -23,27 +25,49 @@ const ContactRow: React.FC<{
   active: boolean;
   onSelect: () => void;
   onRemove?: () => void;
-}> = ({ c, active, onSelect, onRemove }) => {
-  const lan = c.lan;
-  const stateText = c.online ? '在线' : c.connecting ? '连接中…' : '离线';
-  const stateCls = c.online ? 'on' : c.connecting ? 'connecting' : 'off';
+  pinned?: boolean;
+  remark?: string;
+  isAi?: boolean;
+  aiReady?: boolean;
+  onOpenMenu?: (e: React.MouseEvent) => void;
+}> = ({ c, active, onSelect, onRemove, pinned, remark, isAi, aiReady, onOpenMenu }) => {
+  const lan = c.lan && !isAi;
+  const stateText = isAi ? (aiReady ? '在线 · 随时可用' : '未接入 API') : (c.online ? '在线' : c.connecting ? '连接中…' : '离线');
+  const stateCls = isAi ? (aiReady ? 'on' : 'off') : (c.online ? 'on' : c.connecting ? 'connecting' : 'off');
   return (
-    <div className={`contact-row ${active ? 'active' : ''}`} onClick={onSelect}>
-      <div className="avatar" style={{ background: getAvatarGradient(c.name) }}>
-        {getInitials(c.name)}
+    <div
+      className={`contact-row ${active ? 'active' : ''}`}
+      onClick={onSelect}
+      onContextMenu={(e) => { if (onOpenMenu) { e.preventDefault(); onOpenMenu(e); } }}
+    >
+      <div className={`avatar ${isAi ? 'ai-row-avatar' : ''}`} style={{ background: isAi ? 'color-mix(in srgb, var(--accent) 16%, transparent)' : getAvatarGradient(c.name), color: isAi ? 'var(--accent)' : undefined }}>
+        {isAi ? <Icon name="bot" size={20} /> : getInitials(c.name)}
       </div>
       <div className="contact-info">
-        <div className="contact-name">{c.name}
+        <div className="contact-name">
+          {pinned && <span className="pin-mini" title="已置顶">📌</span>}
+          {remark || c.name}
+          {isAi && <span className="lan-tag ai-tag">AI</span>}
           {lan && <span className="lan-tag">局域网</span>}
+          {remark && <span className="remark-origin">({c.name})</span>}
         </div>
         <div className={`contact-state ${stateCls}`}>
           <span className="dot" />{stateText}
         </div>
       </div>
+      {onOpenMenu && (
+        <button
+          className="contact-more-btn"
+          title="置顶 / 隐藏 / 备注"
+          onClick={(e) => { e.stopPropagation(); onOpenMenu(e); }}
+        >
+          <Icon name="more" size={14} />
+        </button>
+      )}
       {onRemove && (
         <button
           className="btn btn-sm btn-ghost contact-del"
-          title="删除好友"
+          title={isAi ? '删除 AI（清除本地 API 配置）' : '删除好友'}
           onClick={(e) => { e.stopPropagation(); onRemove?.(); }}
         >×</button>
       )}
@@ -90,7 +114,14 @@ const LightGlyph: React.FC<{ kind: 'close' | 'min' | 'max'; restored?: boolean }
 export default function App() {
   const { contacts, self, refreshSelf } = useContacts();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { messages, sendText } = useChat(selectedId);
+  const isAiSelected = selectedId === AI_FRIEND_ID;
+  const { messages, sendText } = useChat(isAiSelected ? null : selectedId);
+  const [aiCfg, setAiCfg] = useState<any>(null);
+  const [contactMeta, setContactMeta] = useState<ContactMetaState>(DEFAULT_META);
+  const [search, setSearch] = useState('');
+  const [menuState, setMenuState] = useState<{ x: number; y: number; id: string; name: string } | null>(null);
+  const [sepPopOpen, setSepPopOpen] = useState(false);
+  const [aiDelOpen, setAiDelOpen] = useState(false);
   const { transfers } = useTransfers();
   const { requests, respond: respondRequest } = useFriendRequests();
   const [showSettings, setShowSettings] = useState(false);
@@ -271,6 +302,30 @@ export default function App() {
 
   const selected = contacts.find((c) => c.id === selectedId) || null;
 
+  useEffect(() => {
+    const api = (window as any).api;
+    api.contactMeta?.get?.().then((m: any) => { if (m) setContactMeta(m); }).catch(() => {});
+    api.ai?.getConfig?.().then((c: any) => setAiCfg(c)).catch(() => {});
+    const off1 = api.contactMeta?.onChanged?.((m: any) => { if (m) setContactMeta(m); });
+    const off2 = api.ai?.onConfigChanged?.((c: any) => setAiCfg(c));
+    return () => { off1 && off1(); off2 && off2(); };
+  }, []);
+
+  const aiContact = useMemo<Contact>(() => ({
+    id: AI_FRIEND_ID, name: 'AI 助手', host: '', port: 0, online: aiConfigured(aiCfg), friend: true,
+  } as any), [aiCfg]);
+  const listSections = useMemo(
+    () => buildListSections(contacts, aiContact, aiCfg, contactMeta, search),
+    [contacts, aiContact, aiCfg, contactMeta, search],
+  );
+  const hiddenCount = useMemo(
+    () => Object.values(contactMeta.items || {}).filter((it) => it?.hidden).length,
+    [contactMeta],
+  );
+  const saveMetaItem = (id: string, patch: Partial<ContactMetaItem>) => {
+    void (window as any).api.contactMeta.setItem(id, patch).then((m: ContactMetaState) => { if (m) setContactMeta(m); });
+  };
+
   // 顶层状态：本机网络是否可用（没有网络时显示离线）
   const networkOnline = hasNet && (!net || net.localIpv4.length > 0 || net.ipv6.length > 0);
 
@@ -279,6 +334,7 @@ export default function App() {
 
   /** 选中联系人：未通过好友申请的局域网设备不进聊天界面，先弹「发送好友申请」提示 */
   const pickContact = (c: Contact) => {
+    if (c.id === AI_FRIEND_ID) { setSelectedId(AI_FRIEND_ID); return; }
     if (c.friend === false) {
       setReqSent(false);
       setReqTarget(c);
@@ -450,6 +506,33 @@ export default function App() {
               })()}
             </div>
           </div>
+          {/* 通用好友搜索：放在添加好友上方，覆盖普通好友、局域网设备、隐藏项与 AI，无条数上限 */}
+          <div className="side-search-wrap">
+            <div className="side-search-row">
+              <div className="side-search-box">
+                <Icon name="search" size={14} />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="搜索好友、IP 或备注（含隐藏）"
+                />
+                {search && <button className="search-clear" onClick={() => setSearch('')} title="清空">×</button>}
+              </div>
+              <button
+                className={`side-pin-btn ${sepPopOpen ? 'on' : ''}`}
+                onClick={() => setSepPopOpen((v) => !v)}
+                title="置顶分隔样式设置"
+              >
+                <Icon name="pin" size={14} />
+              </button>
+            </div>
+            {sepPopOpen && (
+              <div className="sep-quick-pop">
+                <div className="sep-quick-title">置顶分隔样式（对全部好友生效）</div>
+                <PinSeparatorSettings variant="full" />
+              </div>
+            )}
+          </div>
           <div className="add-row">
             <button className="btn glass-btn btn-add" onClick={() => setShowAddFriend(true)}>＋ 添加好友</button>
             <button
@@ -462,27 +545,46 @@ export default function App() {
             </button>
           </div>
           <div className="contact-list">
-            {friends.map((c) => (
+            {listSections.searching && (listSections.pinned.length > 0 || listSections.unpinned.length > 0) && (
+              <div className="search-result-hint">搜索结果（含隐藏项）</div>
+            )}
+            {listSections.pinned.map((c) => (
               <ContactRow
                 key={c.id}
                 c={c}
                 active={selectedId === c.id}
+                isAi={c.id === AI_FRIEND_ID}
+                aiReady={aiConfigured(aiCfg)}
+                pinned={!listSections.searching && !!contactMeta.items[c.id]?.pinned}
+                remark={contactMeta.items[c.id]?.remark}
                 onSelect={() => pickContact(c)}
-                onRemove={() => setRemoveTarget(c)}
+                onOpenMenu={(e) => setMenuState({ x: e.clientX, y: e.clientY, id: c.id, name: c.name })}
+                onRemove={c.id === AI_FRIEND_ID ? () => setAiDelOpen(true) : (c.lan ? undefined : () => setRemoveTarget(c))}
               />
             ))}
-            {lan.length > 0 && <div className="list-section">局域网设备</div>}
-            {lan.map((c) => (
+            {listSections.pinned.length > 0 && listSections.unpinned.length > 0 && (
+              <PinSeparator prefs={contactMeta.prefs} variant="full" />
+            )}
+            {listSections.unpinned.map((c) => (
               <ContactRow
                 key={c.id}
                 c={c}
                 active={selectedId === c.id}
+                isAi={c.id === AI_FRIEND_ID}
+                aiReady={aiConfigured(aiCfg)}
+                remark={contactMeta.items[c.id]?.remark}
                 onSelect={() => pickContact(c)}
+                onOpenMenu={(e) => setMenuState({ x: e.clientX, y: e.clientY, id: c.id, name: c.name })}
+                onRemove={c.id === AI_FRIEND_ID ? () => setAiDelOpen(true) : (c.lan ? undefined : () => setRemoveTarget(c))}
               />
             ))}
-            {friends.length === 0 && lan.length === 0 && (
+            {listSections.pinned.length === 0 && listSections.unpinned.length === 0 && (
               <div className="no-devices">
-                同一网络下的设备会自动出现在这里；<br />也可以输入对方的 IP 直接添加。
+                {listSections.searching
+                  ? <>未找到匹配的好友或设备。<br />隐藏的好友也能被搜索到，可检查名称或备注。</>
+                  : hiddenCount > 0
+                    ? <>部分条目已被隐藏。<br />可在上方搜索名称找回，或右键取消隐藏。</>
+                    : <>同一网络下的设备会自动出现在这里；<br />也可以输入对方的 IP 直接添加。</>}
               </div>
             )}
           </div>
@@ -519,7 +621,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v7.0.0.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.0'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -527,7 +629,9 @@ export default function App() {
         </div>
 
         <div className="main-pane glass-panel">
-          {selected ? (
+          {isAiSelected ? (
+            <AiChatPane variant="full" onDeleteDone={() => { setSelectedId(null); }} />
+          ) : selected ? (
             <ChatView
               key={selected.id}
               contact={selected}
@@ -583,6 +687,31 @@ export default function App() {
           } else {
             alert(r?.error || '连接失败，对方可能不在线');
           }
+        }}
+      />
+      <ContactActionPopover
+        open={!!menuState}
+        x={menuState?.x || 0}
+        y={menuState?.y || 0}
+        name={menuState?.name || ''}
+        meta={menuState ? contactMeta.items[menuState.id] : undefined}
+        variant="full"
+        onClose={() => setMenuState(null)}
+        onSave={(patch) => { if (menuState) saveMetaItem(menuState.id, patch); }}
+      />
+      <CountdownDialog
+        open={aiDelOpen}
+        title="删除 AI 好友并清除本地 API 配置"
+        description={<>删除 AI 助手将<strong>同时删除保存在本地的 API Key 与接口配置</strong>，AI 会从好友列表移除（聊天历史仍保留）。此操作不可撤销。普通好友与软件其他功能不受影响。</>}
+        seconds={5}
+        confirmText="确认删除并清除配置"
+        danger
+        onCancel={() => setAiDelOpen(false)}
+        onConfirm={() => {
+          void (window as any).api.ai.removeAi().then(() => {
+            if (selectedId === AI_FRIEND_ID) setSelectedId(null);
+            setAiDelOpen(false);
+          });
         }}
       />
       <ConfirmDialog

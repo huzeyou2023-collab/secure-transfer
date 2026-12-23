@@ -7,6 +7,8 @@ import { DiscoveryService } from './discovery/discovery-service';
 import { Store } from './secure/store';
 import { PeerManager } from './secure/session';
 import { registerIpcHandlers } from './ipc-handlers';
+import { AiService } from './ai/ai-service';
+import { registerAiIpc } from './ai/ipc';
 import { DEFAULT_STRENGTH, Strength, normalizeStrength } from './secure/keys';
 import { checkUpdate, installUpdate, installFullUi, type UpdateInfo, type Progress } from './updater';
 import { scheduledDark, sunTimes, type DaySchedule } from './theme-time';
@@ -18,7 +20,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v7.0.0.0'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.0'; }
 })();
 
 interface AppearanceSettings {
@@ -185,6 +187,41 @@ function relaunchApp(): void {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let aiWindow: BrowserWindow | null = null;
+
+/** 独立 AI 聊天窗口：加载随安装包内置的轻量入口（不依赖可替换的完整界面资源包），用于升级期间持续对话 */
+function openAiChatWindow(): BrowserWindow {
+  if (aiWindow && !aiWindow.isDestroyed()) {
+    if (aiWindow.isMinimized()) aiWindow.restore();
+    aiWindow.show();
+    aiWindow.focus();
+    return aiWindow;
+  }
+  const s = readSettings();
+  const dark = s.simpleMode !== false
+    ? resolveThemeMain(s.simpleTheme || 'light', s.simpleSchedule) === 'dark'
+    : resolveThemeMain(s.appearance.theme, s.appearance) === 'dark';
+  const w = new BrowserWindow({
+    width: 720, height: 820, minWidth: 420, minHeight: 480,
+    title: 'AI 助手 - 安全传输',
+    icon: iconPathForMode(s.simpleMode !== false),
+    backgroundColor: dark ? '#111318' : '#f5f7fb',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  aiWindow = w;
+  w.on('closed', () => { if (aiWindow === w) aiWindow = null; });
+  if (process.env.NODE_ENV === 'development') {
+    void w.loadURL('http://localhost:5173/lite.html#ai');
+  } else {
+    void w.loadFile(path.join(__dirname, '../renderer-lite/lite.html'), { hash: 'ai' });
+  }
+  return w;
+}
 let tray: Tray | null = null;
 let peers: PeerManager;
 let store: Store;
@@ -882,6 +919,21 @@ async function bootstrap(): Promise<void> {
   syncStartupIconCache();
   const discovery = new DiscoveryService();
   peers = new PeerManager(store, discovery);
+
+  const ai = new AiService(store, peers, {
+    version: APP_VERSION,
+    isPortable,
+    simpleMode: () => readSettings().simpleMode !== false,
+    notify: (title, body) => notify(title, body),
+  });
+  registerAiIpc(ai);
+  ai.bindWindows(
+    () => [mainWindow, aiWindow].filter((w): w is BrowserWindow => !!w && !w.isDestroyed()),
+    () => { openAiChatWindow(); },
+  );
+  ipcMain.handle('contact-meta:get', () => ai.getContactMeta());
+  ipcMain.handle('contact-meta:set-item', (_e, id: string, patch: any) => ai.setContactMetaItem(String(id || ''), patch || {}));
+  ipcMain.handle('contact-meta:set-prefs', (_e, prefs: any) => ai.setPinSeparator(prefs || {}));
 
   registerIpcHandlers(peers, {
     isPortable,

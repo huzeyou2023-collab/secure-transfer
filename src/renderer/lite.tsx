@@ -12,6 +12,8 @@ import { VideoThumb } from './components/VideoThumb';
 import { CountdownDialog } from './components/CountdownDialog';
 import { UpdateDialog, type UpdateInfoLike } from './components/UpdateDialog';
 import { LiteSettings } from './components/LiteSettings';
+import { AiChatPane, PinSeparator, ContactActionPopover, PinSeparatorSettings } from './components/AiAssistant';
+import { AI_FRIEND_ID, DEFAULT_META, buildListSections, aiConfigured, type ContactMetaState, type ContactMetaItem } from './contact-list-utils';
 import type { Contact, ChatMessage, FileProgress, EncryptionStrength, SendKeyMode, NetworkInfo, FriendRequest } from './types';
 import { ENCRYPTION_STRENGTHS, DEFAULT_ENCRYPTION_STRENGTH } from './types';
 import './lite.css';
@@ -767,7 +769,14 @@ const ChatPane: React.FC<ChatProps> = ({ contact, contacts, messages, transfers,
 function LiteApp() {
   const { contacts, self, refreshSelf } = useContacts();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { messages, sendText } = useChat(selectedId);
+  const isAiSelected = selectedId === AI_FRIEND_ID;
+  const { messages, sendText } = useChat(isAiSelected ? null : selectedId);
+  const [aiCfg, setAiCfg] = useState<any>(null);
+  const [contactMeta, setContactMeta] = useState<ContactMetaState>(DEFAULT_META);
+  const [search, setSearch] = useState('');
+  const [menuState, setMenuState] = useState<{ x: number; y: number; id: string; name: string } | null>(null);
+  const [sepPopOpen, setSepPopOpen] = useState(false);
+  const [aiDelOpen, setAiDelOpen] = useState(false);
   const { transfers } = useTransfers();
   const { requests, respond } = useFriendRequests();
   const [view, setView] = useState<'chat' | 'settings'>('chat');
@@ -862,6 +871,11 @@ function LiteApp() {
   }, [themeMode, themeSchedule]);
 
   const pickContact = (c: Contact) => {
+    if (c.id === AI_FRIEND_ID) {
+      setSelectedId(AI_FRIEND_ID);
+      setView('chat');
+      return;
+    }
     if (c.friend === false) {
       setGateSent(false);
       setGate(c);
@@ -985,7 +999,20 @@ function LiteApp() {
   };
 
   const friends = contacts.filter((c) => !c.lan);
-  const lan = contacts.filter((c) => c.lan);
+  const aiContact = useMemo<Contact>(() => ({
+    id: AI_FRIEND_ID, name: 'AI 助手', host: '', port: 0, online: aiConfigured(aiCfg), friend: true,
+  } as any), [aiCfg]);
+  const listSections = useMemo(
+    () => buildListSections(contacts, aiContact, aiCfg, contactMeta, search),
+    [contacts, aiContact, aiCfg, contactMeta, search],
+  );
+  const hiddenCount = useMemo(
+    () => Object.values(contactMeta.items || {}).filter((it) => it?.hidden).length,
+    [contactMeta],
+  );
+  const saveMetaItem = (id: string, patch: Partial<ContactMetaItem>) => {
+    void (window as any).api.contactMeta.setItem(id, patch).then((m: ContactMetaState) => { if (m) setContactMeta(m); });
+  };
   const selected = contacts.find((c) => c.id === selectedId) || null;
   const liteTheme = resolveTheme(themeMode, themeSchedule);
   const brandIcon = useMemo(() => drawLiteIcon(liteTheme, 256), [liteTheme]);
@@ -999,24 +1026,48 @@ function LiteApp() {
     />
   );
 
-  const row = (c: Contact) => (
-    <div
-      key={c.id}
-      className={`contact ${selectedId === c.id ? 'active' : ''} ${c.online ? 'on' : c.connecting ? 'wait' : ''}`}
-      onClick={() => pickContact(c)}
-    >
-      <span className="dot" />
-      <span className="contact-name">{c.name}</span>
-      {c.lan && <span className="contact-tag">{c.friend === false ? '未通过申请' : '局域网'}</span>}
-      {!c.lan && (
+  const row = (c: Contact) => {
+    const isAi = c.id === AI_FRIEND_ID;
+    const m = contactMeta.items[c.id] || {};
+    const isPinned = !listSections.searching && !!m.pinned;
+    const online = isAi ? aiConfigured(aiCfg) : c.online;
+    return (
+      <div
+        key={c.id}
+        className={`contact ${selectedId === c.id ? 'active' : ''} ${online ? 'on' : c.connecting ? 'wait' : ''}`}
+        onClick={() => pickContact(c)}
+        onContextMenu={(e) => { e.preventDefault(); setMenuState({ x: e.clientX, y: e.clientY, id: c.id, name: c.name }); }}
+      >
+        <span className="dot" />
+        <span className="contact-name" title={m.remark ? `备注：${m.remark}（原名：${c.name}）` : c.name}>{m.remark || c.name}</span>
+        {isPinned && <span className="contact-tag">置顶</span>}
+        {isAi && <span className="contact-tag">AI</span>}
+        {!isAi && m.hidden && <span className="contact-tag">隐藏</span>}
+        {!isAi && c.lan && <span className="contact-tag">{c.friend === false ? '未通过申请' : '局域网'}</span>}
         <button
-          className="contact-del"
-          title="删除好友"
-          onClick={(e) => { e.stopPropagation(); setRemoveTarget(c); }}
-        >×</button>
-      )}
-    </div>
-  );
+          className="lite-row-menu"
+          title="置顶 / 隐藏 / 备注"
+          onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget.parentElement || e.currentTarget).getBoundingClientRect(); setMenuState({ x: r.left, y: r.bottom + 4, id: c.id, name: c.name }); }}
+        >⋯</button>
+        {(isAi || !c.lan) && (
+          <button
+            className="contact-del"
+            title={isAi ? '删除 AI（清除本地 API 配置）' : '删除好友'}
+            onClick={(e) => { e.stopPropagation(); if (isAi) setAiDelOpen(true); else setRemoveTarget(c); }}
+          >×</button>
+        )}
+      </div>
+    );
+  };
+
+  useEffect(() => {
+    const api = (window as any).api;
+    api.contactMeta?.get?.().then((m: any) => { if (m) setContactMeta(m); }).catch(() => {});
+    api.ai?.getConfig?.().then((c: any) => setAiCfg(c)).catch(() => {});
+    const off1 = api.contactMeta?.onChanged?.((m: any) => { if (m) setContactMeta(m); });
+    const off2 = api.ai?.onConfigChanged?.((c: any) => setAiCfg(c));
+    return () => { off1 && off1(); off2 && off2(); };
+  }, []);
 
   return (
     <div className="lite-root">
@@ -1025,18 +1076,39 @@ function LiteApp() {
           <div className="name">{self.name || '安全传输'}</div>
           <div className="ver">{runtime.version || ''} · {runtime.isPortable ? '便携版' : '安装版'} · 简易模式</div>
         </div>
+        <div className="side-search-lite">
+          <div className="side-search-box">
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索好友 / IP / 备注（含隐藏）" />
+            {search && <button className="search-clear" onClick={() => setSearch('')}>×</button>}
+          </div>
+          <button className="side-pin-btn" onClick={() => setSepPopOpen((v) => !v)} title="置顶分隔样式">📌</button>
+          {sepPopOpen && (
+            <div className="sep-quick-pop" style={{ borderRadius: 0 }}>
+              <div className="sep-quick-title">置顶分隔样式（全部好友通用）</div>
+              <PinSeparatorSettings variant="lite" />
+            </div>
+          )}
+        </div>
         <div className="side-actions">
           <button className="lite-btn" onClick={() => { setAddErr(''); setAddOpen(true); }}>添加好友</button>
           <button className="lite-btn" onClick={() => { setReqOpen(true); setReqKeyFor(null); setReqKeyInput(''); setReqKeyErr(''); }}>申请{requests.length ? `（${requests.length}）` : ''}</button>
           <button className="lite-btn" onClick={() => setView((v) => (v === 'settings' ? 'chat' : 'settings'))}>设置</button>
         </div>
         <div className="side-list">
-          <div className="side-sec">好友（{friends.length}）</div>
-          {friends.map(row)}
-          {lan.length > 0 && <div className="side-sec">局域网设备（{lan.length}）</div>}
-          {lan.map(row)}
-          {contacts.length === 0 && (
-            <div className="side-empty">同一网络下的设备会自动出现在这里；也可以点「添加好友」输入对方 IP 直接添加。</div>
+          <div className="side-sec">{listSections.searching ? '搜索结果（含已隐藏项，无数量上限）' : '好友列表（右键或 ⋯ 可置顶 / 隐藏 / 备注）'}</div>
+          {listSections.pinned.map(row)}
+          {listSections.pinned.length > 0 && listSections.unpinned.length > 0 && (
+            <PinSeparator prefs={contactMeta.prefs} variant="lite" />
+          )}
+          {listSections.unpinned.map(row)}
+          {listSections.pinned.length === 0 && listSections.unpinned.length === 0 && (
+            <div className="side-empty">
+              {listSections.searching
+                ? '未找到匹配的好友；隐藏的好友也可通过名称、备注或 IP 搜索到。'
+                : hiddenCount > 0
+                  ? '部分好友已设为隐藏，可在上方搜索名称找回。'
+                  : '同一网络下的设备会自动出现在这里；也可以点「添加好友」输入对方 IP 直接添加。'}
+            </div>
           )}
         </div>
         <div className="side-net">
@@ -1066,6 +1138,8 @@ function LiteApp() {
             onStrengthChange={setMyStrength}
             onThemeChange={(mode, schedule) => { setThemeMode(mode); setThemeSchedule(schedule); }}
           />
+        ) : isAiSelected ? (
+          <AiChatPane variant="lite" onDeleteDone={() => setSelectedId(null)} />
         ) : selected ? (
           <ChatPane
             key={selected.id}
@@ -1096,6 +1170,31 @@ function LiteApp() {
         )}
       </div>
 
+      <ContactActionPopover
+        open={!!menuState}
+        x={menuState?.x || 0}
+        y={menuState?.y || 0}
+        name={menuState?.name || ''}
+        meta={menuState ? contactMeta.items[menuState.id] : undefined}
+        variant="lite"
+        onClose={() => setMenuState(null)}
+        onSave={(patch) => { if (menuState) saveMetaItem(menuState.id, patch); }}
+      />
+      <CountdownDialog
+        open={aiDelOpen}
+        title="删除 AI 好友并清除本地 API 配置"
+        description={<>删除 AI 助手将<strong>同时删除保存在本地的 API Key 与接口配置</strong>，AI 会从好友列表移除（聊天历史保留）。此操作不可撤销。普通好友与软件其他功能不受影响。</>}
+        seconds={5}
+        confirmText="确认删除并清除配置"
+        danger
+        onCancel={() => setAiDelOpen(false)}
+        onConfirm={() => {
+          void (window as any).api.ai.removeAi().then(() => {
+            if (selectedId === AI_FRIEND_ID) setSelectedId(null);
+            setAiDelOpen(false);
+          });
+        }}
+      />
       {/* 添加好友 */}
       {addOpen && (
         <div className="cd-mask" onClick={() => setAddOpen(false)}>
@@ -1322,8 +1421,31 @@ function LiteApp() {
   );
 }
 
+/** 独立 AI 窗口根组件：随安装包内置，升级替换完整界面资源包期间也可独立打开与聊天 */
+function StandaloneAiRoot() {
+  useEffect(() => {
+    document.title = 'AI 助手 - 安全传输';
+    const apply = () => {
+      void window.api.getSettings?.().then((s: any) => {
+        const mode = s?.simpleTheme || 'light';
+        const resolved = resolveTheme(mode, s?.simpleSchedule || null);
+        document.documentElement.dataset.liteTheme = resolved === 'dark' ? 'dark' : 'light';
+        document.documentElement.dataset.boot = '1';
+      }).catch(() => { document.documentElement.dataset.boot = '1'; });
+    };
+    apply();
+    const t = window.setInterval(apply, 3000);
+    return () => window.clearInterval(t);
+  }, []);
+  return (
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <AiChatPane variant="lite" standalone />
+    </div>
+  );
+}
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <LiteApp />
+    {window.location.hash.replace(/^#/, '') === 'ai' ? <StandaloneAiRoot /> : <LiteApp />}
   </React.StrictMode>
 );

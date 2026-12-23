@@ -7,7 +7,8 @@ import React from 'react';
 export type IconName =
   | 'file' | 'paperclip' | 'mic' | 'folder' | 'stop' | 'lock'
   | 'user' | 'palette' | 'gear' | 'info' | 'download' | 'upload' | 'atom' | 'transfer'
-  | 'emoji' | 'resume' | 'play';
+  | 'emoji' | 'resume' | 'play'
+  | 'bot' | 'search' | 'pin' | 'eye-off' | 'external' | 'more' | 'sparkles';
 
 /** 纸飞机 Logo 图形：纯白剪影，轮廓与应用图标一致 */
 export const ShieldGlyph: React.FC<{ size?: number }> = ({ size = 24 }) => (
@@ -135,6 +136,48 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
   // 播放（实心三角）
   play: <path d="M8.5 5.8v12.4c0 .8.9 1.3 1.6.9l9.2-6.2c.6-.4.6-1.4 0-1.8L10.1 4.9c-.7-.4-1.6.1-1.6.9z" fill="currentColor" stroke="none" />,
+  bot: (
+    <>
+      <rect x="4" y="7.5" width="16" height="12" rx="3.5" {...S} />
+      <path d="M12 4v3.5M8.8 13h.01M15.2 13h.01M9 16.5h6" {...S} />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="10.8" cy="10.8" r="6.3" {...S} />
+      <path d="m15.5 15.5 4.5 4.5" {...S} />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="m9 4 6 0 1 6 3 2v1.5H5V12l3-2z" {...S} />
+      <path d="M12 13.5V20" {...S} />
+    </>
+  ),
+  'eye-off': (
+    <>
+      <path d="M3 4.5 21 19.5M10.5 6c-4.2.4-6.8 3.8-7.5 6 1 2.6 3.8 6 9 6 1.8 0 3.3-.4 4.6-1M13.5 6.2C17.8 6.5 20.5 10 21 12c-.4 1-1.1 2.3-2.2 3.4" {...S} />
+    </>
+  ),
+  external: (
+    <>
+      <path d="M13.5 4H20v6.5M20 4l-8 8" {...S} />
+      <path d="M19 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4.5" {...S} />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5.5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="18.5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="m12 3 1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7z" {...S} />
+      <path d="M19 15v5M16.5 17.5h5" {...S} />
+    </>
+  ),
 };
 
 export const Icon: React.FC<{ name: IconName; size?: number }> = ({ name, size = 18 }) => (

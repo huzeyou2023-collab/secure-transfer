@@ -8,6 +8,7 @@ import { sunTimes, type DaySchedule } from '../../shared/theme-time';
 import { getInitials, getAvatarGradient } from '../services/device';
 import type { EncryptionStrength, SendKeyMode } from '../types';
 import { ENCRYPTION_STRENGTHS, DEFAULT_ENCRYPTION_STRENGTH } from '../types';
+import { AiSettingsPanel } from './AiAssistant';
 
 interface Props {
   self: { id: string; name: string; avatar?: string };
@@ -209,6 +210,10 @@ export const LiteSettings: React.FC<Props> = ({
         {encErr && <div className="err">{encErr}</div>}
         <div className="lite-note">连接密钥在「添加好友」时按需设置，由双方共用且必须一致；未设置则直接使用默认加密。强度不一致会自动协商；修改后已建立的连接在下次重连时生效。</div>
 
+        <div className="lite-h">AI</div>
+        <div className="lite-note">可自由选择是否接入模型 API。未接入 API 时 AI 不在好友列表显示，也不影响任何普通好友与传输功能；接入后可在好友列表与设置中管理 AI。好友列表的搜索、置顶、隐藏和备注对所有好友通用。</div>
+        <AiSettingsPanel variant="lite" />
+
         <div className="lite-h">外观</div>
         <div className="lite-row">
           <label>深浅色</label>
@@ -325,6 +330,10 @@ export const LiteSettings: React.FC<Props> = ({
           安全传输 {version || ''}（{isPortable ? '便携版' : '安装版'}）· 局域网 / 公网点对点加密通信与文件传输 · X25519 握手 + AES-GCM · MIT 协议开源
           <br />
           GitHub：<span className="lite-link" onClick={() => void window.api.openExternal('https://github.com/huzeyou2023-collab/secure-transfer')}>https://github.com/huzeyou2023-collab/secure-transfer</span>
+          <br />
+          GitHub 镜像（镜像备注：第三方加速入口，同一仓库）：<span className="lite-link" onClick={() => void window.api.openExternal('https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer')}>https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer</span>
+          <br />
+          下载加速镜像（镜像备注：GitHub Releases 同源原版安装包）：<span className="lite-link" onClick={() => void window.api.openExternal('https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer/releases')}>https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer/releases</span>
         </div>
       </div>
 

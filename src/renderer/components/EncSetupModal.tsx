@@ -51,7 +51,7 @@ export const EncSetupModal: React.FC<Props> = ({ open, onClose }) => {
         <div className="modal-title">设置加密密钥</div>
         <div className="enc-setup-hint">
           要不要给你的通信再加一层自定义密钥？<br />
-          双方填同样的密钥才能连上；不设置也可以正常使用（默认加密）。
+          这是本机的连接密钥，别人连接你时需要填写它；你连接别人时填写对方的密钥。不设置也可以正常使用（默认加密）。
         </div>
         <div className="modal-field">
           <label htmlFor="enc-setup-key">自定义密钥</label>

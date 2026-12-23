@@ -114,6 +114,50 @@ const api = {
   onWindowTop: (cb: (top: boolean) => void) => {
     ipcRenderer.on('window:top', (_e, top: boolean) => cb(top));
   },
+  ai: {
+    getConfig: () => ipcRenderer.invoke('ai:get-config'),
+    saveConfig: (patch: any) => ipcRenderer.invoke('ai:save-config', patch),
+    clearKey: () => ipcRenderer.invoke('ai:clear-key'),
+    removeAi: () => ipcRenderer.invoke('ai:remove-ai'),
+    getState: () => ipcRenderer.invoke('ai:get-state'),
+    send: (text: string, model?: string) => ipcRenderer.invoke('ai:send', text, model),
+    stop: () => ipcRenderer.invoke('ai:stop'),
+    clearHistory: () => ipcRenderer.invoke('ai:clear-history'),
+    switchModel: (model: string) => ipcRenderer.invoke('ai:switch-model', model),
+    openWindow: () => ipcRenderer.invoke('ai:open-window'),
+    upgradeControl: (action: 'pause' | 'resume' | 'cancel') => ipcRenderer.invoke('ai:upgrade-control', action),
+    onState: (cb: (s: any) => void) => {
+      const fn = (_e: any, s: any) => cb(s);
+      ipcRenderer.on('ai:state', fn);
+      return () => ipcRenderer.removeListener('ai:state', fn);
+    },
+    onConfigChanged: (cb: (c: any) => void) => {
+      const fn = (_e: any, c: any) => cb(c);
+      ipcRenderer.on('ai:config-changed', fn);
+      return () => ipcRenderer.removeListener('ai:config-changed', fn);
+    },
+    listModels: () => ipcRenderer.invoke('ai:list-models'),
+    test: () => ipcRenderer.invoke('ai:test'),
+    quota: () => ipcRenderer.invoke('ai:quota'),
+    chat: (input: any) => ipcRenderer.invoke('ai:chat', input),
+    cancel: () => ipcRenderer.invoke('ai:cancel'),
+    listSchedules: () => ipcRenderer.invoke('ai:list-schedules'),
+    createSchedule: (input: any) => ipcRenderer.invoke('ai:create-schedule', input),
+    deleteSchedule: (id: string) => ipcRenderer.invoke('ai:delete-schedule', id),
+    runSchedule: (id: string) => ipcRenderer.invoke('ai:run-schedule', id),
+    pickWorkspace: () => ipcRenderer.invoke('ai:pick-workspace'),
+  },
+
+  contactMeta: {
+    get: () => ipcRenderer.invoke('contact-meta:get'),
+    setItem: (id: string, patch: any) => ipcRenderer.invoke('contact-meta:set-item', id, patch),
+    setPrefs: (prefs: any) => ipcRenderer.invoke('contact-meta:set-prefs', prefs),
+    onChanged: (cb: (s: any) => void) => {
+      const fn = (_e: any, s: any) => cb(s);
+      ipcRenderer.on('contact-meta:changed', fn);
+      return () => ipcRenderer.removeListener('contact-meta:changed', fn);
+    },
+  },
 };
 
 contextBridge.exposeInMainWorld('api', api);

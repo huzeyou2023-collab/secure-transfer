@@ -3,7 +3,7 @@ import type { Contact, ChatMessage, FileProgress, EncryptionStrength } from '../
 import { ENCRYPTION_STRENGTHS } from '../types';
 import { getInitials, getAvatarGradient } from '../services/device';
 import { WavRecorder } from '../services/wav';
-import { isImage, isVideo, isAudioFile, extOf, toFileUrl } from '../services/media';
+import { isImage, isVideo, isAudioFile, extOf } from '../services/media';
 import { VideoThumb } from './VideoThumb';
 import { Icon } from './Icons';
 import { EMOJI_LIST, emojiUrl, splitRich, getRecent, pushRecent } from '../emoji';
@@ -12,7 +12,6 @@ import { EMOJI_LIST, emojiUrl, splitRich, getRecent, pushRecent } from '../emoji
 const CARD_COLLAPSED = 140;
 const EXPANDED_DETENTS = [230, 290, 350];
 const CARD_MAX = 420;
-const GRIP_HOLD_MS = 140;
 function magnetHeight(raw: number): number {
   const v = Math.min(CARD_MAX, Math.max(EXPANDED_DETENTS[0] - 36, raw));
   for (const d of EXPANDED_DETENTS) {
@@ -429,7 +428,7 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
   const cardHRef = useRef(EXPANDED_DETENTS[0]);
   const closeTimer = useRef(0);
   const gripRef = useRef<{
-    pid: number; startY: number; startH: number; raw: number; active: boolean; timer: number;
+    pid: number; startY: number; startH: number; raw: number; moved: boolean;
     move: (ev: PointerEvent) => void; up: (ev: PointerEvent) => void;
   } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -438,10 +437,9 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
     window.clearTimeout(closeTimer.current);
     const d = gripRef.current;
     if (d) {
-      window.clearTimeout(d.timer);
-      window.removeEventListener('pointermove', d.move);
-      window.removeEventListener('pointerup', d.up);
-      window.removeEventListener('pointercancel', d.up);
+      window.removeEventListener('pointermove', d.move, true);
+      window.removeEventListener('pointerup', d.up, true);
+      window.removeEventListener('pointercancel', d.up, true);
     }
   }, []);
 
@@ -466,10 +464,9 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
       window.clearTimeout(closeTimer.current);
       const d = gripRef.current;
       if (d) {
-        window.clearTimeout(d.timer);
-        window.removeEventListener('pointermove', d.move);
-        window.removeEventListener('pointerup', d.up);
-        window.removeEventListener('pointercancel', d.up);
+        window.removeEventListener('pointermove', d.move, true);
+        window.removeEventListener('pointerup', d.up, true);
+        window.removeEventListener('pointercancel', d.up, true);
         gripRef.current = null;
       }
       setGripLit(false);
@@ -519,62 +516,59 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
 
   const onGripDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    if (e.button !== 0 || closing) return;
+    if (e.button !== 0 || closing || gripRef.current) return;
     e.preventDefault();
-    const bar = e.currentTarget.querySelector('.chat-grip-bar') as HTMLElement | null;
-    const rect = (bar || e.currentTarget).getBoundingClientRect();
+    const target = e.currentTarget;
+    const bar = target.querySelector('.chat-grip-bar') as HTMLElement | null;
+    const rect = (bar || target).getBoundingClientRect();
     setGripGx(`${Math.min(100, Math.max(0, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100))}%`);
     const startH = cardHRef.current;
     const pid = e.pointerId;
     const startY = e.clientY;
+    try { target.setPointerCapture(pid); } catch { /* 指针捕获失败时仍由 window 监听兜底 */ }
     const g = {
-      pid, startY, startH, raw: startH, active: false, timer: 0,
+      pid, startY, startH, raw: startH, moved: false,
       move: (_ev: PointerEvent) => {},
       up: (_ev: PointerEvent) => {},
     };
-    const activate = () => {
-      if (gripRef.current !== g || g.active) return;
-      g.active = true;
-      setGripLit(true);
-      setResizing(true);
-    };
+    // 立即进入调整态：取消高度过渡、锁定文字选择；轻微抖动不改变档位
+    setGripLit(true);
+    setResizing(true);
     g.move = (ev: PointerEvent) => {
       const d = gripRef.current;
       if (!d || d.pid !== ev.pointerId) return;
-      if (!d.active) {
-        if (Math.abs(ev.clientY - d.startY) < 3) return;
-        activate();
-      }
+      const dy = d.startY - ev.clientY;
+      if (!d.moved && Math.abs(dy) < 2) return;
+      d.moved = true;
       ev.preventDefault();
-      const raw = Math.min(CARD_MAX, Math.max(EXPANDED_DETENTS[0] - 36, d.startH + (d.startY - ev.clientY)));
+      const raw = Math.min(CARD_MAX, Math.max(EXPANDED_DETENTS[0] - 36, d.startH + dy));
       d.raw = raw;
-      setCardH(magnetHeight(raw));
+      setCardH(raw);
     };
     g.up = (ev: PointerEvent) => {
       const d = gripRef.current;
       if (!d || d.pid !== ev.pointerId) return;
-      window.clearTimeout(d.timer);
-      window.removeEventListener('pointermove', d.move);
-      window.removeEventListener('pointerup', d.up);
-      window.removeEventListener('pointercancel', d.up);
+      window.removeEventListener('pointermove', d.move, true);
+      window.removeEventListener('pointerup', d.up, true);
+      window.removeEventListener('pointercancel', d.up, true);
+      try { target.releasePointerCapture(pid); } catch { /* 忽略 */ }
       gripRef.current = null;
       setGripLit(false);
       setResizing(false);
-      if (!d.active) return;
+      if (!d.moved) return;
       if (d.raw < EXPANDED_DETENTS[0] - 18) {
         lastExpandedH.current = EXPANDED_DETENTS[0];
         collapseCard();
         return;
       }
       const nearest = EXPANDED_DETENTS.reduce((a, b) => (Math.abs(b - d.raw) < Math.abs(a - d.raw) ? b : a), EXPANDED_DETENTS[0]);
-      setCardH(nearest);
+      setCardH(Math.min(CARD_MAX, Math.max(EXPANDED_DETENTS[0], nearest)));
       lastExpandedH.current = nearest;
     };
-    g.timer = window.setTimeout(activate, GRIP_HOLD_MS);
     gripRef.current = g;
-    window.addEventListener('pointermove', g.move, { passive: false });
-    window.addEventListener('pointerup', g.up);
-    window.addEventListener('pointercancel', g.up);
+    window.addEventListener('pointermove', g.move, { passive: false, capture: true });
+    window.addEventListener('pointerup', g.up, true);
+    window.addEventListener('pointercancel', g.up, true);
   };
 
   const nudgeGrip = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -674,7 +668,7 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
 
   // 发送失败提示：只停留一小段时间（8 秒），随后自动从消息流中消失
   useEffect(() => {
-    const timers: ReturnType<typeof setTimeout>[] = [];
+    const timers: number[] = [];
     for (const t of inlineFails) {
       if (!dismissedFails[t.id]) {
         timers.push(window.setTimeout(() => {

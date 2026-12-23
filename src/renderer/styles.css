@@ -424,6 +424,7 @@ body:has(.app-root.maximized) #root { padding: 0; }
 }
 .btn-add {
   flex: 1;
+  min-width: 0;
   border-radius: var(--r-sm);
   font-size: 13px;
   padding: 9px 12px;
@@ -432,6 +433,7 @@ body:has(.app-root.maximized) #root { padding: 0; }
 }
 .btn-requests {
   position: relative;
+  flex-shrink: 0;
   border-radius: var(--r-sm);
   font-size: 12px;
   padding: 9px 10px;

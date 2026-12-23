@@ -20,6 +20,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { CountdownDialog } from './CountdownDialog';
 import { ModeSelect } from './ModeSelect';
 import { Icon, type IconName } from './Icons';
+import { AiSettingsPanel, PinSeparatorSettings } from './AiAssistant';
 
 interface Props {
   self: { id: string; name: string; ips?: string[]; avatar?: string };
@@ -30,13 +31,14 @@ interface Props {
   onCheckUpdate?: () => void;
 }
 
-type Tab = 'profile' | 'appearance' | 'encryption' | 'runtime' | 'about';
+type Tab = 'profile' | 'appearance' | 'encryption' | 'runtime' | 'ai' | 'about';
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'profile', label: '个人资料', icon: 'user' },
   { id: 'appearance', label: '外观', icon: 'palette' },
   { id: 'encryption', label: '加密', icon: 'lock' },
   { id: 'runtime', label: '运行偏好', icon: 'gear' },
+  { id: 'ai', label: 'AI', icon: 'bot' },
   { id: 'about', label: '关于', icon: 'info' },
 ];
 
@@ -499,7 +501,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.0.0.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.0'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -894,7 +896,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   )}
                   <div className="settings-hint-inline">包含「恢复默认外观」及简易模式主题设置；不会删除好友和聊天记录。加密强度不会被重置（需在「加密」页单独修改）。</div>
                 </div>
+                <div className="settings-section-title">好友列表置顶分隔</div>
+                <PinSeparatorSettings variant="full" />
               </>
+            )}
+
+            {tab === 'ai' && (
+              <AiSettingsPanel variant="full" />
             )}
 
             {tab === 'about' && (
@@ -907,7 +915,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.0.0.0'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.0'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
@@ -921,6 +929,27 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   <span className="net-value mono">github.com/huzeyou2023-collab/secure-transfer</span>
                   <span className="net-action">打开</span>
                 </button>
+                <button
+                  className="net-row about-github"
+                  onClick={() => void (window.api as any).openExternal('https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer')}
+                  title="GitHub 镜像仓库（第三方加速镜像，备注：非独立托管仓库）"
+                >
+                  <span className="net-label">GitHub 镜像</span>
+                  <span className="net-value mono">gh-proxy.com/…/secure-transfer</span>
+                  <span className="net-action">打开</span>
+                </button>
+                <button
+                  className="net-row about-github"
+                  onClick={() => void (window.api as any).openExternal('https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer/releases')}
+                  title="GitHub Releases 下载加速镜像（备注：与 GitHub 原版安装包同源）"
+                >
+                  <span className="net-label">下载镜像</span>
+                  <span className="net-value mono">gh-proxy.com/…/releases</span>
+                  <span className="net-action">打开</span>
+                </button>
+                <div className="settings-hint" style={{ marginTop: 6, fontSize: 12 }}>
+                  备注：上方「GitHub 镜像」「下载镜像」为 GitHub 的第三方加速镜像（指向同一仓库与原版安装包），供无法直连 GitHub 的环境使用。Gitee、AtomGit（原 GitCode）、Codeberg 等平台需账号登录后才能同步托管，尚未在未授权状态下挂接虚假地址。
+                </div>
               </>
             )}
           </div>
