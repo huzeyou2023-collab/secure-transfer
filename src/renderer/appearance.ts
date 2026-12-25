@@ -328,6 +328,16 @@ export function applyAppearance(a: Appearance): void {
   try { void (window as any).api?.setWindowOpacity?.(a.opacity); } catch { /* 忽略 */ }
   root.style.setProperty('--glass-blur', `${a.blur}px`);
   root.style.setProperty('--app-radius', `${a.radius}px`);
+  // 同心派生圆角：内层元素圆角随外层窗口圆角按同一比例收缩，避免内外圆角相互打架
+  const r = a.radius;
+  root.style.setProperty('--r-window', `${r}px`);
+  root.style.setProperty('--r-xl', `${Math.max(10, Math.round(r * 0.78))}px`);
+  root.style.setProperty('--r-card', `${Math.max(10, Math.round(r * 0.78))}px`);
+  root.style.setProperty('--r-lg', `${Math.max(9, Math.round(r * 0.64))}px`);
+  root.style.setProperty('--r-md', `${Math.max(7, Math.round(r * 0.5))}px`);
+  root.style.setProperty('--r-ctrl', `${Math.max(7, Math.round(r * 0.5))}px`);
+  root.style.setProperty('--r-sm', `${Math.max(6, Math.round(r * 0.38))}px`);
+  root.style.setProperty('--r-xs', `${Math.max(5, Math.round(r * 0.3))}px`);
   root.style.setProperty('--accent', a.accent);
   root.style.setProperty('--on-accent', luminance(a.accent) > 168 ? '#1b1b1b' : '#ffffff');
 

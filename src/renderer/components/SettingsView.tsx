@@ -21,6 +21,7 @@ import { CountdownDialog } from './CountdownDialog';
 import { ModeSelect } from './ModeSelect';
 import { Icon, type IconName } from './Icons';
 import { AiSettingsPanel, PinSeparatorSettings } from './AiAssistant';
+import { applyHintLevel, normalizeHintLevel, type HintLevel } from '../hint-level';
 
 interface Props {
   self: { id: string; name: string; ips?: string[]; avatar?: string };
@@ -161,6 +162,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [saving, setSaving] = useState(false);
   const [nickSaved, setNickSaved] = useState(false);
   const [ap, setAp] = useState<Appearance>(DEFAULT_APPEARANCE);
+  const [hintLevel, setHintLevel] = useState<HintLevel>('detailed');
   const [net, setNet] = useState<NetworkInfo | null>(null);
   const [cacheInfo, setCacheInfo] = useState<{ path: string; size: number } | null>(null);
   const [cacheConfirm, setCacheConfirm] = useState(false);
@@ -230,6 +232,9 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
       apRef.current = appearance;
       setAp(appearance);
       applyAppearance(appearance);
+      const hl = normalizeHintLevel(r.settings?.hintLevel);
+      setHintLevel(hl);
+      applyHintLevel(hl);
       setDarkNoticeOff(!!r.settings?.darkNoticeOff);
       if (!r.isPortable) {
         (window as any).api.getLoginItem().then((v: boolean) => setAutoStart(v));
@@ -501,7 +506,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.1'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -676,11 +681,6 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 </div>
 
                 <GlassSlider label="背景浓度" value={Math.round(ap.intensity)} min={0} max={100} suffix="%" hint="背景色的浓淡：数值越高背景色越鲜明，越低越接近白底（深色模式下背景锁定纯黑，此项不生效）。" onChange={(v) => updateAppearance({ intensity: v })} />
-                <GlassSlider label="窗口不透明度" value={Math.round(ap.opacity * 100)} min={5} max={100} suffix="%" hint="控制整个窗口的不透明度：调低后桌面会透出；恢复 100% 可回到完全不透明。" onChange={(v) => updateAppearance({ opacity: v / 100 })} />
-                <GlassSlider label="Liquid Glass 强度" value={Math.round(ap.blur)} min={0} max={60} suffix="px" hint="数值越大，面板背后的内容越模糊、玻璃质感越强。" onChange={(v) => updateAppearance({ blur: v })} />
-                <GlassSlider label="窗口圆角" value={Math.round(ap.radius)} min={8} max={48} suffix="px" hint="四角超椭圆弧度：顶栏红绿灯 / 三键与右侧按钮会随圆角同步内移，保证留白。最大化时临时直角贴边。" onChange={(v) => updateAppearance({ radius: v })} />
-                <GlassSlider label="玻璃高光" value={Math.round(ap.specular)} min={0} max={100} suffix="%" hint="玻璃面板的镜面高光与边缘反光：数值越高越透亮、越有玻璃质感。" onChange={(v) => updateAppearance({ specular: v })} />
-                <GlassSlider label="悬浮投影" value={Math.round(ap.shadow)} min={0} max={100} suffix="%" hint="面板与窗口悬浮投影的深浅：数值越高阴影越明显、悬浮感越强，0 为几乎无投影。" onChange={(v) => updateAppearance({ shadow: v })} />
 
                 <div className="settings-section-title accent-title">主题色</div>
                 <div className="accent-grid">
@@ -704,8 +704,50 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                       value={ap.accent}
                       onChange={(e) => updateAppearance({ accent: e.target.value })}
                     />
-                    <button className="btn btn-sm glass-btn" onClick={() => setAppearanceConfirm(true)}>恢复默认外观</button>
                   </div>
+                </div>
+
+                <div className="settings-section-title">Liquid Glass 与圆角</div>
+                <GlassSlider label="窗口圆角" value={Math.round(ap.radius)} min={8} max={48} suffix="px" hint="全局同心超椭圆基准：外层窗口、卡片、按钮、Liquid Glass 面板与菜单均按同一比例向内收缩圆角，嵌套处圆弧保持同心，不会互相切角。" onChange={(v) => updateAppearance({ radius: v })} />
+                <GlassSlider label="Liquid Glass 强度" value={Math.round(ap.blur)} min={0} max={60} suffix="px" hint="数值越大，面板背后的内容越模糊、玻璃质感越强。" onChange={(v) => updateAppearance({ blur: v })} />
+                <GlassSlider label="窗口不透明度" value={Math.round(ap.opacity * 100)} min={5} max={100} suffix="%" hint="控制整个窗口的不透明度：调低后桌面会透出；恢复 100% 可回到完全不透明。" onChange={(v) => updateAppearance({ opacity: v / 100 })} />
+                <GlassSlider label="玻璃高光" value={Math.round(ap.specular)} min={0} max={100} suffix="%" hint="玻璃面板的镜面高光与边缘反光：数值越高越透亮、越有玻璃质感。" onChange={(v) => updateAppearance({ specular: v })} />
+                <GlassSlider label="悬浮投影" value={Math.round(ap.shadow)} min={0} max={100} suffix="%" hint="面板与窗口悬浮投影的深浅：数值越高阴影越明显、悬浮感越强，0 为几乎无投影。" onChange={(v) => updateAppearance({ shadow: v })} />
+
+                <div className="settings-section-title">界面功能提示详细程度</div>
+                <div className="seg-row hint-level-seg" role="radiogroup" aria-label="界面功能提示详细程度">
+                  {([
+                    { v: 'off', label: '关闭' },
+                    { v: 'brief', label: '精简' },
+                    { v: 'detailed', label: '详细' },
+                    { v: 'full', label: '完整' },
+                  ] as Array<{ v: HintLevel; label: string }>).map((o) => (
+                    <button
+                      key={o.v}
+                      type="button"
+                      role="radio"
+                      aria-checked={hintLevel === o.v}
+                      className={`seg-item glass-btn${hintLevel === o.v ? ' active' : ''}`}
+                      onClick={() => {
+                        setHintLevel(o.v);
+                        applyHintLevel(o.v);
+                        void (window as any).api.setSettings({ hintLevel: o.v });
+                      }}
+                    >{o.label}</button>
+                  ))}
+                </div>
+                <div className="settings-hint settings-hint-block">
+                  {hintLevel === 'off' && '关闭后隐藏各页面的功能说明文字，只保留控件名称与数值。'}
+                  {hintLevel === 'brief' && '精简模式将长说明折叠为一行，鼠标停留可看完整内容。'}
+                  {hintLevel === 'detailed' && '详细模式显示常规功能说明与参数解释。'}
+                  {hintLevel === 'full' && '完整模式在详细说明之外，额外展示边界条件与高级行为备注。'}
+                </div>
+
+                <div className="settings-section-title">好友列表置顶分隔</div>
+                <PinSeparatorSettings variant="full" />
+
+                <div className="settings-appearance-footer">
+                  <button className="btn btn-sm glass-btn" onClick={() => setAppearanceConfirm(true)}>恢复默认外观</button>
                 </div>
               </>
             )}
@@ -830,7 +872,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
                   <div className="settings-hint-inline">
-                    当前 {runtime.version || 'v7.0.0.0'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
+                    当前 {runtime.version || 'v7.1.0.1'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
                   </div>
                 </div>
 
@@ -896,8 +938,6 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   )}
                   <div className="settings-hint-inline">包含「恢复默认外观」及简易模式主题设置；不会删除好友和聊天记录。加密强度不会被重置（需在「加密」页单独修改）。</div>
                 </div>
-                <div className="settings-section-title">好友列表置顶分隔</div>
-                <PinSeparatorSettings variant="full" />
               </>
             )}
 
@@ -915,7 +955,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.0'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.1'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>

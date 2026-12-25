@@ -128,7 +128,7 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
               value={key}
               spellCheck={false}
               autoComplete="off"
-              placeholder="可留空；填写后对方同意申请时需输入相同密钥"
+              placeholder="可留空（双方一致即可）"
               onChange={(e) => setKey(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
             />

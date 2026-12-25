@@ -14,12 +14,14 @@ interface SettingsApi {
     autoStart: boolean; minimizeToTray: boolean; appearance: any; sendKey: SendKeyMode;
     encStrength: Strength; textChannel: number; onboardingDone: boolean;
     darkNoticeOff: boolean;
+    hintLevel?: 'off' | 'brief' | 'detailed' | 'full';
   };
   getCryptoInfo: () => { strength: Strength; hasCustomKey: boolean };
   setSettings: (s: Partial<{
     autoStart: boolean; minimizeToTray: boolean; appearance: any; sendKey: SendKeyMode;
     encStrength: Strength; textChannel: number; onboardingDone: boolean;
     darkNoticeOff: boolean;
+    hintLevel?: 'off' | 'brief' | 'detailed' | 'full';
   }>) => any;
   setEncryption: (strength: Strength, password?: string | null, oldPassword?: string) => any;
 }
@@ -34,6 +36,28 @@ function stripEncryptionFields(s: any): any {
   if (!s || typeof s !== 'object') return {};
   const { encStrength, encSecret, hasEncSecret, simpleMode, modeNotice, ...rest } = s;
   return rest;
+}
+
+const manualConnectAt = new Map<string, number>();
+const manualAddHostAt: Array<{ host: string; ts: number }> = [];
+
+/** 后台自动重连保持静默：仅手动触发连接后 20 秒窗口内（或已在线前）才向前端暴露 connecting */
+export function filterUiContacts<T extends { id?: string; online?: boolean; connecting?: boolean }>(list: T[]): T[] {
+  const now = Date.now();
+  for (const [k, ts] of manualConnectAt) {
+    if (now - ts > 20000) manualConnectAt.delete(k);
+  }
+  while (manualAddHostAt.length && now - manualAddHostAt[0].ts > 20000) manualAddHostAt.shift();
+  return (list || []).map((c) => {
+    if (!c.connecting) {
+      if (c.online) manualConnectAt.delete(String(c.id || ''));
+      return c;
+    }
+    const host = (c as any).host ? String((c as any).host) : '';
+    const byAdd = host && manualAddHostAt.some((a) => a.host === host && now - a.ts < 20000);
+    const show = byAdd || !!(c.id && manualConnectAt.has(String(c.id)) && now - manualConnectAt.get(String(c.id))! < 20000);
+    return show ? c : { ...c, connecting: false };
+  });
 }
 
 export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi): void {
@@ -87,13 +111,17 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
     }
   });
 
-  ipcMain.handle('get-contacts', () => peers.getContacts());
+  ipcMain.handle('get-contacts', () => filterUiContacts(peers.getContacts()));
 
-  // 手动连接（聊天页「连接」按钮）：忽略退避，立即握手
-  ipcMain.handle('connect-peer', async (_e, id: string) => peers.connectNow(id));
+  // 手动连接（聊天页「连接」按钮）：忽略退避，立即握手；只有手动连接才显示「连接中」
+  ipcMain.handle('connect-peer', async (_e, id: string) => {
+    manualConnectAt.set(String(id), Date.now());
+    return peers.connectNow(id);
+  });
 
   ipcMain.handle('add-friend', async (_e, host: string, port: number, key?: string, strength?: Strength) => {
     try {
+      manualAddHostAt.push({ host: host.trim(), ts: Date.now() });
       const r = await peers.addFriend(host.trim(), Number(port) || 42815, key, strength);
       return r.ok ? { success: true, pending: !!r.pending } : { success: false, error: r.error || '添加失败' };
     } catch (err: any) {

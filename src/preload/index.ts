@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 const api = {
+  platform: process.platform,
   getSelf: () => ipcRenderer.invoke('get-self'),
   getContacts: () => ipcRenderer.invoke('get-contacts'),
   addFriend: (host: string, port: number, key?: string, strength?: number) => ipcRenderer.invoke('add-friend', host, port, key, strength),
@@ -136,9 +137,10 @@ const api = {
       ipcRenderer.on('ai:config-changed', fn);
       return () => ipcRenderer.removeListener('ai:config-changed', fn);
     },
-    listModels: () => ipcRenderer.invoke('ai:list-models'),
-    test: () => ipcRenderer.invoke('ai:test'),
-    quota: () => ipcRenderer.invoke('ai:quota'),
+    listModels: (draft?: any) => ipcRenderer.invoke('ai:list-models', draft),
+    test: (draft?: any) => ipcRenderer.invoke('ai:test', draft),
+    quota: (draft?: any) => ipcRenderer.invoke('ai:quota', draft),
+    resolveWorkspace: () => ipcRenderer.invoke('ai:resolve-workspace'),
     chat: (input: any) => ipcRenderer.invoke('ai:chat', input),
     cancel: () => ipcRenderer.invoke('ai:cancel'),
     listSchedules: () => ipcRenderer.invoke('ai:list-schedules'),

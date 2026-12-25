@@ -2,28 +2,11 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import type { Contact, ChatMessage, FileProgress, EncryptionStrength } from '../types';
 import { ENCRYPTION_STRENGTHS } from '../types';
 import { getInitials, getAvatarGradient } from '../services/device';
-import { WavRecorder } from '../services/wav';
 import { isImage, isVideo, isAudioFile, extOf } from '../services/media';
 import { VideoThumb } from './VideoThumb';
 import { Icon } from './Icons';
-import { EMOJI_LIST, emojiUrl, splitRich, getRecent, pushRecent } from '../emoji';
-
-/** 输入框高度：未聚焦单行 56px，聚焦两行 140px，放大默认 230px，可拖动顶部握条磁吸调整 */
-const CARD_COLLAPSED = 140;
-const EXPANDED_DETENTS = [230, 290, 350];
-const CARD_MAX = 420;
-function magnetHeight(raw: number): number {
-  const v = Math.min(CARD_MAX, Math.max(EXPANDED_DETENTS[0] - 36, raw));
-  for (const d of EXPANDED_DETENTS) {
-    const diff = v - d;
-    const tol = 26;
-    if (Math.abs(diff) <= tol) {
-      const x = Math.abs(diff) / tol;
-      return d + Math.sign(diff) * tol * Math.pow(x, 1.65);
-    }
-  }
-  return v;
-}
+import { EMOJI_LIST, emojiUrl, splitRich } from '../emoji';
+import { ChatComposer } from './ChatComposer';
 
 /** 消息正文富文本：[表情名] 渲染为内联表情图 */
 const RichText: React.FC<{ text: string }> = ({ text }) => (
@@ -393,195 +376,11 @@ interface Props {
 }
 
 export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfers, sendKeyMode, myStrength, onBack, onSend, onFile, onConnect }) => {
-  const [text, setText] = useState('');
-  /** 是否处于输入态：未聚焦为单行条形，聚焦展开到 140px，并显示提示与放大键 */
-  const [focused, setFocused] = useState(false);
   const [dragging, setDragging] = useState(false);
-  /** 录音三段式：idle 未开始 → ready 已点语音、待确认开始 → recording 录制中 */
-  const [recState, setRecState] = useState<'idle' | 'ready' | 'recording'>('idle');
-  const recording = recState === 'recording';
-  const [micFlash, setMicFlash] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectErr, setConnectErr] = useState<{ text: string; ok?: boolean } | null>(null);
-  const [plusOpen, setPlusOpen] = useState(false);
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  const [recent, setRecent] = useState<string[]>(() => getRecent());
-  const [expanded, setExpanded] = useState(false);
-  const [cardH, setCardH] = useState(EXPANDED_DETENTS[0]);
-  const [resizing, setResizing] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const [gripLit, setGripLit] = useState(false);
-  const [gripGx, setGripGx] = useState('50%');
   const [addrCopied, setAddrCopied] = useState(false);
-  /** 待发区：多个文件/语音挂到输入框，共用一条队列按添加/录制顺序逐个真正发出 */
-  const [pending, setPending] = useState<PendingItem[]>([]);
-  const [batchBusy, setBatchBusy] = useState(false);
-  const batchRef = useRef(false);
-  const pendingSeq = useRef(0);
-  const pendingSaving = pending.some((p) => p.saving);
-  const [recSecs, setRecSecs] = useState(0);
-  const recRef = useRef<WavRecorder | null>(null);
-  const recStartRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const lastExpandedH = useRef(EXPANDED_DETENTS[0]);
-  const cardHRef = useRef(EXPANDED_DETENTS[0]);
-  const closeTimer = useRef(0);
-  const gripRef = useRef<{
-    pid: number; startY: number; startH: number; raw: number; moved: boolean;
-    move: (ev: PointerEvent) => void; up: (ev: PointerEvent) => void;
-  } | null>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { cardHRef.current = cardH; }, [cardH]);
-  useEffect(() => () => {
-    window.clearTimeout(closeTimer.current);
-    const d = gripRef.current;
-    if (d) {
-      window.removeEventListener('pointermove', d.move, true);
-      window.removeEventListener('pointerup', d.up, true);
-      window.removeEventListener('pointercancel', d.up, true);
-    }
-  }, []);
-
-  const collapseCard = useCallback(() => {
-    window.clearTimeout(closeTimer.current);
-    if (cardHRef.current !== EXPANDED_DETENTS[0]) {
-      setClosing(true);
-      setCardH(CARD_COLLAPSED);
-      closeTimer.current = window.setTimeout(() => {
-        setClosing(false);
-        setExpanded(false);
-        setCardH(EXPANDED_DETENTS[0]);
-      }, 220);
-    } else {
-      setExpanded(false);
-    }
-  }, []);
-
-  /** 点击输入框以外区域或切走窗口：退出输入态并自动缩回单行条 */
-  useEffect(() => {
-    const leave = () => {
-      window.clearTimeout(closeTimer.current);
-      const d = gripRef.current;
-      if (d) {
-        window.removeEventListener('pointermove', d.move, true);
-        window.removeEventListener('pointerup', d.up, true);
-        window.removeEventListener('pointercancel', d.up, true);
-        gripRef.current = null;
-      }
-      setGripLit(false);
-      setResizing(false);
-      setClosing(false);
-      setFocused(false);
-      setExpanded(false);
-      setCardH(EXPANDED_DETENTS[0]);
-      lastExpandedH.current = EXPANDED_DETENTS[0];
-      setPlusOpen(false);
-      setEmojiOpen(false);
-    };
-    const onDown = (e: PointerEvent) => {
-      if (cardRef.current?.contains(e.target as Node)) return;
-      leave();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('blur', leave);
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('blur', leave);
-    };
-  }, []);
-
-  useEffect(() => {
-    // 切换会话时强制收起并清空输入态，避免残留放大高度
-    setFocused(false);
-    setExpanded(false);
-    setClosing(false);
-    setCardH(EXPANDED_DETENTS[0]);
-    lastExpandedH.current = EXPANDED_DETENTS[0];
-    setGripLit(false);
-    setResizing(false);
-  }, [contact.id]);
-
-  const toggleExpand = () => {
-    if (closing) return;
-    if (expanded) {
-      lastExpandedH.current = cardHRef.current || EXPANDED_DETENTS[0];
-      collapseCard();
-    } else {
-      setCardH(lastExpandedH.current);
-      setExpanded(true);
-    }
-    window.requestAnimationFrame(() => inputRef.current?.focus());
-  };
-
-  const onGripDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    if (e.button !== 0 || closing || gripRef.current) return;
-    e.preventDefault();
-    const target = e.currentTarget;
-    const bar = target.querySelector('.chat-grip-bar') as HTMLElement | null;
-    const rect = (bar || target).getBoundingClientRect();
-    setGripGx(`${Math.min(100, Math.max(0, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100))}%`);
-    const startH = cardHRef.current;
-    const pid = e.pointerId;
-    const startY = e.clientY;
-    try { target.setPointerCapture(pid); } catch { /* 指针捕获失败时仍由 window 监听兜底 */ }
-    const g = {
-      pid, startY, startH, raw: startH, moved: false,
-      move: (_ev: PointerEvent) => {},
-      up: (_ev: PointerEvent) => {},
-    };
-    // 立即进入调整态：取消高度过渡、锁定文字选择；轻微抖动不改变档位
-    setGripLit(true);
-    setResizing(true);
-    g.move = (ev: PointerEvent) => {
-      const d = gripRef.current;
-      if (!d || d.pid !== ev.pointerId) return;
-      const dy = d.startY - ev.clientY;
-      if (!d.moved && Math.abs(dy) < 2) return;
-      d.moved = true;
-      ev.preventDefault();
-      const raw = Math.min(CARD_MAX, Math.max(EXPANDED_DETENTS[0] - 36, d.startH + dy));
-      d.raw = raw;
-      setCardH(raw);
-    };
-    g.up = (ev: PointerEvent) => {
-      const d = gripRef.current;
-      if (!d || d.pid !== ev.pointerId) return;
-      window.removeEventListener('pointermove', d.move, true);
-      window.removeEventListener('pointerup', d.up, true);
-      window.removeEventListener('pointercancel', d.up, true);
-      try { target.releasePointerCapture(pid); } catch { /* 忽略 */ }
-      gripRef.current = null;
-      setGripLit(false);
-      setResizing(false);
-      if (!d.moved) return;
-      if (d.raw < EXPANDED_DETENTS[0] - 18) {
-        lastExpandedH.current = EXPANDED_DETENTS[0];
-        collapseCard();
-        return;
-      }
-      const nearest = EXPANDED_DETENTS.reduce((a, b) => (Math.abs(b - d.raw) < Math.abs(a - d.raw) ? b : a), EXPANDED_DETENTS[0]);
-      setCardH(Math.min(CARD_MAX, Math.max(EXPANDED_DETENTS[0], nearest)));
-      lastExpandedH.current = nearest;
-    };
-    gripRef.current = g;
-    window.addEventListener('pointermove', g.move, { passive: false, capture: true });
-    window.addEventListener('pointerup', g.up, true);
-    window.addEventListener('pointercancel', g.up, true);
-  };
-
-  const nudgeGrip = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const raw = e.key === 'Home' ? EXPANDED_DETENTS[0]
-      : e.key === 'End' ? CARD_MAX
-        : cardHRef.current + (e.key === 'ArrowUp' ? 20 : -20);
-    const next = magnetHeight(raw);
-    setCardH(next);
-    lastExpandedH.current = next;
-  };
   /** 已手动/自动关闭的失败提示（按传输 id） */
   const [dismissedFails, setDismissedFails] = useState<Record<string, boolean>>({});
   /** 断点续传固定条是否被手动隐藏（新传输出现时自动展开） */
@@ -686,17 +485,6 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinned.length]);
 
-  // 录音计时：只在输入框工具那一行内显示秒数
-  useEffect(() => {
-    if (!recording) { setRecSecs(0); return; }
-    recStartRef.current = Date.now();
-    setRecSecs(0);
-    const t = window.setInterval(() => {
-      setRecSecs(Math.max(1, Math.round((Date.now() - recStartRef.current) / 1000)));
-    }, 500);
-    return () => window.clearInterval(t);
-  }, [recording]);
-
   // 连接成功后清掉旧的连接错误提示
   useEffect(() => {
     if (contact.online) setConnectErr(null);
@@ -728,157 +516,20 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
     } catch { /* 忽略 */ }
   };
 
-  const handleSend = async () => {
-    if (batchRef.current || pendingSaving) return;
-    // 文字先走；待发的文件和语音按添加/录制顺序依次发出
-    const t = text.trim();
-    if (t) {
-      onSend(t);
-      setText('');
-    }
-    const items = pending;
-    if (!items.length) return;
-    setPending([]);
-    batchRef.current = true;
-    setBatchBusy(true);
-    try {
-      for (const it of items) {
-        // 语音走文件通道但带语音标记：双方聊天流呈现语音气泡；手动发的音频文件无标记，仍是普通文件
-        if (it.kind === 'voice') await onFile(it.path, { kind: 'voice', secs: it.secs });
-        else await onFile(it.path);
-      }
-    } finally {
-      batchRef.current = false;
-      setBatchBusy(false);
-    }
-  };
-
-  /** 表情点击：在光标处插入 [表情名]，并关闭面板（与抖音一致，选中即收起） */
-  const pickEmoji = (id: string) => {
-    const def = EMOJI_LIST.find((e) => e.id === id);
-    if (!def) return;
-    setRecent(pushRecent(id));
-    setEmojiOpen(false);
-    const el = inputRef.current;
-    if (!el) return;
-    const start = el.selectionStart ?? text.length;
-    const end = el.selectionEnd ?? text.length;
-    setText(text.slice(0, start) + def.token + text.slice(end));
-    window.requestAnimationFrame(() => {
-      el.focus();
-      const pos = start + def.token.length;
-      el.setSelectionRange(pos, pos);
-    });
-  };
-
-  /**
-   * 回车行为（可在设置中切换）：
-   *  · enter（默认）：Enter 发送，Shift+Enter 换行
-   *  · shift-enter：Shift+Enter 发送，Enter 换行
-   *  · Ctrl/Cmd+Enter 始终发送；中文输入法组词中不触发
-   */
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Enter') return;
-    if ((e.nativeEvent as any).isComposing) return;
-    const mod = e.ctrlKey || e.metaKey;
-    const wantSend = mod || (sendKeyMode === 'enter' ? !e.shiftKey : e.shiftKey);
-    if (wantSend) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
-
-  const addFiles = useCallback((list: { path: string; name: string }[]) => {
-    if (!list.length) return;
-    const items: PendingItem[] = list.map((f) => ({
-      key: `f${++pendingSeq.current}`, kind: 'file', path: f.path, name: f.name,
-    }));
-    setPending((prev) => [...prev, ...items]);
-  }, []);
-
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setDragging(false);
-    const dropped = Array.from(e.dataTransfer.files || []);
-    const next: { path: string; name: string }[] = [];
-    for (const f of dropped) {
-      // 新版 Electron 无 File.path，走 preload 暴露的 webUtils
-      const p = (window as any).api.getPathForFile?.(f) || (f as any).path;
-      // 拖入先挂到输入框待发区，按发送键确认才发出；支持多文件同时待发
-      if (p) next.push({ path: p, name: f.name || p.split(/[\\/]/).pop() || '文件' });
-    }
-    addFiles(next);
-  }, [addFiles]);
-
-  const browse = useCallback(async () => {
-    const files = await (window as any).api.selectFiles();
-    addFiles(files.map((f: string) => ({ path: f, name: f.split(/[\\/]/).pop() || '文件' })));
-  }, [addFiles]);
-
-  const removePending = (key: string) => {
-    setPending((prev) => prev.filter((p) => p.key !== key));
-  };
-
-  /** 点「语音」：先进入待确认态，出现「开始录制」按钮，时间起点由用户自己掌握 */
-  const openRec = useCallback(() => {
-    setMicFlash(true);
-    window.setTimeout(() => setMicFlash(false), 450);
-    setRecState('ready');
-  }, []);
-
-  const cancelRec = useCallback(() => {
-    recRef.current?.cancel();
-    recRef.current = null;
-    setRecState('idle');
-  }, []);
-
-  /** 确认开始录制：此时才申请麦克风并开始计时（WAV 无损 PCM） */
-  const startRec = useCallback(async () => {
-    try {
-      const rec = new WavRecorder();
-      await rec.start();
-      recRef.current = rec;
-      setRecState('recording');
-    } catch {
-      setRecState('idle');
-      alert('无法访问麦克风');
-    }
-  }, []);
-
-  /** 结束录制：编码 WAV 存缓存，挂到输入框待发区，按发送键才发出 */
-  const stopRec = useCallback(async () => {
-    const rec = recRef.current;
-    recRef.current = null;
-    if (!rec) { setRecState('idle'); return; }
-    const secs = Math.max(1, Math.round((Date.now() - recStartRef.current) / 1000));
-    const wav = rec.stop();
-    setRecState('idle');
-    // 结束录制时立即按录制顺序占位，避免保存耗时长导致语音插到后面
-    const key = `v${++pendingSeq.current}`;
-    setPending((prev) => [...prev, { key, kind: 'voice', path: '', name: '语音.wav', secs, saving: true }]);
-    try {
-      const blob = new Blob([wav], { type: 'audio/wav' });
-      const b64 = await new Promise<string>((res) => {
-        const r = new FileReader();
-        r.onload = () => res(r.result as string);
-        r.readAsDataURL(blob);
-      });
-      const r = await (window as any).api.saveVoice(contact.id, b64, '语音.wav');
-      if (!r?.success || !r.path) throw new Error(r?.error || '语音保存失败');
-      setPending((prev) => prev.map((p) => (
-        p.key === key ? { ...p, path: r.path, name: baseName(r.path), saving: false } : p
-      )));
-    } catch {
-      setPending((prev) => prev.filter((p) => p.key !== key));
-      alert('语音保存失败');
-    }
-  }, [contact.id]);
-
   return (
     <div className="chat-view"
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave={(e) => { e.preventDefault(); setDragging(false); }}
-      onDrop={handleDrop}>
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        const files: { path: string; name: string }[] = [];
+        for (const f of Array.from(e.dataTransfer.files || [])) {
+          const p = (window as any).api.getPathForFile?.(f) || (f as any).path;
+          if (p) files.push({ path: p, name: f.name || p.split(/[\\/]/).pop() || '文件' });
+        }
+        window.dispatchEvent(new CustomEvent('st-composer-drop-files', { detail: { sessionKey: contact.id, files } }));
+      }}>
       <div className="chat-header">
         <button className="btn btn-sm btn-ghost me-2 back-btn" onClick={onBack}>‹ 好友</button>
         <div className="avatar" style={{ background: getAvatarGradient(contact.name) }}>
@@ -981,193 +632,13 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
 
       {dragging && <div className="drop-overlay">松开鼠标，把文件发给对方</div>}
 
-      <div className="input-row">
-        <div
-          ref={cardRef}
-          className={`chat-input-card${focused || expanded ? ' focused' : ' compact'}${expanded && !closing ? ' expanded' : ''}${resizing ? ' resizing' : ''}${gripLit ? ' grip-lit' : ''}${pending.length ? ' has-pending' : ''}`}
-          style={expanded && (resizing || cardH !== EXPANDED_DETENTS[0] || closing) ? { height: cardH } : undefined}
-          onClick={() => { setFocused(true); inputRef.current?.focus(); }}
-        >
-          {expanded && (
-            <div
-              className="chat-grip"
-              title="上下拖动调整输入框高度；也可用方向键微调"
-              role="slider"
-              aria-label="输入框高度"
-              aria-valuemin={EXPANDED_DETENTS[0] - 36}
-              aria-valuemax={CARD_MAX}
-              aria-valuenow={Math.round(cardH)}
-              tabIndex={0}
-              onPointerDown={onGripDown}
-              onKeyDown={nudgeGrip}
-            >
-              <div
-                className={`chat-grip-bar${gripLit ? ' lit' : ''}`}
-                style={{ ['--gx' as any]: gripGx }}
-              />
-            </div>
-          )}
-          <div className="chat-input-top">
-            <div className="chat-tools">
-              {plusOpen && <div className="plus-backdrop" onClick={() => setPlusOpen(false)} />}
-              {emojiOpen && <div className="plus-backdrop" onClick={() => setEmojiOpen(false)} />}
-              <button
-                className={`chat-plus ${plusOpen ? 'open' : ''}`}
-                onClick={(e) => { e.stopPropagation(); setFocused(true); setPlusOpen((v) => !v); setEmojiOpen(false); }}
-                title="发送文件、语音等"
-                aria-label="更多功能"
-              >＋</button>
-              {/* 表情面板：最近使用 + 全部表情（抖音官方顺序），仅从「＋」菜单进入 */}
-              {emojiOpen && (
-                <div className="emoji-panel" onClick={(e) => e.stopPropagation()}>
-                  <div className="emoji-panel-scroll">
-                    {recent.length > 0 && (
-                      <div className="emoji-sec">
-                        <div className="emoji-sec-title">最近使用</div>
-                        <div className="emoji-row">
-                          {recent.map((id) => {
-                            const def = EMOJI_LIST.find((e) => e.id === id);
-                            if (!def) return null;
-                            return (
-                              <button key={id} className="emoji-cell" onClick={() => pickEmoji(id)} title={def.name}>
-                                <img src={emojiUrl(id)} alt={def.token} draggable={false} />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                    <div className="emoji-sec">
-                      <div className="emoji-sec-title">全部表情</div>
-                      <div className="emoji-grid">
-                        {EMOJI_LIST.map((e) => (
-                          <button key={e.id} className="emoji-cell" onClick={() => pickEmoji(e.id)} title={e.name}>
-                            <img src={emojiUrl(e.id)} alt={e.token} draggable={false} />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-              {/* 录音状态：待确认态只有紫色开始按钮 + 取消，不再套红色外框；录制态显示红框胶囊 */}
-              {recState !== 'idle' && (
-                recording ? (
-                  <span className={`rec-inline ${micFlash ? 'flash' : ''}`}>
-                    <span className="rec-inline-dot" />
-                    <span className="rec-inline-text">{recSecs}s</span>
-                    <button className="rec-inline-stop" onClick={stopRec} title="结束录音">
-                      <Icon name="stop" size={12} /> 结束录音
-                    </button>
-                  </span>
-                ) : (
-                  <span className="rec-ready">
-                    <button className="rec-inline-start" onClick={startRec} title="开始录音">
-                      <Icon name="mic" size={12} /> 开始录音
-                    </button>
-                    <button className="rec-inline-cancel" onClick={cancelRec} title="取消录音">×</button>
-                  </span>
-                )
-              )}
-              {plusOpen && (
-                <div className="plus-menu">
-                  <button className="plus-item" onClick={(e) => { e.stopPropagation(); setPlusOpen(false); browse(); }}>
-                    <span className="plus-icon"><Icon name="paperclip" size={18} /></span><span>文件</span>
-                  </button>
-                  <button
-                    className={`plus-item ${recState !== 'idle' ? 'recording' : ''}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPlusOpen(false);
-                      if (recording) stopRec();
-                      else if (recState === 'ready') cancelRec();
-                      else openRec();
-                    }}
-                  >
-                    <span className="plus-icon"><Icon name={recording ? 'stop' : 'mic'} size={18} /></span>
-                    <span>{recording ? '结束录音' : recState === 'ready' ? '取消录音' : '语音'}</span>
-                  </button>
-                  <button className="plus-item" onClick={(e) => { e.stopPropagation(); setPlusOpen(false); setEmojiOpen(true); }}>
-                    <span className="plus-icon"><Icon name="emoji" size={18} /></span><span>表情</span>
-                  </button>
-                </div>
-              )}
-            </div>
-            {focused && (
-              <button
-                className="chat-expand"
-                onClick={(e) => { e.stopPropagation(); toggleExpand(); }}
-                title={expanded ? '收起输入框' : '放大输入框'}
-                aria-label={expanded ? '收起输入框' : '放大输入框'}
-              >
-                {/* 两支独立对称箭头：放大时朝外（↗ ↙），放大后朝内（↙ ↗），描边与尺寸完全一致 */}
-                <svg className="chat-expand-svg" viewBox="0 0 24 24" aria-hidden="true">
-                  {expanded ? (
-                    <>
-                      <path d="M18.5 5.5 L13.5 10.5 M13.5 6.5 V10.5 H17.5" />
-                      <path d="M5.5 18.5 L10.5 13.5 M10.5 17.5 V13.5 H6.5" />
-                    </>
-                  ) : (
-                    <>
-                      <path d="M13.5 10.5 L18.5 5.5 M14.5 5.5 H18.5 V9.5" />
-                      <path d="M10.5 13.5 L5.5 18.5 M9.5 18.5 H5.5 V14.5" />
-                    </>
-                  )}
-                </svg>
-              </button>
-            )}
-          </div>
-
-          {pending.length > 0 && (
-            <div className="pending-strip">
-              {pending.map((p) => (
-                <div className="pending-chip" key={p.key}>
-                  <span className="pending-icon"><Icon name={p.kind === 'voice' ? 'mic' : 'paperclip'} size={18} /></span>
-                  <span className="pending-meta">
-                    <span className="pending-name">{p.kind === 'voice' ? `语音 ${p.secs || 1}s` : p.name}</span>
-                    <span className="pending-path" title={p.path || undefined}>
-                      {p.saving ? '正在保存录音…' : p.kind === 'voice' ? '录音已就绪，点发送发出' : p.path}
-                    </span>
-                  </span>
-                  <button className="pending-x" onClick={() => removePending(p.key)} title="取消">×</button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* 输入区：textarea 文字透明，下层渲染层按行内图片显示表情（不可拖动、不可选中） */}
-          <div className="chat-input-wrap">
-            <div className="chat-input-render" aria-hidden="true">
-              {text ? <RichText text={text} /> : <span className="chat-input-phantom">发消息…</span>}
-            </div>
-            <textarea
-              ref={inputRef}
-              className="chat-input"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onFocus={() => setFocused(true)}
-              onKeyDown={handleKeyDown}
-              onScroll={(e) => {
-                const el = e.currentTarget;
-                const layer = el.previousElementSibling as HTMLElement | null;
-                if (layer) { layer.scrollTop = el.scrollTop; layer.scrollLeft = el.scrollLeft; }
-              }}
-              rows={1}
-            />
-          </div>
-
-          <div className="chat-input-foot">
-            <span className="chat-input-hint">
-              {sendKeyMode === 'enter' ? 'Enter 发送 · Shift+Enter 换行' : 'Shift+Enter 发送 · Enter 换行'}
-            </span>
-            <button
-              className={`btn btn-primary send-btn ${micFlash ? 'mic-flash' : ''}`}
-              onClick={recording ? stopRec : handleSend}
-              disabled={!recording && (batchBusy || pendingSaving || (!text.trim() && pending.length === 0))}
-            >{recording ? '结束录音' : '发送'}</button>
-          </div>
-        </div>
-      </div>
+      <ChatComposer
+        sessionKey={contact.id}
+        sendKeyMode={sendKeyMode}
+        onSendText={(t) => { onSend(t); }}
+        onSendFile={onFile}
+        saveVoiceTargetId={contact.id}
+      />
 
       {/* 图片内置大图预览：支持下载与转发 */}
       {lightImg && lightImg.file && (

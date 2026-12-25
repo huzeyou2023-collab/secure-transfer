@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ContactMetaItem, PinSeparatorPrefs } from '../contact-list-utils';
 import './AiAssistant.css';
 
@@ -27,49 +28,95 @@ export const ContactActionPopover: React.FC<{
   name: string;
   meta?: ContactMetaItem;
   variant: 'full' | 'lite';
+  isAi?: boolean;
   onClose: () => void;
   onSave: (patch: Partial<ContactMetaItem>) => void;
-}> = ({ open, x, y, name, meta, variant, onClose, onSave }) => {
+  onDelete?: () => void;
+}> = ({ open, x, y, name, meta, variant, isAi, onClose, onSave, onDelete }) => {
   const [editRemark, setEditRemark] = useState(false);
   const [remark, setRemark] = useState('');
-  useEffect(() => { if (open) { setEditRemark(false); setRemark(meta?.remark || ''); } }, [open, meta?.remark]);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setEditRemark(false);
+      setRemark(meta?.remark || '');
+    }
+  }, [open, meta?.remark]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (popRef.current && !popRef.current.contains(e.target as Node)) onClose();
+    };
+    const onCtx = (e: MouseEvent) => {
+      if (popRef.current && !popRef.current.contains(e.target as Node)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const t = window.setTimeout(() => {
+      document.addEventListener('pointerdown', onDown, true);
+      document.addEventListener('contextmenu', onCtx, true);
+    }, 0);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('contextmenu', onCtx, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
-  const w = 232;
-  const left = Math.max(8, Math.min(window.innerWidth - w - 8, x));
-  const top = Math.max(8, Math.min(window.innerHeight - (editRemark ? 230 : 150), y));
-  return (
-    <>
-      <div className="ai-menu-backdrop" onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
-      <div
-        className={`contact-pop ${variant === 'lite' ? 'lite-pop' : 'glass-pop'}`}
-        style={{ left, top, width: w }}
-        onContextMenu={(e) => e.preventDefault()}
-        role="menu"
-      >
-        <div className="cp-title">{name}</div>
-        <button className="cp-item" onClick={() => { onSave({ pinned: !meta?.pinned }); onClose(); }}>
-          {meta?.pinned ? '取消置顶' : '置顶到列表顶部'}
+
+  const w = 236;
+  const estH = editRemark ? 265 : (onDelete ? 196 : 164);
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, x + 4));
+  const top = Math.max(8, Math.min(Math.max(8, window.innerHeight - estH - 10), y));
+
+  const node = (
+    <div
+      ref={popRef}
+      className={`contact-pop ${variant === 'lite' ? 'lite-pop' : 'glass-pop cp-lg-pop'}`}
+      style={{
+        position: 'fixed', left, top, width: w, minWidth: w,
+        boxSizing: 'border-box', zIndex: 99999,
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      onMouseDown={(e) => e.stopPropagation()}
+      role="menu"
+    >
+      <div className="cp-title" title={name}>{name}</div>
+      <button type="button" className="cp-item" onClick={() => { onSave({ pinned: !meta?.pinned }); onClose(); }}>
+        {meta?.pinned ? '取消置顶' : '置顶'}
+      </button>
+      <button type="button" className="cp-item" onClick={() => { onSave({ hidden: !meta?.hidden }); onClose(); }}>
+        {meta?.hidden ? '取消隐藏' : '隐藏（仍可被搜索找到）'}
+      </button>
+      {!editRemark ? (
+        <button type="button" className="cp-item" onClick={() => setEditRemark(true)}>
+          {meta?.remark ? '修改备注' : '添加备注'}
         </button>
-        <button className="cp-item" onClick={() => { onSave({ hidden: !meta?.hidden }); onClose(); }}>
-          {meta?.hidden ? '取消隐藏（重新显示在列表）' : '不显示（隐藏，可搜索找到）'}
-        </button>
-        {!editRemark ? (
-          <button className="cp-item" onClick={() => setEditRemark(true)}>{meta?.remark ? '修改备注' : '添加备注'}</button>
-        ) : (
-          <div className="cp-remark-box">
-            <input
-              autoFocus value={remark} maxLength={40}
-              placeholder="输入备注（留空清除备注）"
-              onChange={(e) => setRemark(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { onSave({ remark }); onClose(); } }}
-            />
-            <div className="cp-remark-actions">
-              <button className="ai-btn small" onClick={() => setEditRemark(false)}>返回</button>
-              <button className="ai-btn small primary" onClick={() => { onSave({ remark }); onClose(); }}>保存</button>
-            </div>
+      ) : (
+        <div className="cp-remark-box" onClick={(e) => e.stopPropagation()}>
+          <input
+            autoFocus value={remark} maxLength={40}
+            placeholder="备注内容（留空则清除）"
+            onChange={(e) => setRemark(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { onSave({ remark }); onClose(); } }}
+          />
+          <div className="cp-remark-actions">
+            <button type="button" className="ai-btn small" onClick={() => setEditRemark(false)}>返回</button>
+            <button type="button" className="ai-btn small primary" onClick={() => { onSave({ remark }); onClose(); }}>保存</button>
           </div>
-        )}
-      </div>
-    </>
+        </div>
+      )}
+      {onDelete && (
+        <button type="button" className="cp-item cp-item-danger" onClick={() => { onClose(); onDelete(); }}>
+          {isAi ? '删除 AI 好友…' : '删除好友'}
+        </button>
+      )}
+    </div>
   );
+
+  return createPortal(node, document.body);
 };

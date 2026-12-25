@@ -3,6 +3,7 @@
  * 功能与完整模式一致（聊天、文件、语音、表情、好友申请、传输、设置、更新）。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { initHintLevel } from './hint-level';
 import { createRoot } from 'react-dom/client';
 import { useContacts, useChat, useTransfers, useFriendRequests } from './hooks';
 import { WavRecorder } from './services/wav';
@@ -1177,8 +1178,16 @@ function LiteApp() {
         name={menuState?.name || ''}
         meta={menuState ? contactMeta.items[menuState.id] : undefined}
         variant="lite"
+        isAi={menuState?.id === AI_FRIEND_ID}
         onClose={() => setMenuState(null)}
         onSave={(patch) => { if (menuState) saveMetaItem(menuState.id, patch); }}
+        onDelete={(() => {
+          if (!menuState) return undefined;
+          if (menuState.id === AI_FRIEND_ID) return () => { setMenuState(null); setAiDelOpen(true); };
+          const c = contacts.find((x: any) => x.id === menuState.id);
+          if (c && !(c as any).lan) return () => { setMenuState(null); setRemoveTarget(c); };
+          return undefined;
+        })()}
       />
       <CountdownDialog
         open={aiDelOpen}
@@ -1449,3 +1458,5 @@ createRoot(document.getElementById('root')!).render(
     {window.location.hash.replace(/^#/, '') === 'ai' ? <StandaloneAiRoot /> : <LiteApp />}
   </React.StrictMode>
 );
+
+void initHintLevel();

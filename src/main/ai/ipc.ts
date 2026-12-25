@@ -19,9 +19,10 @@ export function registerAiIpc(ai: AiService): void {
   ipcMain.handle('ai:upgrade-control', (_e, action: 'pause' | 'resume' | 'cancel') => ai.controlUpgrade(action));
 
   // 兼容旧接口
-  ipcMain.handle('ai:list-models', safe(() => ai.listModels()));
-  ipcMain.handle('ai:test', safe(() => ai.testConnection()));
-  ipcMain.handle('ai:quota', safe(() => ai.getQuota()));
+  ipcMain.handle('ai:list-models', safe((_e, draft) => ai.listModels(draft)));
+  ipcMain.handle('ai:test', safe((_e, draft) => ai.testConnection(draft)));
+  ipcMain.handle('ai:quota', safe((_e, draft) => ai.getQuota(draft)));
+  ipcMain.handle('ai:resolve-workspace', () => ai.resolveWorkspaceDir());
   ipcMain.handle('ai:chat', safe((_e, input: any) => ai.chat(input || {})));
   ipcMain.handle('ai:cancel', () => { ai.stop(); return { success: true }; });
 

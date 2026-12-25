@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icons';
-import { CountdownDialog } from './CountdownDialog';
 import { AiSettingsPanel } from './AiSettingsPanel';
+import { ChatComposer } from './ChatComposer';
+import { CountdownDialog } from './CountdownDialog';
+import { initHintLevel } from '../hint-level';
 import { TOOL_LABELS, aiConfigured } from '../contact-list-utils';
 import './AiAssistant.css';
 
@@ -106,88 +108,21 @@ const UpgradeCard: React.FC<{ state: any }> = ({ state }) => {
   );
 };
 
-const TasksPanel: React.FC = () => {
-  const api = (window as any).api;
-  const [list, setList] = useState<any[]>([]);
-  const [kind, setKind] = useState<'once' | 'daily' | 'interval'>('once');
-  const [at, setAt] = useState('');
-  const [daily, setDaily] = useState('09:00');
-  const [intervalMinutes, setIntervalMinutes] = useState('60');
-  const [name, setName] = useState('');
-  const [prompt, setPrompt] = useState('');
-  const [tip, setTip] = useState('');
-
-  const load = () => api.ai.listSchedules().then((r: any) => setList(Array.isArray(r) ? r : [])).catch(() => {});
-  useEffect(() => {
-    void load();
-    const t = window.setInterval(() => void load(), 15000);
-    return () => window.clearInterval(t);
-  }, []);
-
-  const create = async () => {
-    if (!prompt.trim()) { setTip('请填写任务提示词'); return; }
-    const input: any = { kind, name: name.trim(), prompt: prompt.trim() };
-    if (kind === 'once') { if (!at) { setTip('请选择执行时间'); return; } input.at = new Date(at).toISOString(); }
-    if (kind === 'daily') input.daily = daily;
-    if (kind === 'interval') input.intervalMinutes = Number(intervalMinutes);
-    const r = await api.ai.createSchedule(input);
-    if (r?.success === false || r?.error) setTip(r.error || '创建失败');
-    else { setTip('定时任务已创建'); setPrompt(''); void load(); }
-  };
-
-  return (
-    <div className="ai-tasks">
-      <div className="ai-set-sec">定时任务（软件运行期间自动执行）</div>
-      <div className="ai-hint">提示：也可以直接在聊天里说「每天晚上 8 点提醒我……」，AI 会帮你创建任务。定时任务需要应用处于运行状态。</div>
-      {list.map((s) => (
-        <div key={s.id} className="ai-task-row">
-          <div className="ai-task-main">
-            <div className="ai-task-name">{s.name || s.prompt?.slice(0, 24)}</div>
-            <div className="ai-task-meta">
-              {s.kind === 'daily' ? `每天 ${s.daily}` : s.kind === 'interval' ? `每 ${s.intervalMinutes} 分钟` : `单次 ${new Date(s.at || s.nextRun).toLocaleString('zh-CN')}`}
-              {' · 下次：'}{new Date(s.nextRun).toLocaleString('zh-CN')}
-            </div>
-            <div className="ai-task-prompt">{s.prompt}</div>
-            {s.lastResult && <div className="ai-task-last">上次结果：{String(s.lastResult).slice(0, 120)}</div>}
-          </div>
-          <div className="ai-task-btns">
-            <button className="ai-btn small" onClick={() => void api.ai.runSchedule(s.id).then(load)}>执行</button>
-            <button className="ai-btn small danger" onClick={() => void api.ai.deleteSchedule(s.id).then(load)}>删除</button>
-          </div>
-        </div>
-      ))}
-      {!list.length && <div className="ai-hint">当前还没有定时任务。</div>}
-      <div className="ai-set-sec">新建定时任务</div>
-      <div className="ai-inline">
-        <select value={kind} onChange={(e) => setKind(e.target.value as any)}>
-          <option value="once">单次执行</option>
-          <option value="daily">每天定时</option>
-          <option value="interval">按分钟间隔</option>
-        </select>
-        {kind === 'once' && <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />}
-        {kind === 'daily' && <input type="time" value={daily} onChange={(e) => setDaily(e.target.value)} />}
-        {kind === 'interval' && <input type="number" min={5} value={intervalMinutes} onChange={(e) => setIntervalMinutes(e.target.value)} placeholder="分钟（≥5）" />}
-      </div>
-      <label className="ai-field"><span>任务名称（可选）</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：晚间整理消息" /></label>
-      <label className="ai-field"><span>让 AI 执行什么</span><textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="例如：整理当前在线好友名单并保存到文件" /></label>
-      <button className="ai-btn primary" onClick={() => void create()}>创建任务</button>
-      {tip && <div className="ai-hint">{tip}</div>}
-    </div>
-  );
-};
-
 export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDeleteDone }) => {
   const api = (window as any).api;
   const [st, setSt] = useState<any>({ messages: [], busy: false, streamingContent: '', streamingReasoning: '', liveTools: [], phase: '', upgrade: null });
   const [cfg, setCfg] = useState<any>(null);
   const [input, setInput] = useState('');
   const [modelSel, setModelSel] = useState('');
-  const [view, setView] = useState<'chat' | 'settings' | 'tasks'>('chat');
-  const [delOpen, setDelOpen] = useState(false);
+  const [view, setView] = useState<'chat' | 'settings'>('chat');
   const [moreOpen, setMoreOpen] = useState(false);
+  const [delOpen, setDelOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [dark, setDark] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const stickBottom = useRef(true);
+
+  useEffect(() => { void initHintLevel(); }, []);
 
   useEffect(() => {
     api.ai.getState().then((s: any) => { if (s) setSt(s); }).catch(() => {});
@@ -227,7 +162,17 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
 
   const configured = aiConfigured(cfg);
   const messages: MsgItem[] = st.messages || [];
-  const modelOptions = Array.from(new Set([...(cfg?.models || []), ...(modelSel ? [modelSel] : [])]));
+  const modelLabel = (m: string) => {
+    if (m === 'deepseek-flash') return 'DeepSeek V4.1 Flash';
+    if (m === 'deepseek-v4-pro') return 'DeepSeek V4 Pro';
+    return m.replace(/^deepseek\//, '');
+  };
+  const rawOptions = Array.from(new Set([...(cfg?.models || []), ...(modelSel ? [modelSel] : [])]));
+  const modelOptions = (cfg?.presetId === 'deepseek'
+    ? rawOptions.filter((m) => m !== 'deepseek-chat' && m !== 'deepseek-reasoner')
+    : rawOptions
+  ) as string[];
+  if (cfg?.presetId === 'deepseek' && modelOptions.length === 0) modelOptions.push('deepseek-flash', 'deepseek-v4-pro');
 
   const cls = `ai-root ${variant === 'lite' ? 'lite' : 'full'} ${standalone ? 'standalone' : ''}`;
   return (
@@ -241,28 +186,35 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
           </div>
         </div>
         <div className="ai-head-btns">
-          {view !== 'chat' && <button className="ai-hbtn" onClick={() => setView('chat')} title="返回对话">对话</button>}
-          <button className={`ai-hbtn ${view === 'tasks' ? 'active' : ''}`} onClick={() => setView((v) => (v === 'tasks' ? 'chat' : 'tasks'))} title="定时任务">
-            <Icon name="atom" size={15} /><span>定时</span>
-          </button>
+          {view !== 'chat' && <button type="button" className="ai-hbtn" onClick={() => setView('chat')} title="返回对话">对话</button>}
           {!standalone && (
-            <button className="ai-hbtn" onClick={() => void api.ai.openWindow()} title="在独立窗口中打开 AI">
+            <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn' : ''}`} onClick={() => void api.ai.openWindow()} title="在独立窗口中打开 AI">
               <Icon name="external" size={14} />
             </button>
           )}
-          <button className={`ai-hbtn ${view === 'settings' ? 'active' : ''}`} onClick={() => setView((v) => (v === 'settings' ? 'chat' : 'settings'))} title="AI 设置">
-            <Icon name="gear" size={15} />
-          </button>
-          <button className="ai-hbtn" onClick={() => setMoreOpen((v) => !v)} title="更多操作">
+          {variant === 'full' ? (
+            <button
+              type="button"
+              className={`settings-btn glass-btn ai-settings-gear-btn ${view === 'settings' ? 'active' : ''}`}
+              onClick={() => setView((v) => (v === 'settings' ? 'chat' : 'settings'))}
+              title="AI 设置"
+              aria-label="AI 设置"
+            ><span className="settings-gear">⚙</span></button>
+          ) : (
+            <button type="button" className={`ai-hbtn ${view === 'settings' ? 'active' : ''}`} onClick={() => setView((v) => (v === 'settings' ? 'chat' : 'settings'))} title="AI 设置">
+              <Icon name="gear" size={15} />
+            </button>
+          )}
+          <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn' : ''}`} onClick={() => setMoreOpen((v) => !v)} title="更多操作">
             <Icon name="more" size={16} />
           </button>
         </div>
         {moreOpen && (
           <>
             <div className="ai-menu-backdrop" onClick={() => setMoreOpen(false)} />
-            <div className="ai-dropdown">
-              <button disabled={st.busy} onClick={() => { setMoreOpen(false); void api.ai.clearHistory(); }}>清空对话记录</button>
-              <button className="danger" onClick={() => { setMoreOpen(false); setDelOpen(true); }}>删除 AI 好友…</button>
+            <div className={`ai-dropdown ${variant === 'full' ? 'plus-menu ai-liquid-menu' : ''}`} onClick={(e) => e.stopPropagation()}>
+              <button type="button" className={variant === 'full' ? 'plus-item' : ''} disabled={st.busy} onClick={() => { setMoreOpen(false); void api.ai.clearHistory(); }}>清空对话记录</button>
+              <button type="button" className={`${variant === 'full' ? 'plus-item' : ''} danger`} onClick={() => { setMoreOpen(false); setDelOpen(true); }}>删除 AI 好友…</button>
             </div>
           </>
         )}
@@ -270,12 +222,7 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
 
       {view === 'settings' && (
         <div className="ai-body-scroll">
-          <AiSettingsPanel variant={variant} onSaved={(c) => setCfg(c)} onDeleteAi={() => setDelOpen(true)} />
-        </div>
-      )}
-      {view === 'tasks' && (
-        <div className="ai-body-scroll">
-          <TasksPanel />
+          <AiSettingsPanel variant={variant} onSaved={(c) => setCfg(c)} />
         </div>
       )}
       {view === 'chat' && (
@@ -351,38 +298,98 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
 
           <div className="ai-bottom">
             <UpgradeCard state={st.upgrade} />
-            <div className={`ai-compose ${variant === 'lite' ? 'lite-compose' : ''}`}>
-              <div className="ai-compose-top">
-                <select
-                  className="ai-model-select"
-                  value={modelSel}
-                  onChange={(e) => { setModelSel(e.target.value); void api.ai.switchModel(e.target.value); }}
-                  title="切换对话模型"
-                >
-                  {!modelOptions.length && <option value="">未配置模型</option>}
-                  {modelOptions.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-                <span className="ai-compose-hint">{st.busy ? '生成中可直接输入补充，回车立即调整方向' : 'Enter 发送 · Shift+Enter 换行'}</span>
+            {variant === 'full' ? (
+              <ChatComposer
+                sendKeyMode="enter"
+                sessionKey="ai-full"
+                value={input}
+                onValueChange={setInput}
+                placeholder={configured ? '给 AI 下达指令，或让它帮你整理信息、修改软件…' : '请先在 AI 设置中配置 API Key…'}
+                allowVoice={false}
+                filesAsText
+                onSendText={async (t) => {
+                  const r = await api.ai.send(t, modelSel || undefined);
+                  if (r?.ok) { stickBottom.current = true; return true; }
+                  return false;
+                }}
+                footerExtra={st.busy ? (
+                  <button type="button" className="btn ai-stop-composer-btn" onClick={() => void api.ai.stop()} title="停止当前生成">停止生成</button>
+                ) : null}
+                extraTools={
+                  <span className="composer-model-wrap">
+                    {modelMenuOpen && <div className="plus-backdrop" onClick={() => setModelMenuOpen(false)} />}
+                    <button
+                      type="button"
+                      className={`composer-model-btn glass-btn${modelMenuOpen ? ' open' : ''}`}
+                      onClick={(e) => { e.stopPropagation(); setModelMenuOpen((v) => !v); }}
+                      title="切换模型"
+                      aria-label="切换模型"
+                    >
+                      <span className="composer-model-name">{modelLabel(modelSel || cfg?.model || '选择模型')}</span>
+                      <span className="composer-model-caret">▾</span>
+                    </button>
+                    {modelMenuOpen && (
+                      <div className="plus-menu composer-model-menu" onClick={(e) => e.stopPropagation()}>
+                        {(modelOptions.length ? modelOptions : ['deepseek-flash', 'deepseek-v4-pro']).map((m) => (
+                          <button
+                            type="button"
+                            key={m}
+                            className={`plus-item${(m === modelSel) ? ' active-model' : ''}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setModelSel(m);
+                              setModelMenuOpen(false);
+                              void api.ai.switchModel(m).then((c: any) => { if (c?.model) setModelSel(c.model); });
+                            }}
+                          >
+                            <span>{modelLabel(m)}</span>
+                            {m === modelSel && <span className="model-check">✓</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </span>
+                }
+              />
+            ) : (
+              <div className="ai-compose lite-compose">
+                <div className="ai-compose-top">
+                  <select
+                    className="ai-model-select"
+                    value={modelSel}
+                    onChange={(e) => { setModelSel(e.target.value); void api.ai.switchModel(e.target.value); }}
+                    title="切换对话模型"
+                  >
+                    {!modelOptions.length && <option value="">未配置模型</option>}
+                    {modelOptions.map((m) => <option key={m} value={m}>{modelLabel(m)}</option>)}
+                  </select>
+                  <span className="ai-compose-hint">{st.busy ? '生成中可输入补充，回车发送' : 'Enter 发送 · Shift+Enter 换行'}</span>
+                </div>
+                <div className="ai-compose-main">
+                  <textarea
+                    className="ai-textarea"
+                    rows={2}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent as any).isComposing) {
+                        e.preventDefault();
+                        void send();
+                      }
+                    }}
+                    placeholder={configured ? '给 AI 下达指令…' : '请先在上方设置中配置 API Key…'}
+                  />
+                  {st.busy ? (
+                    <div className="ai-send-col">
+                      <button type="button" className="ai-btn stop-btn" onClick={() => void api.ai.stop()}>停止</button>
+                      <button type="button" className="ai-btn primary" disabled={!input.trim()} onClick={() => void send()}>补充</button>
+                    </div>
+                  ) : (
+                    <button type="button" className="ai-btn primary send-btn" disabled={!input.trim()} onClick={() => void send()}>发送</button>
+                  )}
+                </div>
               </div>
-              <div className="ai-compose-main">
-                <textarea
-                  className="ai-textarea"
-                  rows={2}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={onKey}
-                  placeholder={configured ? '给 AI 下达指令，或让它帮你整理信息、修改软件…' : '请先在上方设置中配置 API Key…'}
-                />
-                {st.busy ? (
-                  <div className="ai-send-col">
-                    <button className="ai-btn stop-btn" onClick={() => void api.ai.stop()} title="立即停止当前生成">停止</button>
-                    <button className="ai-btn primary" disabled={!input.trim()} onClick={() => void send()}>补充</button>
-                  </div>
-                ) : (
-                  <button className="ai-btn primary send-btn" disabled={!input.trim()} onClick={() => void send()}>发送</button>
-                )}
-              </div>
-            </div>
+            )}
           </div>
         </>
       )}
@@ -390,13 +397,7 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
       <CountdownDialog
         open={delOpen}
         title="删除 AI 好友并清除本地 API 配置"
-        description={
-          <>
-            确认删除 AI 助手好友吗？<br />
-            <strong>删除后将同时删除保存在本地的 API Key 与接口配置</strong>，AI 助手也会从好友列表中移除（聊天记录保留在本机）。此操作不可撤销。<br />
-            普通好友与软件其他功能不受影响。如需重新使用，可在「设置 → AI」中重新填写 API 并开启显示。
-          </>
-        }
+        description="确认删除 AI 助手好友吗？删除后将同时删除保存在本地的 API Key 与接口配置，AI 助手也会从好友列表中移除（聊天记录保留在本机）。普通好友与软件其他功能不受影响。"
         seconds={5}
         confirmText="确认删除并清除配置"
         danger

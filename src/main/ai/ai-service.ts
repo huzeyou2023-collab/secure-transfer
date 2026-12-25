@@ -1,6 +1,9 @@
 import { EventEmitter } from 'events';
 import * as path from 'path';
-import { AiConfigStore, type AiConfig } from './config';
+import * as fs from 'fs';
+import * as os from 'os';
+import { app } from 'electron';
+import { AiConfigStore, normalizeBaseUrl, originOf, type AiConfig } from './config';
 import { getPreset } from './presets';
 import { httpRequest, httpSse, parseJsonResponse } from './http';
 import { AiScheduler } from './schedules';
@@ -10,6 +13,13 @@ import { readContactMeta, writeContactMeta, normalizeSeparator, type ContactMeta
 import type { Store } from '../secure/store';
 
 export const AI_FRIEND_ID = '__ai_assistant__';
+
+export interface AiDraftInput {
+  baseUrl?: string;
+  apiKey?: string;
+  model?: string;
+  presetId?: string;
+}
 
 export interface ToolEvent {
   id: string;
@@ -241,16 +251,25 @@ export class AiService extends EventEmitter {
     return st;
   }
 
-  private headers(): Record<string, string> {
-    const key = this.configStore.apiKey();
-    const h: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (key) h['Authorization'] = `Bearer ${key}`;
-    return h;
+  private draftHeaders(draft?: AiDraftInput): { baseUrl: string; model: string; presetId: string; headers: Record<string, string>; key: string } {
+    const cfg = this.configStore.config();
+    const baseUrl = draft?.baseUrl?.trim() ? normalizeBaseUrl(draft.baseUrl.trim()) : cfg.baseUrl;
+    const model = draft?.model?.trim() || cfg.model;
+    const presetId = draft?.presetId || cfg.presetId;
+    let key = (draft?.apiKey || '').trim();
+    if (!key && originOf(baseUrl) === originOf(cfg.baseUrl)) key = this.configStore.apiKey();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (key) headers['Authorization'] = `Bearer ${key}`;
+    return { baseUrl, model, presetId, headers, key };
   }
 
-  async listModels(): Promise<{ models: string[] }> {
-    const cfg = this.configStore.config();
-    const r = await httpRequest(cfg.baseUrl + '/models', { method: 'GET', headers: this.headers(), timeoutMs: 25000 });
+  private headers(): Record<string, string> {
+    return this.draftHeaders().headers;
+  }
+
+  async listModels(draft?: AiDraftInput): Promise<{ models: string[] }> {
+    const d = this.draftHeaders(draft);
+    const r = await httpRequest(d.baseUrl + '/models', { method: 'GET', headers: d.headers, timeoutMs: 25000 });
     const j = parseJsonResponse(r);
     const arr = Array.isArray(j?.data) ? j.data : (Array.isArray(j?.models) ? j.models : []);
     const models = Array.from(new Set<string>(arr.map((m: any) => String(m?.id || m?.name || '')).filter(Boolean)));
@@ -258,67 +277,68 @@ export class AiService extends EventEmitter {
     return { models: models.slice(0, 300) };
   }
 
-  async testConnection(): Promise<{ ok: boolean; latencyMs: number; reply?: string; error?: string }> {
-    const cfg = this.configStore.config();
+  async testConnection(draft?: AiDraftInput): Promise<{ ok: boolean; latencyMs: number; reply?: string; error?: string }> {
+    const d = this.draftHeaders(draft);
     const t0 = Date.now();
     try {
-      const r = await httpRequest(cfg.baseUrl + '/chat/completions', {
+      const r = await httpRequest(d.baseUrl + '/chat/completions', {
         method: 'POST',
-        headers: this.headers(),
+        headers: d.headers,
         body: JSON.stringify({
-          model: cfg.model,
-          messages: [{ role: 'user', content: '请只回复两个字：连接正常' }],
-          max_tokens: 20,
+          model: d.model,
+          messages: [{ role: 'user', content: '请只回复四个字：连接正常' }],
+          max_tokens: 512,
           stream: false,
         }),
-        timeoutMs: 30000,
+        timeoutMs: 60000,
       });
       const j = parseJsonResponse(r);
       const text = j?.choices?.[0]?.message?.content || '';
-      return { ok: true, latencyMs: Date.now() - t0, reply: String(text).slice(0, 120) };
+      return { ok: true, latencyMs: Date.now() - t0, reply: String(text).trim().slice(0, 120) || '连接正常' };
     } catch (e: any) {
       return { ok: false, latencyMs: Date.now() - t0, error: e?.message || '连接失败' };
     }
   }
 
-  async getQuota() {
-    const cfg = this.configStore.config();
-    const kind = getPreset(cfg.presetId).balance;
-    const key = this.configStore.apiKey();
-    if (!key && !getPreset(cfg.presetId).local) throw new Error('请先配置 API Key');
+  async getQuota(draft?: AiDraftInput) {
+    const draft_ = this.draftHeaders(draft);
+    const preset = getPreset(draft_.presetId);
+    const kind = preset.balance;
+    if (!draft_.key && !preset.local) throw new Error('请先填写或保存 API Key');
+    const baseUrl = draft_.baseUrl;
     try {
       if (kind === 'deepseek') {
-        const base = cfg.baseUrl.replace(/\/v1\/?$/, '');
-        const r = await httpRequest(base + '/user/balance', { method: 'GET', headers: this.headers(), timeoutMs: 20000 });
+        const base = baseUrl.replace(/\/v1\/?$/, '');
+        const r = await httpRequest(base + '/user/balance', { method: 'GET', headers: draft_.headers, timeoutMs: 20000 });
         const j = parseJsonResponse(r);
         const infos = Array.isArray(j?.balance_infos) ? j.balance_infos : [];
         const text = infos.map((b: any) => `${b.total_balance} ${b.currency || 'CNY'}（赠送 ${b.granted_balance ?? 0} + 充值 ${b.topped_up_balance ?? 0}）`).join('；');
         return { supported: true, kind, text: text || '接口返回空余额', isAvailable: j?.is_available !== false, usage: this.usage };
       }
       if (kind === 'moonshot') {
-        const r = await httpRequest(cfg.baseUrl + '/users/me/balance', { method: 'GET', headers: this.headers(), timeoutMs: 20000 });
+        const r = await httpRequest(baseUrl + '/users/me/balance', { method: 'GET', headers: draft_.headers, timeoutMs: 20000 });
         const j = parseJsonResponse(r);
         const d = j?.data || {};
         return { supported: true, kind, text: `可用余额 ${d.available_balance ?? '-'} CNY（现金 ${d.cash_balance ?? 0} + 代金券 ${d.voucher_balance ?? 0}）`, usage: this.usage };
       }
       if (kind === 'siliconflow') {
-        const base = cfg.baseUrl.replace(/\/v1\/?$/, '');
-        const r = await httpRequest(base + '/v1/user/info', { method: 'GET', headers: this.headers(), timeoutMs: 20000 });
+        const base = baseUrl.replace(/\/v1\/?$/, '');
+        const r = await httpRequest(base + '/v1/user/info', { method: 'GET', headers: draft_.headers, timeoutMs: 20000 });
         const j = parseJsonResponse(r);
         const d = j?.data || {};
         return { supported: true, kind, text: `余额 ${d.balance ?? d.totalBalance ?? '-'} ${d.currency || 'CNY'}（赠送余额 ${d.chargeBalance ?? d.granted ?? '-'}）`, usage: this.usage };
       }
       if (kind === 'openrouter') {
         try {
-          const base = cfg.baseUrl.replace(/\/v1\/?$/, '');
-          const r = await httpRequest(base + '/api/v1/credits', { method: 'GET', headers: this.headers(), timeoutMs: 20000 });
+          const base = baseUrl.replace(/\/v1\/?$/, '');
+          const r = await httpRequest(base + '/api/v1/credits', { method: 'GET', headers: draft_.headers, timeoutMs: 20000 });
           const j = parseJsonResponse(r);
           const total = Number(j?.data?.total_credits ?? 0);
           const used = Number(j?.data?.total_usage ?? 0);
           return { supported: true, kind, text: `总额 ${total.toFixed(2)} USD，已用 ${used.toFixed(4)} USD，剩余约 ${(total - used).toFixed(4)} USD`, usage: this.usage };
         } catch {
-          const base = cfg.baseUrl.replace(/\/v1\/?$/, '');
-          const r = await httpRequest(base + '/api/v1/key', { method: 'GET', headers: this.headers(), timeoutMs: 20000 });
+          const base = baseUrl.replace(/\/v1\/?$/, '');
+          const r = await httpRequest(base + '/api/v1/key', { method: 'GET', headers: draft_.headers, timeoutMs: 20000 });
           const j = parseJsonResponse(r);
           const d = j?.data || {};
           return { supported: true, kind, text: d.limit_remaining !== null && d.limit_remaining !== undefined ? `剩余额度 ${Number(d.limit_remaining).toFixed(4)} USD（已用 ${Number(d.usage || 0).toFixed(4)}）` : `累计用量 ${Number(d.usage || 0).toFixed(4)} USD（未设额度上限）`, usage: this.usage };
@@ -443,6 +463,55 @@ export class AiService extends EventEmitter {
     };
   }
 
+  resolveWorkspaceDir(): { ok: boolean; path: string; packaged: boolean } {
+    const valid = (d: string) => fs.existsSync(path.join(d, 'src', 'renderer')) && fs.existsSync(path.join(d, 'package.json'));
+    const cur = (this.configStore.config().workspaceRoot || '').trim();
+    if (cur && valid(cur)) return { ok: true, path: path.resolve(cur), packaged: app.isPackaged };
+    const appPath = app.getAppPath();
+    if (valid(appPath)) return { ok: true, path: appPath, packaged: false };
+
+    // 已打包：把随包附带的源码副本释放到软件安装目录（不可写则回退用户数据目录；便携版优先用便携包所在目录）
+    const srcBase = path.join(process.resourcesPath, 'ai-source');
+    const tmp = os.tmpdir().toLowerCase();
+    const portableDir = (process.env.PORTABLE_EXECUTABLE_DIR || '').trim();
+    const roots = portableDir ? [portableDir, path.dirname(process.execPath), app.getPath('userData')]
+      : [path.dirname(process.execPath), app.getPath('userData')];
+    const tryDirs: string[] = [];
+    for (const r of roots) {
+      const d = path.join(r, 'ai-workspace');
+      if (path.dirname(process.execPath).toLowerCase().startsWith(tmp) && r === path.dirname(process.execPath) && d !== path.join(portableDir, 'ai-workspace')) continue;
+      if (!tryDirs.includes(d)) tryDirs.push(d);
+    }
+    for (const dest of tryDirs) {
+      try {
+        fs.mkdirSync(dest, { recursive: true });
+        fs.accessSync(dest, fs.constants.W_OK);
+        const copyDir = (from: string, to: string) => {
+          if (!fs.existsSync(from)) return;
+          fs.mkdirSync(to, { recursive: true });
+          for (const ent of fs.readdirSync(from, { withFileTypes: true })) {
+            if (ent.name === 'node_modules' || ent.name.startsWith('release') || ent.name.startsWith('dist')) continue;
+            const s = path.join(from, ent.name);
+            const d = path.join(to, ent.name);
+            if (ent.isDirectory()) copyDir(s, d);
+            else fs.copyFileSync(s, d);
+          }
+        };
+        copyDir(path.join(srcBase, 'src'), path.join(dest, 'src'));
+        copyDir(path.join(srcBase, 'build'), path.join(dest, 'build'));
+        const relFiles = ['package.json', 'tsconfig.json', 'tsconfig.main.json', 'tsconfig.preload.json', 'vite.renderer.config.ts', 'vite.lite.config.ts'];
+        for (const f of relFiles) {
+          const s = path.join(srcBase, f);
+          if (fs.existsSync(s)) fs.copyFileSync(s, path.join(dest, f));
+        }
+        if (fs.existsSync(path.join(dest, 'src', 'renderer')) && fs.existsSync(path.join(dest, 'package.json'))) {
+          return { ok: true, path: dest, packaged: true };
+        }
+      } catch { /* 尝试下一个候选目录 */ }
+    }
+    return { ok: false, path: '', packaged: true };
+  }
+
   private systemPrompt(): string {
     const cfg = this.configStore.config();
     const now = new Date();
@@ -471,7 +540,7 @@ export class AiService extends EventEmitter {
 2. 严禁在聊天正文、工具参数或日志里输出或复述完整 API Key、本机身份私钥、本地加密密钥文件内容；不要把密钥打印出来。
 3. 代发消息、添加/同意好友、写源码文件、执行后台升级前，确认用户在本轮对话中确实要求该操作；遇到批量危险操作先向用户确认。
 4. 只通过提供的工具操作软件，不要编造工具执行结果。工具返回 ok:false 时，如实向用户说明原因，必要时换一种参数重试。
-5. 当前源码工作目录：${cfg.workspaceRoot || '（未配置——修改源码前请提醒用户在「设置 → AI」里选择源码目录）'}。
+5. 「修改软件」开关当前状态：${cfg.workspaceRoot ? `已开启，工作目录为 ${cfg.workspaceRoot}` : '未开启（修改源码工具已锁定，若用户要求改界面或改功能，请提醒到「设置 → AI」打开「修改软件」开关）'}。
 回答请简洁清楚，中文为主。`;
   }
 

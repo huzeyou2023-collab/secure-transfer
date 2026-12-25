@@ -3,6 +3,7 @@ import { ModeSelect } from './ModeSelect';
 import { pickAvatarImage } from '../services/avatar';
 import { AvatarCropModal } from './AvatarCropModal';
 import { applyLiteTheme } from '../lite-theme';
+import { applyHintLevel, normalizeHintLevel, type HintLevel } from '../hint-level';
 import { resolveTheme, type ThemeMode } from '../appearance';
 import { sunTimes, type DaySchedule } from '../../shared/theme-time';
 import { getInitials, getAvatarGradient } from '../services/device';
@@ -48,6 +49,7 @@ export const LiteSettings: React.FC<Props> = ({
   const [encErr, setEncErr] = useState('');
   const [sendKey, setSendKey] = useState<SendKeyMode>('enter');
   const [liteTheme, setLiteTheme] = useState<ThemeMode>('light');
+  const [hintLevel, setHintLevel] = useState<HintLevel>(normalizeHintLevel(document.documentElement.dataset.hintLevel));
   const [schedule, setSchedule] = useState<DaySchedule & { geoLabel?: string }>({ dayStart: '07:00', nightStart: '19:00', useSunTimes: false });
   const [geoBusy, setGeoBusy] = useState(false);
   const [autoStart, setAutoStart] = useState(false);
@@ -215,6 +217,21 @@ export const LiteSettings: React.FC<Props> = ({
         <AiSettingsPanel variant="lite" />
 
         <div className="lite-h">外观</div>
+<div className="lite-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+  <span>界面功能提示</span>
+  {([['off', '关闭'], ['brief', '精简'], ['detailed', '详细'], ['full', '完整']] as Array<[HintLevel, string]>).map(([v, label]) => (
+    <button
+      key={v}
+      type="button"
+      className={`lite-btn${hintLevel === v ? ' primary' : ''}`}
+      onClick={() => {
+        setHintLevel(v);
+        applyHintLevel(v);
+        void (window as any).api.setSettings({ hintLevel: v });
+      }}
+    >{label}</button>
+  ))}
+</div>
         <div className="lite-row">
           <label>深浅色</label>
           <button className={`lite-btn ${liteTheme === 'light' ? 'primary' : ''}`} onClick={() => commitTheme('light')}>浅色</button>

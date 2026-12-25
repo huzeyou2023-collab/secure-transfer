@@ -53,6 +53,7 @@ export const CountdownDialog: React.FC<Props> = ({
   return (
     <div className="cd-mask" onClick={onCancel} role="dialog" aria-modal="true">
       <div className="cd-card" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="cd-close" onClick={onCancel} aria-label="关闭" title="关闭（立即取消）">×</button>
         <div className="cd-title">{title}</div>
         {description && <div className="cd-desc">{description}</div>}
         <div className="cd-actions">

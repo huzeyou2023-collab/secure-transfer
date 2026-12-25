@@ -6,7 +6,7 @@ import { spawn } from 'child_process';
 import { DiscoveryService } from './discovery/discovery-service';
 import { Store } from './secure/store';
 import { PeerManager } from './secure/session';
-import { registerIpcHandlers } from './ipc-handlers';
+import { registerIpcHandlers, filterUiContacts } from './ipc-handlers';
 import { AiService } from './ai/ai-service';
 import { registerAiIpc } from './ai/ipc';
 import { DEFAULT_STRENGTH, Strength, normalizeStrength } from './secure/keys';
@@ -20,7 +20,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.0'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.1'; }
 })();
 
 interface AppearanceSettings {
@@ -86,6 +86,8 @@ interface AppSettings {
   simpleSchedule?: DaySchedule & { geoLabel?: string };
   /** 切换界面模式后下次启动要展示的一次性提示 */
   modeNotice?: '' | 'simple' | 'full' | 'missing';
+  /** 界面功能提示详细程度 */
+  hintLevel?: 'off' | 'brief' | 'detailed' | 'full';
 }
 
 const DEFAULT_PHYSICS: PhysicsSettings = {
@@ -138,6 +140,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   simpleMode: true,
   simpleTheme: 'light',
   simpleSchedule: { dayStart: '07:00', nightStart: '19:00', useSunTimes: false, lat: null, lon: null, geoLabel: '' },
+  hintLevel: 'detailed',
 };
 
 // 便携版：resources/app 下存在 portable.flag 或由 electron-builder portable 启动器注入环境变量。
@@ -552,6 +555,7 @@ function readSettings(): AppSettings {
   merged.simpleSchedule = { ...DEFAULT_SETTINGS.simpleSchedule, ...(merged.simpleSchedule || {}) };
   // 旧版本机全局密钥已废弃，读取时直接丢弃
   delete (merged as any).encSecret;
+  if (!['off', 'brief', 'detailed', 'full'].includes(String(merged.hintLevel))) merged.hintLevel = 'detailed';
   return merged;
 }
 
@@ -620,7 +624,24 @@ async function createWindow(): Promise<BrowserWindow> {
       },
     } as const;
 
-    if (themeStyle === 'windows') {
+    if (process.platform === 'darwin') {
+      // macOS 使用原生红绿灯（hiddenInset），保留原生圆角/全屏行为，不自绘重叠三键
+      mainWindow = new BrowserWindow({
+        ...common,
+        width: 1168,
+        height: 828,
+        minWidth: 800,
+        minHeight: 580,
+        transparent: false,
+        frame: true,
+        titleBarStyle: 'hiddenInset',
+        trafficLightPosition: { x: 14, y: 17 },
+        backgroundColor: dark ? '#000000' : '#f5f7fb',
+        opacity: settings.appearance.opacity,
+        hasShadow: true,
+        roundedCorners: true,
+      });
+    } else if (themeStyle === 'windows') {
       mainWindow = new BrowserWindow({
         ...common,
         width: 1124,
@@ -966,7 +987,7 @@ async function bootstrap(): Promise<void> {
 
   peers.on('contacts', (list) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('contacts:updated', list);
+      mainWindow.webContents.send('contacts:updated', filterUiContacts(list));
     }
   });
   peers.on('chat', (msg) => {

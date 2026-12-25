@@ -93,6 +93,17 @@ export class AiConfigStore {
     try { this.raw.baseUrl = normalizeBaseUrl(this.raw.baseUrl); } catch { this.raw.baseUrl = d.baseUrl; }
     this.raw.temperature = Math.min(1.5, Math.max(0, Number(this.raw.temperature) || 0.3));
     this.raw.showInList = saved?.showInList !== false;
+    // DeepSeek 旧模型 deepseek-chat / deepseek-reasoner 已弃用，迁移到当前 deepseek-flash / deepseek-v4-pro
+    if (this.raw.presetId === 'deepseek') {
+      const mapModel = (m: string) => (m === 'deepseek-chat' || m === 'deepseek-reasoner') ? 'deepseek-flash' : m;
+      const nextModel = mapModel(this.raw.model || 'deepseek-flash');
+      const nextModels = Array.from(new Set([nextModel, ...this.raw.models.map(mapModel), ...d.models]));
+      if (nextModel !== this.raw.model || nextModels.join(',') !== this.raw.models.join(',')) {
+        this.raw.model = nextModel;
+        this.raw.models = nextModels;
+        this.store.writeJson('ai-config.json', this.raw);
+      }
+    }
   }
 
   publicConfig(): PublicAiConfig {

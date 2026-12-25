@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { initHintLevel } from './hint-level';
 import { useContacts, useChat, useTransfers, useFriendRequests } from './hooks';
 import { ChatView } from './components/ChatView';
 import { SettingsView } from './components/SettingsView';
@@ -131,6 +132,8 @@ export default function App() {
   const [showRequests, setShowRequests] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Contact | null>(null);
+  const isNativeMac = (window as any).api?.platform === 'darwin';
+  useEffect(() => { void initHintLevel(); }, []);
   /** 选中尚未通过好友申请的局域网设备：弹「发送好友申请」提示，不进入聊天界面 */
   const [reqTarget, setReqTarget] = useState<Contact | null>(null);
   const [reqSent, setReqSent] = useState(false);
@@ -352,7 +355,7 @@ export default function App() {
   return (
     <div className={`app-root ${maximized ? 'maximized' : ''} ${showIntro ? 'intro-open' : ''}`}>
       {/* 透明窗口：边缘自绘缩放手柄（拖动调整窗口大小；最大化/全屏时不渲染） */}
-      {winControls === 'mac' && !maximized && (
+      {winControls === 'mac' && !isNativeMac && !maximized && (
         <>
           {(['nw', 'ne', 'sw', 'se', 'e', 's', 'w'] as const).map((edge) => (
             <div
@@ -368,8 +371,8 @@ export default function App() {
           ))}
         </>
       )}
-      <div className={`window-bar ${winControls === 'win' ? 'win-controls' : ''}`}>
-        {winControls === 'mac' && (
+      <div className={`window-bar ${winControls === 'win' ? 'win-controls' : ''} ${isNativeMac ? 'mac-native' : ''}`}>
+        {winControls === 'mac' && !isNativeMac && (
           <div className="traffic">
             <button className="light close" title="关闭" aria-label="关闭" onClick={() => window.api.windowAction('close')}>
               <LightGlyph kind="close" />
@@ -559,7 +562,6 @@ export default function App() {
                 remark={contactMeta.items[c.id]?.remark}
                 onSelect={() => pickContact(c)}
                 onOpenMenu={(e) => setMenuState({ x: e.clientX, y: e.clientY, id: c.id, name: c.name })}
-                onRemove={c.id === AI_FRIEND_ID ? () => setAiDelOpen(true) : (c.lan ? undefined : () => setRemoveTarget(c))}
               />
             ))}
             {listSections.pinned.length > 0 && listSections.unpinned.length > 0 && (
@@ -575,7 +577,6 @@ export default function App() {
                 remark={contactMeta.items[c.id]?.remark}
                 onSelect={() => pickContact(c)}
                 onOpenMenu={(e) => setMenuState({ x: e.clientX, y: e.clientY, id: c.id, name: c.name })}
-                onRemove={c.id === AI_FRIEND_ID ? () => setAiDelOpen(true) : (c.lan ? undefined : () => setRemoveTarget(c))}
               />
             ))}
             {listSections.pinned.length === 0 && listSections.unpinned.length === 0 && (
@@ -621,7 +622,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.0'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.1'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -696,8 +697,16 @@ export default function App() {
         name={menuState?.name || ''}
         meta={menuState ? contactMeta.items[menuState.id] : undefined}
         variant="full"
+        isAi={menuState?.id === AI_FRIEND_ID}
         onClose={() => setMenuState(null)}
         onSave={(patch) => { if (menuState) saveMetaItem(menuState.id, patch); }}
+        onDelete={(() => {
+          if (!menuState) return undefined;
+          if (menuState.id === AI_FRIEND_ID) return () => { setMenuState(null); setAiDelOpen(true); };
+          const c = contacts.find((x: any) => x.id === menuState.id);
+          if (c && !(c as any).lan) return () => { setMenuState(null); setRemoveTarget(c); };
+          return undefined;
+        })()}
       />
       <CountdownDialog
         open={aiDelOpen}

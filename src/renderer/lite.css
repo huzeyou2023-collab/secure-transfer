@@ -472,3 +472,15 @@ html[data-lite-theme='dark'] .lite-menu-item.primary:hover { background: #1a86d9
   display: block;
 }
 .lite-guide-card .cd-actions { justify-content: center; }
+
+
+/* v7.1.0.1 简易版：倒计时弹窗右上角立即关闭键（不参与 5 秒等待） */
+.cd-card { position: relative; }
+.cd-title { padding-right: 26px; }
+.cd-close {
+  position: absolute; top: 10px; right: 10px;
+  width: 26px; height: 26px; padding: 0;
+  border: 1px solid rgba(128,128,128,0.4); border-radius: 4px;
+  background: transparent; color: inherit; font-size: 15px; line-height: 24px; cursor: pointer;
+}
+html[data-hint-level='off'] .settings-hint, html[data-hint-level='off'] .ai-hint, html[data-hint-level='off'] .modal-hint { display: none !important; }

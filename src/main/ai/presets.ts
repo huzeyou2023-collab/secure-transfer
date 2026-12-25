@@ -13,9 +13,9 @@ export interface AiPreset {
 
 export const AI_PRESETS: AiPreset[] = [
   {
-    id: 'deepseek', name: 'DeepSeek 深度求索', note: '官方接口，支持余额查询',
+    id: 'deepseek', name: 'DeepSeek 深度求索', note: '官方接口（V4.1 Flash 支持思考/非思考切换），支持余额查询',
     baseUrl: 'https://api.deepseek.com/v1', balance: 'deepseek',
-    models: ['deepseek-chat', 'deepseek-reasoner'],
+    models: ['deepseek-flash', 'deepseek-v4-pro'],
   },
   {
     id: 'qwen', name: '通义千问 Qwen', note: '阿里云百炼兼容模式，开源模型齐全',
@@ -74,7 +74,7 @@ export const AI_PRESETS: AiPreset[] = [
   {
     id: 'openrouter', name: 'OpenRouter', note: '海外聚合平台，支持额度查询',
     baseUrl: 'https://openrouter.ai/api/v1', balance: 'openrouter',
-    models: ['deepseek/deepseek-chat', 'qwen/qwen3-coder', 'z-ai/glm-4.6', 'moonshotai/kimi-k2'],
+    models: ['qwen/qwen3-coder', 'z-ai/glm-4.6', 'moonshotai/kimi-k2'],
   },
   {
     id: 'ollama', name: 'Ollama 本地模型', note: '本机推理，无需 API Key',

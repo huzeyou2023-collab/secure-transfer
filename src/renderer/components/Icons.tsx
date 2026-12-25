@@ -8,7 +8,7 @@ export type IconName =
   | 'file' | 'paperclip' | 'mic' | 'folder' | 'stop' | 'lock'
   | 'user' | 'palette' | 'gear' | 'info' | 'download' | 'upload' | 'atom' | 'transfer'
   | 'emoji' | 'resume' | 'play'
-  | 'bot' | 'search' | 'pin' | 'eye-off' | 'external' | 'more' | 'sparkles';
+  | 'bot' | 'search' | 'pin' | 'eye-off' | 'eye' | 'external' | 'more' | 'sparkles';
 
 /** 纸飞机 Logo 图形：纯白剪影，轮廓与应用图标一致 */
 export const ShieldGlyph: React.FC<{ size?: number }> = ({ size = 24 }) => (
@@ -157,6 +157,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
   'eye-off': (
     <>
       <path d="M3 4.5 21 19.5M10.5 6c-4.2.4-6.8 3.8-7.5 6 1 2.6 3.8 6 9 6 1.8 0 3.3-.4 4.6-1M13.5 6.2C17.8 6.5 20.5 10 21 12c-.4 1-1.1 2.3-2.2 3.4" {...S} />
+    </>
+  ),
+  'eye': (
+    <>
+      <path d="M2.5 12C4.2 7.5 7.6 5 12 5s7.8 2.5 9.5 7c-1.7 4.5-5.1 7-9.5 7s-7.8-2.5-9.5-7Z" {...S} />
+      <circle cx="12" cy="12" r="3.2" {...S} />
     </>
   ),
   external: (
