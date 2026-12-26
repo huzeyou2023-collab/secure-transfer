@@ -510,7 +510,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.3'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.4'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -871,7 +871,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-section-title">程序更新</div>
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
-                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.3'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.3'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.3'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
+                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.4'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.4'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.4'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
                 </div>
 
                 <div className="settings-section-title">缓存</div>
@@ -950,7 +950,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.3'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.4'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>

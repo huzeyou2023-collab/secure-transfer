@@ -891,3 +891,29 @@ html[data-theme] .ai-set:not(.lite-form) .ai-chip {
   border-radius: var(--r-sm) !important;
   corner-shape: round !important;
 }
+
+/* v7.1.0.4 离线/连接状态横幅浅色与深色可读性统一 */
+html[data-theme] .offline-banner,
+html[data-theme] .offline-banner.connecting {
+  background: rgba(255, 243, 214, 0.92) !important;
+  color: #7a4b00 !important;
+  border-bottom: 1px solid rgba(214, 158, 46, 0.28) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+html[data-theme] .offline-banner.ok {
+  background: rgba(226, 246, 232, 0.94) !important;
+  color: #1f6b3a !important;
+  border-bottom-color: rgba(46, 125, 70, 0.22) !important;
+}
+html[data-theme='dark'] .offline-banner,
+html[data-theme='dark'] .offline-banner.connecting {
+  background: rgba(62, 46, 18, 0.88) !important;
+  color: #f6cf78 !important;
+  border-bottom: 1px solid rgba(246, 207, 120, 0.24) !important;
+}
+html[data-theme='dark'] .offline-banner.ok {
+  background: rgba(24, 56, 38, 0.88) !important;
+  color: #7ee2a4 !important;
+  border-bottom-color: rgba(126, 226, 164, 0.22) !important;
+}
