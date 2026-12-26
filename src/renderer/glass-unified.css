@@ -668,7 +668,6 @@ html[data-theme] button:not(.mod-switch):not([role='switch']):not(.traffic .ligh
 html[data-theme] input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
 html[data-theme] select,
 html[data-theme] .seg-item,
-html[data-theme] .composer-model-btn,
 html[data-theme] .ai-root.full .ai-suggest,
 html[data-theme] .ai-root.full .ai-chip,
 html[data-theme] .ai-root.full .ai-hbtn,
@@ -681,8 +680,8 @@ html[data-theme] .emoji-panel,
 html[data-theme] .contact-pop,
 html[data-theme] .plus-menu,
 html[data-theme] .transfer-center {
-  border-radius: var(--r-ctrl) !important;
-  corner-shape: round !important;
+  border-radius: var(--r-ctrl);
+  corner-shape: round;
 }
 html[data-theme] .modal-card,
 html[data-theme] .cd-card,
@@ -708,6 +707,17 @@ html[data-theme] .pin-btn,
 html[data-theme] .search-clear {
   border-radius: var(--r-icon) !important;
   corner-shape: round !important;
+}
+html[data-theme] .contact-more-btn {
+  border-radius: var(--r-sm) !important;
+  corner-shape: round !important;
+}
+html[data-theme] .side-search-box {
+  border-radius: var(--r-ctrl) !important;
+  corner-shape: round !important;
+}
+html[data-theme] .side-search-box input {
+  border-radius: 0 !important;
 }
 /* 输入框圆角跟随 --r-ctrl */
 html[data-theme] .ai-set:not(.lite-form) .ai-field input:not([type='checkbox']):not([type='color']):not([type='range']),
@@ -750,7 +760,7 @@ html[data-theme='dark'] .ai-set:not(.lite-form) .ai-field select {
   color: #f2f5ff !important;
 }
 html[data-theme] .ai-chip {
-  border-radius: max(8px, calc(var(--r-ctrl) * 0.6)) !important;
+  border-radius: var(--r-sm) !important;
   corner-shape: round !important;
   background: rgba(255, 255, 255, 0.58) !important;
   border: 1px solid rgba(255, 255, 255, 0.75) !important;
@@ -871,3 +881,13 @@ html[data-theme] .mode-cards {
 html[data-theme] .mode-card { border-radius: var(--r-ctrl) !important; corner-shape: round !important; background: transparent !important; }
 html[data-theme] .mode-card.active { background: color-mix(in srgb, var(--accent) 10%, rgba(255,255,255,0.55)) !important; }
 html[data-theme] .ai-set-body .ai-hint { margin-top: 2px !important; margin-bottom: 10px !important; }
+
+/* 小胶囊与紧凑按钮使用 --r-sm 派生（最高 10px，避免 22–30px 高度控件提前变胶囊） */
+html[data-theme] .btn-sm,
+html[data-theme] .settings-mini-btn,
+html[data-theme] .composer-model-btn,
+html[data-theme] .ai-chip,
+html[data-theme] .ai-set:not(.lite-form) .ai-chip {
+  border-radius: var(--r-sm) !important;
+  corner-shape: round !important;
+}

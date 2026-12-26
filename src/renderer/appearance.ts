@@ -337,11 +337,15 @@ export function applyAppearance(a: Appearance): void {
   root.style.setProperty('--r-xl', `${Math.max(12, Math.round(r * 1.35))}px`);
   root.style.setProperty('--r-card', `${Math.max(12, Math.round(r * 1.2))}px`);
   root.style.setProperty('--r-lg', `${Math.max(12, Math.round(r * 1.25))}px`);
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const rc = r <= 20 ? 7 + (4 * (r - 8)) / 12 : 11 + (5 * (r - 20)) / 28;
+  const ri = r <= 20 ? 6 + (3 * (r - 8)) / 12 : 9 + (3 * (r - 20)) / 28;
+  const rs = r <= 20 ? 5 + (2 * (r - 8)) / 12 : 7 + (3 * (r - 20)) / 28;
   root.style.setProperty('--r-md', `${r}px`);
-  root.style.setProperty('--r-ctrl', `${r}px`);
-  root.style.setProperty('--r-icon', `${Math.max(6, Math.round(r * 0.52))}px`);
-  root.style.setProperty('--r-sm', `${Math.max(6, Math.round(r * 0.62))}px`);
-  root.style.setProperty('--r-xs', `${Math.max(4, Math.round(r * 0.44))}px`);
+  root.style.setProperty('--r-ctrl', `${r1(rc)}px`);
+  root.style.setProperty('--r-icon', `${r1(ri)}px`);
+  root.style.setProperty('--r-sm', `${r1(rs)}px`);
+  root.style.setProperty('--r-xs', `${r1(Math.max(4, rs * 0.8))}px`);
   root.style.setProperty('--accent', a.accent);
   root.style.setProperty('--on-accent', luminance(a.accent) > 168 ? '#1b1b1b' : '#ffffff');
 
