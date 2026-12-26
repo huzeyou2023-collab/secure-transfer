@@ -22,6 +22,7 @@ import { ModeSelect } from './ModeSelect';
 import { Icon, type IconName } from './Icons';
 import { AiSettingsPanel, PinSeparatorSettings } from './AiAssistant';
 import { applyHintLevel, normalizeHintLevel, type HintLevel } from '../hint-level';
+import { Hint } from './Hint';
 
 interface Props {
   self: { id: string; name: string; ips?: string[]; avatar?: string };
@@ -66,10 +67,11 @@ const GlassSlider: React.FC<{
   min: number;
   max: number;
   suffix?: string;
-  hint?: string;
+  hint?: React.ReactNode;
   snaps?: number[];
+  recommendAt?: number;
   onChange: (v: number) => void;
-}> = ({ label, value, min, max, suffix, hint, snaps, onChange }) => {
+}> = ({ label, value, min, max, suffix, hint, snaps, recommendAt, onChange }) => {
   const onInput = (raw: number) => {
     let v = raw;
     if (snaps?.length) {
@@ -82,7 +84,7 @@ const GlassSlider: React.FC<{
     <div className="settings-field">
       <label className="settings-label">
         {label}
-        <span className="settings-value">{value}{suffix || ''}</span>
+        <span className="settings-value">{value}{suffix || ''}{recommendAt !== undefined && value === recommendAt ? '（推荐）' : ''}</span>
       </label>
       <input
         className={`glass-range${snaps?.some((s) => s === value) ? ' snapped' : ''}`}
@@ -99,7 +101,7 @@ const GlassSlider: React.FC<{
           ))}
         </div>
       )}
-      {hint && <div className="settings-hint-inline">{hint}</div>}
+      {hint && (typeof hint === 'string' ? <div className="settings-hint-inline">{hint}</div> : hint)}
     </div>
   );
 };
@@ -136,9 +138,11 @@ const AppearancePreview: React.FC<{ ap: Appearance }> = ({ ap }) => {
         </div>
         <div className="preview-pill glass-demo">悬浮玻璃按钮</div>
       </div>
-      <div className="settings-hint">
-        预览实时反映背景、透明度、模糊、圆角、高光与投影；深色模式背景锁定纯黑。
-      </div>
+      <Hint
+        brief="这里会随你的外观设置实时变化。"
+        detailed="预览实时显示背景、透明度、模糊、圆角、高光与投影效果；深色模式背景固定为纯黑。"
+        full="预览实时显示背景色与浓度、窗口不透明度、玻璃模糊、圆角、高光与投影的组合效果，供调参时参考；深色模式背景固定为纯黑，因此深色下背景色与背景浓度不影响预览底色。"
+      />
     </>
   );
 };
@@ -506,7 +510,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.1'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.2'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -553,7 +557,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                         ) : saving ? '保存中' : '保存昵称'}
                       </button>
                     </div>
-                    {!avatar && <div className="settings-hint">点击头像上的 + 可设置头像。</div>}
+                    {!avatar && <Hint brief="点上方头像即可更换头像。" detailed="点击上方头像区域可上传图片并裁剪为个人头像。" full="点击上方头像区域可上传本地图片，在裁剪弹窗中框选正方形区域后保存为个人头像；头像会同步展示给好友。" />}
                   </div>
                 </div>
                 <div className="settings-section-title">本机身份</div>
@@ -583,9 +587,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                     跟随时间
                   </button>
                 </div>
-                <div className="settings-hint">
-                  深色模式背景锁定纯黑，不随背景色和主题色变化；气泡与强调控件仍跟随主题色。任务栏图标底色跟随主题色，纸飞机图案保持白色。
-                </div>
+                <Hint
+                  brief="切换浅色、深色，或按系统/时间自动换肤。"
+                  detailed="浅色为亮色玻璃界面；深色背景固定纯黑，气泡与强调控件仍跟随主题色；跟随系统读取 Windows 明暗设置；跟随时间按设定的昼夜时段切换。"
+                  full="浅色使用亮色玻璃背景与深色文字；深色背景固定纯黑、不随背景色变化，气泡与强调控件仍跟随主题色。跟随系统随 Windows 主题联动；跟随时间可指定昼夜时间或按当地日出日落切换。任务栏与托盘图标底色跟随主题色，纸飞机图案保持白色。"
+                />
                 {ap.theme === 'time' && (
                   <div className="time-schedule-box">
                     <label className="switch-row">
@@ -603,9 +609,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                     {ap.useSunTimes ? (
                       <div className="schedule-geo">
                         <div>{ap.geoLabel || '正在获取当前网络位置…'}</div>
-                        <div className="settings-hint">
-                          {todaySun ? `今日日出 ${todaySun.sunrise}，日落 ${todaySun.sunset}；日落至日出前使用深色。` : '无法计算当地日出日落，请检查网络后重新定位。'}
-                        </div>
+                        <Hint
+                          brief={todaySun ? `今日 ${todaySun.sunrise} 日出，${todaySun.sunset} 日落。` : '暂时没拿到日出日落时间。'}
+                          detailed={todaySun ? `今日日出 ${todaySun.sunrise}，日落 ${todaySun.sunset}；日落至次日日出使用深色，其余时段浅色。` : '无法获取当地日出日落时间，请联网后点击「重新定位」，或关闭开关改用固定时间。'}
+                          full={todaySun ? `今日当地日出 ${todaySun.sunrise}，日落 ${todaySun.sunset}。切换为跟随日出日落后，太阳落下至次日日出自动切深色，日出后至日落自动切浅色，按网络定位的经纬度估算。` : '当前未能通过网络位置计算当地日出日落时间。请检查联网状态后点击「重新定位」，也可关闭「跟随当地日出日落」改用下方固定的白天/夜晚时间。'}
+                        />
                         <button className="settings-mini-btn" disabled={geoBusy} onClick={() => void locateSun()}>
                           {geoBusy ? '定位中…' : '重新定位'}
                         </button>
@@ -628,9 +636,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                     macOS
                   </button>
                 </div>
-                <div className="settings-hint">
-                  Windows 主题调用系统 Mica 材质、原生圆角、缩放与窗口控制按钮，外观和系统保持一致；macOS 主题由应用代码模拟红绿灯、超椭圆和玻璃效果。切换会重建窗口。
-                </div>
+                <Hint
+                  brief="选 Windows 用系统窗口风格，选 macOS 用模拟窗口风格。"
+                  detailed="Windows 使用系统 Mica 材质、原生窗口缩放与右上角窗口键；macOS 由应用绘制左上角红绿灯按钮、超椭圆与玻璃效果。切换后会重建窗口。"
+                  full="Windows 主题启用系统原生 Mica 材质（不开启高耗折射渲染），保留原生窗口边框、缩放与右上角最小化/最大化/关闭按钮；macOS 主题由应用代码绘制左上角红绿灯、超椭圆轮廓与 Liquid Glass 质感。点击切换会确认后重建窗口，好友与聊天记录不受影响。"
+                />
 
                 {ap.themeStyle === 'macos' && (
                   <>
@@ -638,7 +648,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                     <div className="switch-row">
                       <div>
                         <div className="switch-label">最大化时隐藏任务栏</div>
-                        <div className="settings-hint-inline">开启后点最大化会铺满整个屏幕（任务栏一并覆盖），点还原恢复正常。</div>
+                        <Hint as="span" className="settings-hint-inline" brief="最大化时连任务栏一起覆盖。" detailed="开启后点击最大化会铺满整个屏幕（覆盖任务栏），点击还原恢复正常窗口。" full="仅在使用 macOS 风格窗口时生效：开启后点最大化覆盖整个屏幕与任务栏，适合沉浸使用；点击左上角绿色键还原即可恢复普通窗口大小，系统窗口控制逻辑不变。" />
                       </div>
                       <button
                         className={`switch ${ap.hideTaskbarOnMax ? 'on' : ''}`}
@@ -676,11 +686,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                       value={ap.background}
                       onChange={(e) => updateAppearance({ background: e.target.value })}
                     />
-                    <span className="settings-hint-inline">点击色块用取色器选择任意颜色</span>
+                    <Hint as="span" className="settings-hint-inline" brief="点色块可自选任意颜色。" detailed="点击色块打开取色器，选择自己喜欢的任意背景颜色。" full="点击色块会弹出系统取色器，可精确选择任意 RGB/HEX 颜色作为界面背景色；也可以直接点击上方预设色块快速切换。" />
                   </div>
                 </div>
 
-                <GlassSlider label="背景浓度" value={Math.round(ap.intensity)} min={0} max={100} suffix="%" hint="背景色的浓淡：数值越高背景色越鲜明，越低越接近白底（深色模式下背景锁定纯黑，此项不生效）。" onChange={(v) => updateAppearance({ intensity: v })} />
+                <GlassSlider label="背景浓度" value={Math.round(ap.intensity)} min={0} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调背景色的浓淡。" detailed="数值越高背景色越明显，越低越接近白底；深色模式背景固定纯黑，此项不生效。" full="控制背景颜色与白的混合比例：数值越高主题色越鲜明、玻璃面板透出的色彩感越强，数值越低越接近纯白底。深色模式背景锁定纯黑，因此深色下拖动此项不会改变底色。" />}  onChange={(v) => updateAppearance({ intensity: v })} />
 
                 <div className="settings-section-title accent-title">主题色</div>
                 <div className="accent-grid">
@@ -708,11 +718,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 </div>
 
                 <div className="settings-section-title">Liquid Glass 与圆角</div>
-                <GlassSlider label="窗口圆角" value={Math.round(ap.radius)} min={8} max={48} suffix="px" hint="全局同心超椭圆基准：外层窗口、卡片、按钮、Liquid Glass 面板与菜单均按同一比例向内收缩圆角，嵌套处圆弧保持同心，不会互相切角。" onChange={(v) => updateAppearance({ radius: v })} />
-                <GlassSlider label="Liquid Glass 强度" value={Math.round(ap.blur)} min={0} max={60} suffix="px" hint="数值越大，面板背后的内容越模糊、玻璃质感越强。" onChange={(v) => updateAppearance({ blur: v })} />
-                <GlassSlider label="窗口不透明度" value={Math.round(ap.opacity * 100)} min={5} max={100} suffix="%" hint="控制整个窗口的不透明度：调低后桌面会透出；恢复 100% 可回到完全不透明。" onChange={(v) => updateAppearance({ opacity: v / 100 })} />
-                <GlassSlider label="玻璃高光" value={Math.round(ap.specular)} min={0} max={100} suffix="%" hint="玻璃面板的镜面高光与边缘反光：数值越高越透亮、越有玻璃质感。" onChange={(v) => updateAppearance({ specular: v })} />
-                <GlassSlider label="悬浮投影" value={Math.round(ap.shadow)} min={0} max={100} suffix="%" hint="面板与窗口悬浮投影的深浅：数值越高阴影越明显、悬浮感越强，0 为几乎无投影。" onChange={(v) => updateAppearance({ shadow: v })} />
+                <GlassSlider label="窗口圆角" value={Math.round(ap.radius)} min={8} max={48} suffix="px" snaps={[20]} recommendAt={20} hint={<Hint className="settings-hint-inline" brief="按钮、输入框统一用此半径；小图标钮按 70% 派生。" detailed="普通按钮和输入框直接使用滑块半径；约 32px 的方形小图标钮按 70% 派生（20px 时约 14px），避免小盒子过早被截成正圆后滑块看不出变化。" full="圆角基准 20px 接近 iOS/macOS 默认观感，拖近 20px 自动吸附。普通按钮、分段按钮、下拉框与输入框直接使用滑块半径；卡片、窗口面板、弹窗按同比例放大保持同心圆角；小方形图标钮按 70% 派生，保证 8–48px 全程都有可见变化。" />} onChange={(v) => updateAppearance({ radius: v })} />
+                <GlassSlider label="Liquid Glass 强度" value={Math.round(ap.blur)} min={0} max={60} suffix="px" hint={<Hint className="settings-hint-inline" brief="调玻璃背后的模糊程度。" detailed="数值越大，玻璃面板与按键背后的背景越模糊，玻璃质感越强。" full="控制玻璃面板、按键和弹层背景模糊半径（backdrop blur）：数值越大背后景物越柔化、越像磨砂玻璃；设为 0 则为无模糊的半透着色。数值过高在低端核显上可能略增合成开销。" />}  onChange={(v) => updateAppearance({ blur: v })} />
+                <GlassSlider label="窗口不透明度" value={Math.round(ap.opacity * 100)} min={5} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调整个窗口的透明程度。" detailed="控制整个窗口的不透明度，调低能隐约看到桌面；恢复到 100% 即完全不透明。" full="作用于整个 Electron 窗口的合成不透明度：低于 100% 时后方桌面或其它软件窗口会整体透出（最低 5%）；此设置不同于背景浓度，调高背景浓度不会让窗口整体变透明。恢复 100% 即可回到完全不透明状态。" />}  onChange={(v) => updateAppearance({ opacity: v / 100 })} />
+                <GlassSlider label="玻璃高光" value={Math.round(ap.specular)} min={0} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调玻璃表面反光的强弱。" detailed="控制玻璃面板与按键顶部的镜面高光和边缘反光，数值越高越像真实玻璃。" full="调整玻璃面板、按键内边缘 1px 高光与表面渐变反光强度：数值越高边缘越晶莹、立体高光越明显；数值为 0 时去除镜面高光，只保留半透着色与模糊。" />}  onChange={(v) => updateAppearance({ specular: v })} />
+                <GlassSlider label="悬浮投影" value={Math.round(ap.shadow)} min={0} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调面板与弹层阴影的深浅。" detailed="数值越高，卡片、面板和弹窗外的阴影越明显，悬浮层次感越强。" full="控制设置卡片、侧栏面板与下拉弹层外阴影的不透明度：数值越高阴影越浓、层次更立体；设为 0 时几乎去除外阴影，界面更扁平干净，不影响玻璃模糊本身。" />}  onChange={(v) => updateAppearance({ shadow: v })} />
 
                 <div className="settings-section-title">界面功能提示详细程度</div>
                 <div className="seg-row hint-level-seg" role="radiogroup" aria-label="界面功能提示详细程度">
@@ -736,12 +746,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                     >{o.label}</button>
                   ))}
                 </div>
-                <div className="settings-hint settings-hint-block">
-                  {hintLevel === 'off' && '关闭后隐藏各页面的功能说明文字，只保留控件名称与数值。'}
-                  {hintLevel === 'brief' && '精简模式将长说明折叠为一行，鼠标停留可看完整内容。'}
-                  {hintLevel === 'detailed' && '详细模式显示常规功能说明与参数解释。'}
-                  {hintLevel === 'full' && '完整模式在详细说明之外，额外展示边界条件与高级行为备注。'}
-                </div>
+<Hint
+                  brief="四档调整说明长短；关闭后不显示功能说明。"
+                  detailed="精简是一句话速览，详细讲清每项功能怎么用；所有档位文字都完整显示，不做单行截断。"
+                  full="精简用一句日常话快速说清功能；详细完整说明每个选项的作用与操作方式；完整在详细之外补充实现原理、边界条件与注意事项。四档的文案本身各不相同，全部自动换行完整可读，不会折叠成一行或用省略号截断。关闭档位不显示功能说明，只保留控件名称与数值。"
+                />
 
                 <div className="settings-section-title">好友列表置顶分隔</div>
                 <PinSeparatorSettings variant="full" />
@@ -766,10 +775,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                     </button>
                   ))}
                 </div>
-                <div className="settings-hint">
-                  当前：{strengthDetail(encStrength)}。128 / 192 / 256 位走 AES-NI 指令集，速度最快；64 位为兼容通道；512 / 1024 位拆成 2 / 4 段 256 位密钥级联，强度更高、稍有开销。
-                  连接时<b>以被连接方配置为准</b>，强度不一致会自动协商；修改后已建立的连接不受影响，下次重连时生效。
-                </div>
+                <Hint
+                  brief={<>当前 {encStrength} 位。连接时以被连接方配置为准。</>}
+                  detailed={<>当前：{strengthDetail(encStrength)}。连接时以被连接方配置为准，强度不一致会自动协商，修改在下次重连时生效。</>}
+                  full={<>当前：{strengthDetail(encStrength)}。128 / 192 / 256 位走 CPU AES-NI 硬件指令加速，速度最快；64 位为兼容旧设备通道；512 / 1024 位拆成 2 / 4 段 256 位密钥级联加密，密钥空间更大、计算开销略增。建立连接时<b>以被连接方的加密强度配置为准</b>，两端强度不一致会自动协商；修改强度不影响已建立的连接，下次重连时生效。</>}
+                />
 
                 <div className="settings-section-title">文字消息通道</div>
                 <GlassSlider
@@ -778,7 +788,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   min={0}
                   max={100}
                   suffix="%"
-                  hint="左端与文件共用同一条密钥通道；右端改用单独派生的密钥通道，与文件互不共用。中间为按比例混合的独立材料。两端需同为本次更新后的版本；修改后新发出的消息即时生效。"
+                  hint={<Hint className="settings-hint-inline" brief="调文字与文件是否共用加密通道。" detailed="左端文字与文件共用密钥通道，右端文字使用独立派生的密钥通道。两端都需较新版本，修改对新消息立即生效。" full="0% 时文字消息与文件传输复用同一条密钥通道；100% 时文字改用独立派生的密钥材料加密，与文件互不共用；中间百分比按权重混合。停止拖动 5 秒后应用（可立即应用或撤销）。需双方均支持该特性才完全按所选比例派生，修改只对之后发出的新消息生效，历史消息密钥不变。" />} 
                   snaps={[25, 50, 75, 100]}
                   onChange={changeTextChannel}
                 />
@@ -793,9 +803,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 )}
 
                 <div className="settings-section-title">连接密钥</div>
-                <div className="settings-hint">
-                  不再在设置中填写本机个人密钥。添加好友时可选择填写一个连接密钥，该密钥由这段好友关系双向共用：对方同意申请时必须输入相同密钥才能建立连接；对方发来的申请带密钥时，你同意时也要输入相同密钥；双方都留空则直接使用默认加密。
-                </div>
+                <Hint className="settings-hint" brief="每个好友的密钥在「添加好友」时设置，不再在这里填本机密钥。" detailed="本页只设全局加密强度。针对某位好友的连接密钥在「添加好友」弹窗中填写，由这段好友关系双向共用，留空则用默认加密。" full="为避免多套密钥混淆，本页不再填写全局个人连接密钥。需要自定义密钥时，在「添加好友」弹窗里为该好友填写连接密钥：由这段好友关系双向共用，对方同意申请时必须输入相同密钥才能建立连接；对方发来的申请若带密钥，你同意时也要输入相同密钥；双方都留空则直接使用默认加密，好友之间互不影响。" />
                 {encErr && <div className="add-err">{encErr}</div>}
 
                 <ConfirmDialog
@@ -830,17 +838,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                     Shift+Enter 发送
                   </button>
                 </div>
-                <div className="settings-hint">
-                  当前使用 {sendKey === 'enter' ? 'Enter 发送，Shift+Enter 换行' : 'Shift+Enter 发送，Enter 换行'}；
-                  Ctrl+Enter 始终发送。中文输入法组词时按回车只上屏，不会误发送。
-                </div>
+                <Hint className="settings-hint" brief={<>当前{sendKey === 'enter' ? 'Enter 发送，Shift+Enter 换行' : 'Shift+Enter 发送，Enter 换行'}；Ctrl+Enter 始终发送。</>} detailed="选 Enter 发送时回车直接发出、Shift+Enter 换行；选 Shift+Enter 发送则相反。Ctrl+Enter 始终发送，中文输入法组词按回车只上屏不误发。" full={<>决定聊天输入框的发送快捷键：当前为「{sendKey === 'enter' ? 'Enter 发送，Shift+Enter 换行' : 'Shift+Enter 发送，Enter 换行'}」。无论选哪种，Ctrl+Enter 都可随时直接发送；中文输入法处于候选词组词状态时按 Enter 只会确认选词上屏，不会误把半句话发出去。</>} />
 
                 <div className="settings-section-title">启动与驻留</div>
                 {runtime.isPortable ? (
-                  <div className="settings-note">
-                    当前为便携版：无托盘、无后台驻留、关闭窗口即退出，不写注册表、不开机自启；
-                    数据仅保存在便携版所在目录（Data\、下载\）。删除所在文件夹即等于卸载。
-                  </div>
+                  <Hint className="settings-note" brief="便携版不写注册表、关闭即退出，删掉文件夹就等于卸载。" detailed="便携版无托盘与后台驻留，关闭窗口即退出，不写注册表、不开机自启；数据只保存在所在目录的 Data 与「下载」文件夹，删除文件夹即完成卸载。" full="当前运行的是便携版：没有系统托盘图标与后台驻留进程，关闭主窗口后完全退出；不会写入 Windows 注册表、不添加开机自启动项。聊天记录、设置与密钥数据保存在便携版同级 Data 目录，接收文件保存在同级「下载」目录，整个文件夹可拷贝到 U 盘或其它电脑直接使用，删除所在文件夹即等于卸载。" />
                 ) : (
                   <>
                     <label className="settings-row">
@@ -851,9 +853,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                       <span>关闭窗口时最小化到托盘（关闭则直接退出）</span>
                       <input type="checkbox" checked={minToTray} onChange={(e) => toggle('minimizeToTray', e.target.checked)} />
                     </label>
-                    <div className="settings-hint">
-                      安装版数据保存在 <span className="mono">%APPDATA%\安全传输</span>，卸载时随程序一并清除。
-                    </div>
+                    <Hint brief="安装版数据保存在 %APPDATA%\安全传输。" detailed="安装版用户数据保存在 %APPDATA%\安全传输，重装或覆盖安装默认保留。" full="安装版用户数据保存在 %APPDATA%\安全传输（好友密钥、聊天记录、外观与 AI 配置）。覆盖安装默认保留；如需彻底清空本机数据，请先导出备份再手动删除该目录。" />
                   </>
                 )}
 
@@ -866,14 +866,12 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   onPick={(s) => { setModeErr(''); setModeAsk(s ? 'simple' : 'full'); }}
                   onCancel={() => void cancelModeDownload()}
                 />
-                {modeErr && <div className="settings-hint">{modeErr}</div>}
+                {modeErr && <div className="settings-err-note" style={{ color: '#d92d20', fontSize: 12, marginTop: 6 }}>{modeErr}</div>}
 
                 <div className="settings-section-title">程序更新</div>
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
-                  <div className="settings-hint-inline">
-                    当前 {runtime.version || 'v7.1.0.1'} · 发现新版本自动弹窗，点「立即更新」直接下载并安装。
-                  </div>
+                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.2'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.2'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.2'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
                 </div>
 
                 <div className="settings-section-title">缓存</div>
@@ -887,17 +885,14 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                       <button className="btn btn-sm glass-btn" onClick={() => setCacheConfirm(false)}>取消</button>
                     </div>
                   )}
-                  <div className="settings-hint-inline">
-                    缓存目录 <span className="mono">{cacheInfo?.path || '检测中…'}</span>，当前占用 {fmtSize(cacheInfo?.size)}。
-                    包含断点续传分片、语音临时文件、未送达消息、传输记录与运行日志。
-                  </div>
+                  <Hint className="settings-hint-inline" brief={<>缓存占用 {fmtSize(cacheInfo?.size)}，清理不影响聊天记录。</>} detailed={<>缓存位于 <span className="mono">{cacheInfo?.path || '检测中…'}</span>（{fmtSize(cacheInfo?.size)}），存放临时分片与日志，清理不会删聊天和已接收文件。</>} full={<>缓存目录为 <span className="mono">{cacheInfo?.path || '检测中…'}</span>，当前占用 {fmtSize(cacheInfo?.size)}，包含断点续传临时分片、语音录制临时文件、未送达消息队列、传输记录与运行日志。清理后正在传输但未完成的任务需重新发起，已完成接收的文件与历史聊天记录不受影响。</>} />
                 </div>
 
                 <div className="settings-section-title">程序维护</div>
                 {!repairOpen ? (
                   <div className="settings-reset-row">
                     <button className="btn glass-btn" onClick={() => setRepairOpen(true)}>检查并修复程序</button>
-                    <div className="settings-hint-inline">重新下载同版本安装包并覆盖安装，保留聊天记录与全部设置。</div>
+                    <Hint as="span" className="settings-hint-inline" brief="重新下载当前版本覆盖安装，用来修复文件损坏。" detailed="当软件出现异常时，重新下载相同版本安装包并覆盖安装，聊天记录与设置会保留。" full="用于修复程序文件损坏或被误删的情况：从发布渠道下载与当前完全相同的版本号安装包并覆盖安装，安装过程中保留用户数据目录中的聊天记录、好友列表、密钥和外观设置。若下载损坏或网络中断可点取消。" />
                   </div>
                 ) : (
                   <div className="settings-reset-row">
@@ -936,7 +931,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                       <button className="btn btn-sm glass-btn" onClick={() => setResetConfirm(false)}>取消</button>
                     </div>
                   )}
-                  <div className="settings-hint-inline">包含「恢复默认外观」及简易模式主题设置；不会删除好友和聊天记录。加密强度不会被重置（需在「加密」页单独修改）。</div>
+                  <Hint as="span" className="settings-hint-inline" brief="还原主题、外观与简易模式设置，不删好友聊天。" detailed="把主题、外观参数和简易模式相关设置恢复出厂默认；好友、聊天记录与加密强度不会被重置。" full="将界面主题、背景色、圆角、玻璃参数、昼夜调度及简易模式外观选项恢复为默认值（含默认 20px 圆角）。不会删除好友列表、聊天记录、连接密钥或已接收文件；加密强度属于安全设置，需在「加密」页单独修改，不随此项重置。" />
                 </div>
               </>
             )}
@@ -955,7 +950,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.1'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.2'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
@@ -987,9 +982,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   <span className="net-value mono">gh-proxy.com/…/releases</span>
                   <span className="net-action">打开</span>
                 </button>
-                <div className="settings-hint" style={{ marginTop: 6, fontSize: 12 }}>
-                  备注：上方「GitHub 镜像」「下载镜像」为 GitHub 的第三方加速镜像（指向同一仓库与原版安装包），供无法直连 GitHub 的环境使用。Gitee、AtomGit（原 GitCode）、Codeberg 等平台需账号登录后才能同步托管，尚未在未授权状态下挂接虚假地址。
-                </div>
+                <Hint className="settings-hint" style={{ marginTop: 6, fontSize: 12 }} brief="镜像链接在 GitHub 打不开时使用，文件与官方一致。" detailed="上方「GitHub 镜像」和「下载镜像」是 GitHub 的第三方加速入口，指向同一仓库与原版安装包，方便直连缓慢时访问。" full="「GitHub 镜像」与「下载镜像」均通过 gh-proxy 加速代理指向本项目的 GitHub 官方仓库与 Releases 原版安装包，并非另外的独立代码仓库。国内直连 GitHub 较慢时可改用镜像打开或下载；软件目前仅在 GitHub 同步托管与发布。" />
               </>
             )}
           </div>

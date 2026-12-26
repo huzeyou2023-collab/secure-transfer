@@ -1,6 +1,6 @@
 {
   "name": "secure-transfer",
-  "version": "7.1.0.1",
+  "version": "7.1.0.2",
   "description": "安全传输：豪密 + AES-256-GCM 端到端加密的局域网/公网文字与文件传输",
   "main": "dist/main/index.js",
   "scripts": {
@@ -25,6 +25,7 @@
       "dist/main/**/*",
       "dist/preload/**/*",
       "dist/renderer-lite/**/*",
+      "dist/renderer-full/**/*",
       "resources/**/*"
     ],
     "extraResources": [
@@ -39,7 +40,7 @@
     ],
     "icon": "resources/icon.png",
     "directories": {
-      "output": "release-v7.1.0.1"
+      "output": "release-v7.1.0.2"
     },
     "win": {
       "target": [
@@ -78,7 +79,7 @@
     },
     "executableName": "SecureTransfer",
     "afterPack": "build/afterPack.js",
-    "buildVersion": "7.1.0.1",
+    "buildVersion": "7.1.0.2",
     "electronLanguages": [
       "zh-CN",
       "en-US"

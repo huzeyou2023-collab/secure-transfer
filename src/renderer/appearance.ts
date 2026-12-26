@@ -318,11 +318,14 @@ export function applyAppearance(a: Appearance): void {
       return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
     };
     if (theme === 'dark') {
-      root.style.setProperty('--app-tint-soft', 'rgba(0, 0, 0, 0.82)');
-      root.style.setProperty('--app-tint', 'rgba(0, 0, 0, 0.92)');
+      const baseA = a.themeStyle === 'windows' ? 0.48 : 0.68;
+      root.style.setProperty('--app-tint-soft', `rgba(8, 10, 16, ${(baseA + 0.16 * s).toFixed(3)})`);
+      root.style.setProperty('--app-tint', `rgba(6, 8, 14, ${(baseA + 0.12 + 0.16 * s).toFixed(3)})`);
     } else {
-      root.style.setProperty('--app-tint-soft', rgba(mixWhite(a.background, 0.30 - 0.20 * s), 0.48 + 0.20 * s));
-      root.style.setProperty('--app-tint', rgba(mixWhite(a.background, 0.40 - 0.24 * s), 0.58 + 0.22 * s));
+      const softA = a.themeStyle === 'windows' ? 0.24 + 0.16 * s : 0.36 + 0.16 * s;
+      const solidA = a.themeStyle === 'windows' ? 0.32 + 0.18 * s : 0.46 + 0.18 * s;
+      root.style.setProperty('--app-tint-soft', rgba(mixWhite(a.background, 0.30 - 0.20 * s), softA));
+      root.style.setProperty('--app-tint', rgba(mixWhite(a.background, 0.40 - 0.24 * s), solidA));
     }
   }
   try { void (window as any).api?.setWindowOpacity?.(a.opacity); } catch { /* 忽略 */ }
@@ -331,13 +334,14 @@ export function applyAppearance(a: Appearance): void {
   // 同心派生圆角：内层元素圆角随外层窗口圆角按同一比例收缩，避免内外圆角相互打架
   const r = a.radius;
   root.style.setProperty('--r-window', `${r}px`);
-  root.style.setProperty('--r-xl', `${Math.max(10, Math.round(r * 0.78))}px`);
-  root.style.setProperty('--r-card', `${Math.max(10, Math.round(r * 0.78))}px`);
-  root.style.setProperty('--r-lg', `${Math.max(9, Math.round(r * 0.64))}px`);
-  root.style.setProperty('--r-md', `${Math.max(7, Math.round(r * 0.5))}px`);
-  root.style.setProperty('--r-ctrl', `${Math.max(7, Math.round(r * 0.5))}px`);
-  root.style.setProperty('--r-sm', `${Math.max(6, Math.round(r * 0.38))}px`);
-  root.style.setProperty('--r-xs', `${Math.max(5, Math.round(r * 0.3))}px`);
+  root.style.setProperty('--r-xl', `${Math.max(12, Math.round(r * 1.35))}px`);
+  root.style.setProperty('--r-card', `${Math.max(12, Math.round(r * 1.2))}px`);
+  root.style.setProperty('--r-lg', `${Math.max(12, Math.round(r * 1.25))}px`);
+  root.style.setProperty('--r-md', `${r}px`);
+  root.style.setProperty('--r-ctrl', `${r}px`);
+  root.style.setProperty('--r-icon', `${Math.max(6, Math.round(r * 0.52))}px`);
+  root.style.setProperty('--r-sm', `${Math.max(6, Math.round(r * 0.62))}px`);
+  root.style.setProperty('--r-xs', `${Math.max(4, Math.round(r * 0.44))}px`);
   root.style.setProperty('--accent', a.accent);
   root.style.setProperty('--on-accent', luminance(a.accent) > 168 ? '#1b1b1b' : '#ffffff');
 

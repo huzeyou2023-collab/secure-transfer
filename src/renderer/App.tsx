@@ -112,6 +112,8 @@ const LightGlyph: React.FC<{ kind: 'close' | 'min' | 'max'; restored?: boolean }
   return <MaxGlyph restored={restored} className="light-glyph" />;
 };
 
+const IS_AI_STANDALONE = typeof window !== 'undefined' && window.location.hash.replace(/^#/, '') === 'ai';
+
 export default function App() {
   const { contacts, self, refreshSelf } = useContacts();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -222,7 +224,7 @@ export default function App() {
       setWinControls(appearance.windowControls);
       setRuntime({ version: r.version || '', isPortable: !!r.isPortable });
       setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
-      setShowIntro(!r.settings?.onboardingDone);
+      setShowIntro(!IS_AI_STANDALONE && !r.settings?.onboardingDone);
     }).finally(() => { document.documentElement.dataset.boot = '1'; });
     const loadNet = () => {
       api.getNetworkInfo().then((n: NetworkInfo) => setNet(n)).catch(() => { /* 忽略 */ });
@@ -246,6 +248,7 @@ export default function App() {
 
   // 界面模式提示（切换后一次性）+ 更新检测结果（启动检测与定时检测由主进程推送）
   useEffect(() => {
+    if (IS_AI_STANDALONE) return;
     const api = window.api as any;
     api.getModeInfo?.().then((m: any) => {
       if (!m) return;
@@ -351,6 +354,14 @@ export default function App() {
     const r = await window.api.sendFile(selectedId, filePath, opts);
     return !!r?.success;
   };
+
+  if (IS_AI_STANDALONE) {
+    return (
+      <div className="app-root ai-standalone-shell">
+        <AiChatPane variant="full" standalone onDeleteDone={() => { try { window.close(); } catch { /* 忽略 */ } }} />
+      </div>
+    );
+  }
 
   return (
     <div className={`app-root ${maximized ? 'maximized' : ''} ${showIntro ? 'intro-open' : ''}`}>
@@ -622,7 +633,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.1'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.2'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>

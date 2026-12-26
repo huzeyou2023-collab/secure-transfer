@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CountdownDialog } from './CountdownDialog';
 import { Icon } from './Icons';
-import { useHintLevel } from '../hint-level';
+import { Hint } from './Hint';
 import './AiAssistant.css';
 
 interface Props {
@@ -65,7 +65,6 @@ export const PinSeparatorSettings: React.FC<{ variant?: 'full' | 'lite' }> = ({ 
 
 export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
   const api = (window as any).api;
-  const hintLevel = useHintLevel();
   const [cfg, setCfg] = useState<any>(null);
   const [presetId, setPresetId] = useState('deepseek');
   const [baseUrl, setBaseUrl] = useState('');
@@ -248,13 +247,11 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
 
   return (
     <div className={`ai-set ${variant === 'lite' ? 'lite-form' : ''} ai-settings-panel`}>
-      <div className="settings-card">
+      <div className="ai-set-body">
         <div className="ai-card-head">
           <div>
             <div className="ai-card-title">AI 好友接口配置</div>
-            {hintLevel !== 'off' && (
-              <div className="ai-hint">密钥只加密保存在本机，对话请求从你的电脑直连服务商，不经过第三方服务器。</div>
-            )}
+            <Hint className="ai-hint" brief="密钥只存在本机，对话直连模型官方。" detailed="密钥用系统安全存储加密后只保存在你的电脑上，对话请求由本软件直接发给模型服务商，不经过作者或第三方中转服务器。" full="API Key 通过 Electron safeStorage（Windows DPAPI 系统级加密）加密保存在本机配置中，不会上传到任何第三方服务器；发起对话或查询额度时，网络请求从你的电脑直连所配置的模型服务商接口。因此服务商接口本身会按正常 API 计费读取你的用量。" />
           </div>
           {cfg?.hasKey && <span className="ai-badge-ok">已配置密钥</span>}
         </div>
@@ -273,7 +270,9 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
             <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.deepseek.com/v1" />
           </label>
         </div>
-        {presetObj?.note && hintLevel !== 'off' && <div className="ai-hint hint-extra">{presetObj.note}</div>}
+        {presetObj?.note && (
+          <Hint className="ai-hint" brief="按所选服务商自动填好接口与常用模型。" detailed={presetObj.note} full={`${presetObj.note} 切换预设会同步填入该服务商的默认 Base URL、常用模型列表与说明，已保存的密钥不会被自动覆盖（Key 栏留空表示继续沿用已保存密钥）。`} />
+        )}
 
         <label className="ai-field">
           <span>API Key {cfg?.hasKey && <em className="ai-key-saved">（已保存，留空则保持不变）</em>}</span>
@@ -299,18 +298,18 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
         </label>
 
         <div className="ai-field">
-          <div className="ai-field-label-row">
-            <span>模型</span>
-            <div className="ai-inline">
-              <button type="button" className="btn btn-sm" onClick={() => void doModels()} disabled={busy !== ''}>
+          <div className="ai-field-title ai-model-title">模型</div>
+          <div className="ai-model-input-row">
+            <input list="ai-model-list" value={model} onChange={(e) => setModel(e.target.value)} placeholder={presetId === 'deepseek' ? 'deepseek-flash' : '填写或选择模型名称'} />
+            <div className="ai-inline ai-model-btns">
+              <button type="button" className="btn btn-sm glass-btn" onClick={() => void doModels()} disabled={busy !== ''}>
                 {busy === 'models' ? '拉取中…' : '拉取模型'}
               </button>
-              <button type="button" className="btn btn-sm ai-quota-btn" onClick={() => void doQuota()} disabled={busy !== ''}>
+              <button type="button" className="btn btn-sm glass-btn ai-quota-btn" onClick={() => void doQuota()} disabled={busy !== ''}>
                 {busy === 'quota' ? '查询中…' : '查看剩余额度'}
               </button>
             </div>
           </div>
-          <input list="ai-model-list" value={model} onChange={(e) => setModel(e.target.value)} placeholder={presetId === 'deepseek' ? 'deepseek-flash' : '填写或选择模型名称'} />
           <datalist id="ai-model-list">
             {modelOptions.map((m) => <option key={m} value={m} />)}
           </datalist>
@@ -351,18 +350,14 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
             <span>在好友列表显示 AI 助手</span>
           </label>
         </div>
-        {hintLevel === 'full' && (
-          <div className="ai-hint hint-full-only">关闭后 AI 好友从侧栏隐藏，可在本设置页或独立 AI 窗口继续使用；所有普通好友同样支持右键或「⋯」进行置顶、隐藏、备注。</div>
-        )}
+        <Hint className="ai-hint" brief="关掉后不在好友列表里显示 AI，这里还能用。" detailed="关闭后 AI 好友从左侧列表隐藏，但仍可在本设置页或独立 AI 窗口对话；普通好友同样支持右键或「⋯」置顶、隐藏与备注。" full="关闭后 AI 好友条目不再出现在左侧好友列表中，但你依然可以在当前设置页直接切换回对话，或通过独立 AI 窗口与它聊天，不会清除历史对话或已保存的密钥。所有普通好友和 AI 好友在好友列表中都支持右键或「⋯」菜单进行置顶、隐藏与备注。" />
 
         {/* 修改软件开关：自动定位工作目录，开启前 5 秒确认 */}
         <div className="ai-mod-card">
           <div className="ai-switch-row mod-head">
             <div>
               <div className="ai-field-title">修改软件</div>
-              {hintLevel !== 'off' && (
-                <div className="ai-hint">开启后允许 AI 读取并修改软件自身源码、执行构建命令；关闭后仅保留普通对话与联网查询能力。</div>
-              )}
+              <Hint className="ai-hint" brief="允许 AI 读取和修改本软件的代码。" detailed="开启后 AI 可以读取并修改本软件源码、执行构建命令；关闭时只能普通聊天和使用只读工具。" full="开启后 AI 获得写入权限，可在下方定位的软件工作目录中查看与修改源码、运行构建/打包命令（执行高风险修改前工具会说明操作内容）；关闭后 AI 只保留普通对话、联网搜索与软件状态查询等只读能力，无法改写代码。开启或关闭均需 5 秒倒计时确认。" />
             </div>
             <button
               type="button"

@@ -3340,13 +3340,14 @@ html[data-theme='dark'] .schedule-times input[type='time'] { color-scheme: dark;
    ═══════════════════════════════════════════════════════════════════════ */
 
 :root {
-  --r-window: 32px;
+  --r-window: 20px;
   --r-card: 24px;
-  --r-ctrl: 19px;
-  --r-lg: 24px;
-  --r-md: 19px;
-  --r-sm: 14px;
-  --r-xs: 10px;
+  --r-ctrl: 20px;
+  --r-icon: 14px;
+  --r-lg: 25px;
+  --r-md: 20px;
+  --r-sm: 12px;
+  --r-xs: 9px;
 }
 
 /* 统一普通控件/卡片/弹窗圆角与超椭圆（排除圆形状态点与原生交通灯） */
@@ -3599,26 +3600,7 @@ html[data-theme='dark'] .schedule-times input[type='time'] { color-scheme: dark;
 .ai-root.full .ai-settings-gear-btn.active .settings-gear { color: var(--accent); }
 .ai-root.full .ai-hbtn.glass-btn { width: 32px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 
-/* 提示详细程度（四档） */
-.hint-full-only { display: none !important; }
-html[data-hint-level='full'] .hint-full-only { display: block !important; }
-html[data-hint-level='off'] .settings-hint,
-html[data-hint-level='off'] .settings-note,
-html[data-hint-level='off'] .settings-hint-inline,
-html[data-hint-level='off'] .ai-hint,
-html[data-hint-level='off'] .modal-hint {
-  display: none !important;
-}
-html[data-hint-level='brief'] .settings-hint,
-html[data-hint-level='brief'] .ai-hint,
-html[data-hint-level='brief'] .modal-hint {
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-html[data-hint-level='brief'] .hint-extra,
-html[data-hint-level='brief'] .settings-hint-inline { display: none !important; }
+/* 提示详细程度（四档）由 React <Hint> 按档位渲染对应文案，不做 CSS 截断 */
 
 /* 深色模式 Liquid Glass 可读性（收敛玻璃底、提亮边框与文字） */
 html[data-theme='dark'] .plus-menu,
@@ -3663,8 +3645,7 @@ html[data-theme='dark'] .sep-quick-pop { background: rgba(40, 44, 56, 0.92); }
 .settings-nav-item, .ai-btn, .ai-field input, .ai-field select, .composer-model-btn { border-radius: var(--r-md); }
 .bg-chip, .accent-chip, .ai-chip { border-radius: var(--r-sm); }
 .plus-item { border-radius: var(--r-md); }
-html[data-hint-level='off'] .lite-note, html[data-hint-level='off'] .ai-hint-note { display: none !important; }
-html[data-hint-level='brief'] .lite-note, html[data-hint-level='brief'] .ai-hint-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 
 /* AI 设置面板完整版 Liquid Glass 输入框（显式补全边框与玻璃底色） */
 .ai-settings-panel.ai-set:not(.lite-form) .ai-field input,

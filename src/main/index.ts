@@ -20,7 +20,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.1'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.2'; }
 })();
 
 interface AppearanceSettings {
@@ -192,7 +192,7 @@ function relaunchApp(): void {
 let mainWindow: BrowserWindow | null = null;
 let aiWindow: BrowserWindow | null = null;
 
-/** 独立 AI 聊天窗口：加载随安装包内置的轻量入口（不依赖可替换的完整界面资源包），用于升级期间持续对话 */
+/** 独立 AI 聊天窗口：加载完整版 AI 界面（优先用户完整 UI 资源，缺省回退安装包内置完整资源） */
 function openAiChatWindow(): BrowserWindow {
   if (aiWindow && !aiWindow.isDestroyed()) {
     if (aiWindow.isMinimized()) aiWindow.restore();
@@ -219,9 +219,12 @@ function openAiChatWindow(): BrowserWindow {
   aiWindow = w;
   w.on('closed', () => { if (aiWindow === w) aiWindow = null; });
   if (process.env.NODE_ENV === 'development') {
-    void w.loadURL('http://localhost:5173/lite.html#ai');
+    void w.loadURL('http://localhost:5173/#ai');
   } else {
-    void w.loadFile(path.join(__dirname, '../renderer-lite/lite.html'), { hash: 'ai' });
+    const userFull = path.join(fullUiDir(), 'index.html');
+    const bundledFull = path.join(__dirname, '../renderer-full/index.html');
+    const target = (fullUiReady() && fs.existsSync(userFull)) ? userFull : bundledFull;
+    void w.loadFile(target, { hash: 'ai' });
   }
   return w;
 }

@@ -186,9 +186,9 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
           </div>
         </div>
         <div className="ai-head-btns">
-          {view !== 'chat' && <button type="button" className="ai-hbtn" onClick={() => setView('chat')} title="返回对话">对话</button>}
+          {view !== 'chat' && <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn text-back' : ''}`} onClick={() => setView('chat')} title="返回对话">对话</button>}
           {!standalone && (
-            <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn' : ''}`} onClick={() => void api.ai.openWindow()} title="在独立窗口中打开 AI">
+            <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn icon-only' : ''}`} onClick={() => void api.ai.openWindow()} title="在独立窗口中打开 AI">
               <Icon name="external" size={14} />
             </button>
           )}
@@ -205,7 +205,7 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
               <Icon name="gear" size={15} />
             </button>
           )}
-          <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn' : ''}`} onClick={() => setMoreOpen((v) => !v)} title="更多操作">
+          <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn icon-only' : ''}`} onClick={() => setMoreOpen((v) => !v)} title="更多操作">
             <Icon name="more" size={16} />
           </button>
         </div>

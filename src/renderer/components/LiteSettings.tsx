@@ -10,6 +10,7 @@ import { getInitials, getAvatarGradient } from '../services/device';
 import type { EncryptionStrength, SendKeyMode } from '../types';
 import { ENCRYPTION_STRENGTHS, DEFAULT_ENCRYPTION_STRENGTH } from '../types';
 import { AiSettingsPanel } from './AiAssistant';
+import { Hint } from './Hint';
 
 interface Props {
   self: { id: string; name: string; avatar?: string };
@@ -207,13 +208,12 @@ export const LiteSettings: React.FC<Props> = ({
           <select value={strength} onChange={(e) => void applyEnc(Number(e.target.value) as EncryptionStrength)}>
             {ENCRYPTION_STRENGTHS.map((s) => <option key={s} value={s}>{s} 位</option>)}
           </select>
-          <span>当前 {strength} 位</span>
         </div>
         {encErr && <div className="err">{encErr}</div>}
-        <div className="lite-note">连接密钥在「添加好友」时按需设置，由双方共用且必须一致；未设置则直接使用默认加密。强度不一致会自动协商；修改后已建立的连接在下次重连时生效。</div>
+        <Hint className="lite-note" brief="密钥在添加好友时按好友设置，双方一致即可。" detailed="连接密钥在「添加好友」里按好友单独设置，双方必须一致；留空则用默认加密，修改强度后重连生效。" full="全局加密强度决定默认 AES 位数；针对具体好友的连接密钥请在「添加好友」时按需设置，双方填写必须一致，留空则直接使用默认加密。双方强度不一致时程序会自动协商对齐；修改强度后，已经建立的加密连接在下次重新连接时按新强度生效。" />
 
         <div className="lite-h">AI</div>
-        <div className="lite-note">可自由选择是否接入模型 API。未接入 API 时 AI 不在好友列表显示，也不影响任何普通好友与传输功能；接入后可在好友列表与设置中管理 AI。好友列表的搜索、置顶、隐藏和备注对所有好友通用。</div>
+        <Hint className="lite-note" brief="可选填模型 API Key 启用 AI，不填不影响正常聊天传输。" detailed="接入自己的模型 API Key 后即可使用 AI 助手；未接入时 AI 不在好友列表显示，也不影响普通好友聊天和文件传输。" full="AI 功能完全可选：填入你自己的模型 API Key 并保存后启用。未接入 API 时 AI 好友不会出现在好友列表中，普通好友的聊天、文件、语音传输均不受任何影响；接入后可在好友列表或此处管理模型参数。好友列表的搜索、置顶、隐藏和备注对所有好友（含 AI）通用。" />
         <AiSettingsPanel variant="lite" />
 
         <div className="lite-h">外观</div>
@@ -256,9 +256,7 @@ export const LiteSettings: React.FC<Props> = ({
             {schedule.useSunTimes ? (
               <div className="lite-schedule-body">
                 <div>{schedule.geoLabel || '正在获取当前网络位置…'}</div>
-                <div className="lite-note">
-                  {todaySun ? `今日日出 ${todaySun.sunrise}，日落 ${todaySun.sunset}。` : '查不到日出日落信息，请联网后重新定位。'}
-                </div>
+                <Hint className="lite-note" brief={todaySun ? `今日 ${todaySun.sunrise} 日出，${todaySun.sunset} 日落。` : '未获取到日出日落，请联网重试。'} detailed={todaySun ? `今日日出 ${todaySun.sunrise}，日落 ${todaySun.sunset}；夜间自动深色。` : '暂时查不到当地日出日落信息，请联网后点击「重新定位」。'} full={todaySun ? `今日当地日出时间为 ${todaySun.sunrise}，日落时间为 ${todaySun.sunset}；开启后日落至次日日出自动切换深色主题，日出至日落使用浅色主题。` : '当前网络位置查询未返回有效日出日落数据，请检查网络连接后点击「重新定位」重试；也可以关闭跟随日出日落，改用手动白天/夜晚时间。'} />
                 <button className="lite-btn" disabled={geoBusy} onClick={() => void locateSun()}>{geoBusy ? '定位中…' : '重新定位'}</button>
               </div>
             ) : (
@@ -278,7 +276,7 @@ export const LiteSettings: React.FC<Props> = ({
           <span>Ctrl+Enter 始终发送</span>
         </div>
         {isPortable ? (
-          <div className="lite-note">当前为便携版：无托盘、无后台驻留、关闭窗口即退出，不写注册表、不开机自启；数据仅保存在便携版所在目录（Data\、下载\）。</div>
+          <Hint className="lite-note" brief="便携版不写注册表，关掉窗口就完全退出，数据随身带。" detailed="便携版无托盘与后台驻留，关闭窗口即退出，不写注册表、不开机自启；数据只存在程序目录的 Data 与「下载」文件夹。" full="当前为便携版：没有系统托盘驻留，关闭主窗口后进程完全退出，不写入 Windows 注册表也不添加开机自启；全部配置、聊天记录保存在便携版所在目录的 Data 文件夹，接收的文件保存在「下载」文件夹，拷贝整个文件夹即可换电脑使用。" />
         ) : (
           <div className="lite-row">
             <label>启动与驻留</label>
@@ -302,7 +300,7 @@ export const LiteSettings: React.FC<Props> = ({
           <span>{fmtSize(cache?.size)}</span>
           <button className="lite-btn" onClick={() => void clearCache()}>清理缓存</button>
         </div>
-        <div className="lite-note">缓存目录 {cache?.path || '检测中…'}，包含断点续传分片、语音临时文件、未送达消息、传输记录与运行日志。</div>
+        <Hint className="lite-note" brief={<>缓存目录：{cache?.path || '检测中…'}（清理不影响聊天记录）。</>} detailed={<>缓存目录 {cache?.path || '检测中…'}，存放传输临时分片与日志，清理不会删除聊天记录和已接收文件。</>} full={<>缓存目录位于 {cache?.path || '检测中…'}，包含断点续传分片、语音临时文件、未送达消息缓存、传输记录与运行日志。点「清理缓存」会清空这些临时文件以释放磁盘空间，但已保存的聊天记录与已接收完成的文件不会被删除。</>} />
         <div className="lite-row">
           <label>完整界面包</label>
           <span>下载临时文件与已解压资源</span>
@@ -343,14 +341,16 @@ export const LiteSettings: React.FC<Props> = ({
         </div>
 
         <div className="lite-h">关于</div>
-        <div className="lite-note">
-          安全传输 {version || ''}（{isPortable ? '便携版' : '安装版'}）· 局域网 / 公网点对点加密通信与文件传输 · X25519 握手 + AES-GCM · MIT 协议开源
+        <div className="lite-about-box">
+          安全传输 {version || ''}（{isPortable ? '便携版' : '安装版'}）
+          <Hint as="span" className="lite-about-inline" brief=" · 端到端加密聊天与文件传输。" detailed=" · 局域网 / 公网点对点加密通信与文件传输，MIT 协议开源。" full=" · 支持局域网与公网点对点直连的加密聊天、文件续传、语音与 AI 助手，采用 X25519 握手与 AES-GCM 加密，代码以 MIT 协议开源。" />
           <br />
           GitHub：<span className="lite-link" onClick={() => void window.api.openExternal('https://github.com/huzeyou2023-collab/secure-transfer')}>https://github.com/huzeyou2023-collab/secure-transfer</span>
           <br />
-          GitHub 镜像（镜像备注：第三方加速入口，同一仓库）：<span className="lite-link" onClick={() => void window.api.openExternal('https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer')}>https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer</span>
-          <br />
-          下载加速镜像（镜像备注：GitHub Releases 同源原版安装包）：<span className="lite-link" onClick={() => void window.api.openExternal('https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer/releases')}>https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer/releases</span>
+          镜像（GitHub 加速入口）：
+          <span className="lite-link" onClick={() => void window.api.openExternal('https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer')}>仓库镜像</span>
+          {' · '}
+          <span className="lite-link" onClick={() => void window.api.openExternal('https://gh-proxy.com/https://github.com/huzeyou2023-collab/secure-transfer/releases')}>下载镜像</span>
         </div>
       </div>
 

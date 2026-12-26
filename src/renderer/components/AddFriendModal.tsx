@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { EncryptionStrength } from '../types';
 import { ENCRYPTION_STRENGTHS } from '../types';
+import { Hint } from './Hint';
+import { Icon } from './Icons';
 
 interface Props {
   open: boolean;
@@ -120,7 +122,7 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
 
         <div className="modal-field">
           <label htmlFor="af-key">连接密钥（可选）</label>
-          <div className="key-input-row">
+          <div className="key-input-row key-input-wrap">
             <input
               id="af-key"
               className="form-control"
@@ -132,17 +134,13 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
               onChange={(e) => setKey(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
             />
-            <button className="btn btn-sm glass-btn key-eye" type="button" onClick={() => setShowKey((v) => !v)} title={showKey ? '隐藏' : '显示'}>
-              {showKey ? '隐藏' : '显示'}
+            <button className="key-eye-inline" type="button" onClick={() => setShowKey((v) => !v)} title={showKey ? '隐藏密钥' : '显示密钥'} aria-label={showKey ? '隐藏密钥' : '显示密钥'}>
+              <Icon name={showKey ? 'eye-off' : 'eye'} size={16} />
             </button>
           </div>
         </div>
 
-        <div className="modal-hint">
-          本机加密强度：{strengthText(crypto.strength)}
-          <br />
-          连接密钥按好友关系双向共用：你填写后，对方同意申请时必须输入相同密钥；对方发来的申请带密钥时，你同意时也要输入相同密钥；双方都留空则直接使用默认加密。密钥只以哈希形式保存在本机。
-        </div>
+        <Hint className="modal-hint" brief={<>双方密钥填一样即可；留空用默认加密（本机 {strengthText(crypto.strength)}）。</>} detailed={<>本机加密强度：{strengthText(crypto.strength)}。连接密钥按好友关系双向共用，双方必须一致才能连上；双方都留空则直接使用默认加密。</>} full={<>本机默认加密强度：{strengthText(crypto.strength)}。连接密钥按好友关系双向共用：你填写后，对方同意好友申请时必须输入相同密钥；对方发来的申请若带密钥，你同意时也要输入相同密钥。双方都留空则直接使用默认加密，无需额外设置。密钥只以哈希形式保存在本机用于校验，不会以明文上传给服务器。</>} />
 
         {err && <div className={`modal-err ${err.ok ? 'ok' : ''}`}>{err.text}</div>}
 
