@@ -44,7 +44,8 @@ const api = {
   setTitlebarTheme: (theme: 'light' | 'dark') => ipcRenderer.invoke('set-titlebar-theme', theme),
   setWindowOpacity: (opacity: number) => ipcRenderer.invoke('set-window-opacity', opacity),
   // mac 模式自绘缩放手柄：开始 / 结束一次拖拽改大小
-  windowResizeStart: (edge: string) => ipcRenderer.invoke('window-resize-start', edge),
+  windowResizeStart: (payload: any) => ipcRenderer.invoke('window-resize-start', payload),
+  windowResizeMove: (pos: { x: number; y: number }) => ipcRenderer.invoke('window-resize-move', pos),
   windowResizeEnd: () => ipcRenderer.invoke('window-resize-end'),
   // 模式切换「立即重启」：保存设置后真正重启应用（app.relaunch + exit）
   restartApp: () => ipcRenderer.invoke('app-restart'),
@@ -109,6 +110,7 @@ const api = {
   },
   removeAllListeners: (channel: string) => ipcRenderer.removeAllListeners(channel),
   windowAction: (action: 'close' | 'minimize' | 'maximize') => ipcRenderer.invoke('window-action', action),
+  getWindowState: () => ipcRenderer.invoke('get-window-state'),
   onWindowState: (cb: (maximized: boolean) => void) => {
     ipcRenderer.on('window:state', (_e, maximized: boolean) => cb(maximized));
   },

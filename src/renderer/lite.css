@@ -530,3 +530,9 @@ html[data-lite-theme='dark'] .ai-set.lite-form .ai-inline-result.err { color: #f
 html[data-lite-theme='dark'] .ai-set.lite-form .ai-test-banner.ok { background: #123527; color: #6ee7b7; border-color: #2c6b4f; }
 html[data-lite-theme='dark'] .ai-set.lite-form .ai-test-banner.err { background: #3a1b1b; color: #fca5a5; border-color: #7a3838; }
 html[data-lite-theme='dark'] .ai-set.lite-form .ai-key-delete-row { border-top-color: #444; }
+
+
+/* v7.1.0.6 简易模式非胶囊有限圆角统一超椭圆 */
+@supports (corner-shape: superellipse(2.5)) {
+  .lite-btn, .lite-head-chip, .cd-card, .cd-btn, .lite-input, .lite-field input, .lite-field select { corner-shape: superellipse(2.5) !important; }
+}

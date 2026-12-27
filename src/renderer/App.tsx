@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { initHintLevel } from './hint-level';
 import { useContacts, useChat, useTransfers, useFriendRequests } from './hooks';
 import { ChatView } from './components/ChatView';
@@ -197,9 +197,23 @@ export default function App() {
   useEffect(() => {
     window.api.onWindowState?.(setMaximized);
     (window.api as any).onWindowTop?.(setAlwaysOnTop);
+    const syncState = () => {
+      (window.api as any).getWindowState?.().then((st: any) => {
+        if (st && typeof st.maximized === 'boolean') setMaximized(st.maximized);
+        if (st && typeof st.alwaysOnTop === 'boolean') setAlwaysOnTop(st.alwaysOnTop);
+      }).catch(() => {});
+    };
+    syncState();
+    const endResizeGlobal = () => { (window.api as any).windowResizeEnd?.(); };
+    window.addEventListener('focus', syncState);
+    window.addEventListener('blur', endResizeGlobal);
+    window.addEventListener('mouseup', endResizeGlobal);
     return () => {
       window.api.removeAllListeners('window:state');
       window.api.removeAllListeners('window:top');
+      window.removeEventListener('focus', syncState);
+      window.removeEventListener('blur', endResizeGlobal);
+      window.removeEventListener('mouseup', endResizeGlobal);
     };
   }, []);
 
@@ -360,18 +374,69 @@ export default function App() {
     return !!r?.success;
   };
 
+  const onToggleMaximize = async () => {
+    try {
+      const r: any = await window.api.windowAction('maximize');
+      if (r && typeof r.maximized === 'boolean') setMaximized(r.maximized);
+    } catch { /* 忽略 */ }
+  };
+
+  const rzActiveRef = useRef(false);
+  const rzLastPtrTsRef = useRef(0);
+  const rzRafRef = useRef<number | null>(null);
+  const rzPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const scheduleRzMove = (x: number, y: number) => {
+    rzPosRef.current = { x, y };
+    if (rzRafRef.current != null) return;
+    rzRafRef.current = window.requestAnimationFrame(() => {
+      rzRafRef.current = null;
+      if (rzActiveRef.current) Promise.resolve((window.api as any).windowResizeMove?.(rzPosRef.current)).catch(() => {});
+    });
+  };
+  const endRz = () => {
+    if (!rzActiveRef.current) return;
+    rzActiveRef.current = false;
+    if (rzRafRef.current != null) { window.cancelAnimationFrame(rzRafRef.current); rzRafRef.current = null; }
+    Promise.resolve((window.api as any).windowResizeEnd?.()).catch(() => {});
+  };
+  useEffect(() => { if (maximized) endRz(); }, [maximized]);
+  useEffect(() => {
+    const end = () => endRz();
+    window.addEventListener('blur', end);
+    return () => window.removeEventListener('blur', end);
+  }, []);
+
   const resizeZones = winControls === 'mac' && !isNativeMac && !maximized ? (
     <>
-      {(['nw', 'ne', 'sw', 'se', 'e', 's', 'w'] as const).map((edge) => (
+      {(['nw', 'n', 'ne', 'e', 's', 'se', 'sw', 'w'] as const).map((edge) => (
         <div
           key={edge}
           className={`resize-zone ${edge}`}
-          onMouseDown={(e) => {
-            if (e.button !== 0) return;
-            (window.api as any).windowResizeStart?.(edge);
-            const end = () => { (window.api as any).windowResizeEnd?.(); window.removeEventListener('mouseup', end); };
-            window.addEventListener('mouseup', end);
+          onPointerDown={(e) => {
+            if (e.button !== 0 || maximized) return;
+            e.preventDefault();
+            const el = e.currentTarget;
+            try { el.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
+            rzActiveRef.current = true;
+            rzLastPtrTsRef.current = Date.now();
+            Promise.resolve((window.api as any).windowResizeStart?.({ edge, x: e.screenX, y: e.screenY })).then((r: any) => {
+              if (r && r.success === false) endRz();
+            }).catch(() => {});
           }}
+          onPointerMove={(e) => { if (rzActiveRef.current) scheduleRzMove(e.screenX, e.screenY); }}
+          onPointerUp={endRz}
+          onPointerCancel={endRz}
+          onLostPointerCapture={endRz}
+          onMouseDown={(e) => {
+            if (e.button !== 0 || maximized || rzActiveRef.current || Date.now() - rzLastPtrTsRef.current < 150) return;
+            e.preventDefault();
+            rzActiveRef.current = true;
+            Promise.resolve((window.api as any).windowResizeStart?.({ edge, x: e.screenX, y: e.screenY })).then((r: any) => {
+              if (r && r.success === false) endRz();
+            }).catch(() => {});
+          }}
+          onMouseMove={(e) => { if (rzActiveRef.current && Date.now() - rzLastPtrTsRef.current >= 150) scheduleRzMove(e.screenX, e.screenY); }}
+          onMouseUp={endRz}
         />
       ))}
     </>
@@ -385,7 +450,7 @@ export default function App() {
       <button className="light min" title="最小化" aria-label="最小化" onClick={() => window.api.windowAction('minimize')}>
         <LightGlyph kind="min" />
       </button>
-      <button className="light max" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'} onClick={() => window.api.windowAction('maximize')}>
+      <button className="light max" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'} onClick={() => { void onToggleMaximize(); }}>
         <LightGlyph kind="max" restored={maximized} />
       </button>
     </div>
@@ -429,7 +494,7 @@ export default function App() {
             <button className="light min" title="最小化" aria-label="最小化" onClick={() => window.api.windowAction('minimize')}>
               <LightGlyph kind="min" />
             </button>
-            <button className="light max" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'} onClick={() => window.api.windowAction('maximize')}>
+            <button className="light max" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'} onClick={() => { void onToggleMaximize(); }}>
               <LightGlyph kind="max" restored={maximized} />
             </button>
           </div>
@@ -671,7 +736,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.5'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.6'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>

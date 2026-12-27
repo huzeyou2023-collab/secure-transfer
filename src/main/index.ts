@@ -21,7 +21,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.5'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.6'; }
 })();
 
 interface AppearanceSettings {
@@ -243,14 +243,7 @@ function openAiChatWindow(): BrowserWindow {
   });
   aiWindow = w;
   w.on('closed', () => { if (aiWindow === w) aiWindow = null; });
-  w.on('maximize', () => w.webContents.send('window:state', true));
-  w.on('unmaximize', () => w.webContents.send('window:state', false));
-  w.on('enter-full-screen', () => w.webContents.send('window:state', true));
-  w.on('leave-full-screen', () => w.webContents.send('window:state', false));
-  w.webContents.on('before-input-event', (_e, input) => {
-    if (w.isDestroyed() || !w.isFullScreen()) return;
-    if (input.key === 'Escape' || input.key === 'F11') w.setFullScreen(false);
-  });
+  attachChromeEvents(w);
   w.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: 'deny' }; });
   if (process.env.NODE_ENV === 'development') {
     void w.loadURL('http://localhost:5173/#ai');
@@ -522,36 +515,319 @@ function sendToRenderer(channel: string, payload?: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 }
 
-/** 手动最大化：透明无边框窗口原生 maximize 会盖住自动隐藏任务栏，改用「贴合工作区」代替 */
-let manualMaxBounds: Electron.Rectangle | null = null;
-let topBeforeMax = false;
-const suspendTopOnMax = () => {
-  const w = mainWindow;
-  if (!w || w.isDestroyed()) return;
-  topBeforeMax = w.isAlwaysOnTop();
-  if (topBeforeMax) {
-    w.setAlwaysOnTop(false);
-    w.webContents.send('window:top', false);
-  }
-};
-const restoreTopAfterMax = () => {
-  const w = mainWindow;
-  if (!w || w.isDestroyed()) return;
-  if (topBeforeMax) {
-    w.setAlwaysOnTop(true);
-    w.webContents.send('window:top', true);
-    topBeforeMax = false;
-  }
-};
+/** 窗口展开态与缩放统一状态机（每个窗口独立状态、串行操作、缩放定时器绝不跨态泄漏） */
+type ChromeMode = 'normal' | 'max' | 'cover-taskbar';
+type ResizeEdge = 'nw' | 'n' | 'ne' | 'e' | 's' | 'se' | 'sw' | 'w';
+interface ChromeState {
+  mode: ChromeMode;
+  savedBounds: Electron.Rectangle | null;
+  savedTop: boolean;
+  applying: boolean;
+  emitTimer: NodeJS.Timeout | null;
+}
+interface ResizeJob {
+  edge: ResizeEdge;
+  sx: number;
+  sy: number;
+  bounds: Electron.Rectangle;
+  startedAt: number;
+}
+const chromeStates = new Map<number, ChromeState>();
+const chromeBoundWins = new WeakSet<BrowserWindow>();
+const resizeJobs = new Map<number, ResizeJob>();
+const winOpChains = new Map<number, Promise<unknown>>();
+let chromeIpcRegistered = false;
+const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** 主进程侧主题解析（与渲染层一致：time 在 19:00–07:00 使用深色） */
-function resolveThemeMain(mode: 'light' | 'dark' | 'system' | 'time', schedule?: DaySchedule): 'light' | 'dark' {
-  if (mode === 'light' || mode === 'dark') return mode;
-  if (mode === 'time') return scheduledDark(new Date(), schedule) ? 'dark' : 'light';
-  try { return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'; } catch { return 'light'; }
+function getCState(win: BrowserWindow): ChromeState {
+  let st = chromeStates.get(win.id);
+  if (!st) {
+    st = { mode: 'normal', savedBounds: null, savedTop: false, applying: false, emitTimer: null };
+    chromeStates.set(win.id, st);
+  }
+  return st;
 }
 
-/** 重建主窗口（窗口控制键切换时用）：保留位置 / 最大化 / 全屏 / 可见状态 */
+function isChromeExpanded(win: BrowserWindow): boolean {
+  if (!win || win.isDestroyed()) return false;
+  const st = getCState(win);
+  if (st.mode === 'cover-taskbar') return true;
+  return win.isMaximized() || win.isFullScreen();
+}
+
+function stopResizeForWin(win: BrowserWindow): void {
+  resizeJobs.delete(win.id);
+}
+
+function enqueueWinOp<T>(win: BrowserWindow, task: () => Promise<T>): Promise<T> {
+  const prev = winOpChains.get(win.id) || Promise.resolve();
+  const next = prev.then(task, task);
+  winOpChains.set(win.id, next.catch(() => {}));
+  return next;
+}
+
+function emitChromeState(win: BrowserWindow): void {
+  if (!win || win.isDestroyed()) return;
+  const st = getCState(win);
+  const exp = isChromeExpanded(win);
+  if (!st.applying) {
+    if (st.mode === 'cover-taskbar') {
+      const b = win.getBounds();
+      const area = screen.getDisplayMatching(b).bounds;
+      // 外部拖动把窗口拖离全屏覆盖尺寸：退出覆盖态，保持自然还原行为
+      if (!win.isMaximized() || b.width < area.width - 6 || b.height < area.height - 6) {
+        const top = st.savedTop;
+        st.mode = 'normal';
+        st.savedBounds = null;
+        win.setAlwaysOnTop(top);
+        win.webContents.send('window:state', false);
+        return;
+      }
+    } else {
+      const osExp = win.isMaximized() || win.isFullScreen();
+      if (osExp && st.mode !== 'max') st.mode = 'max';
+      else if (!osExp && st.mode !== 'normal') { st.mode = 'normal'; st.savedBounds = null; }
+    }
+  }
+  win.webContents.send('window:state', exp);
+}
+
+function scheduleChromeSync(win: BrowserWindow): void {
+  const st = getCState(win);
+  if (st.emitTimer) clearTimeout(st.emitTimer);
+  st.emitTimer = setTimeout(() => { st.emitTimer = null; emitChromeState(win); }, 50);
+}
+
+function exitFullscreenAsync(w: BrowserWindow): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; clearTimeout(t); w.off('leave-full-screen', finish); resolve(); };
+    const t = setTimeout(finish, 600);
+    w.once('leave-full-screen', finish);
+    try { w.setFullScreen(false); } catch { finish(); }
+  });
+}
+
+async function enterChromeExpanded(win: BrowserWindow, targetMode: 'max' | 'cover-taskbar'): Promise<boolean> {
+  const st = getCState(win);
+  if (win.isDestroyed()) return false;
+  if (win.isMinimized()) win.restore();
+  st.applying = true;
+  stopResizeForWin(win);
+  try {
+    if (win.isFullScreen()) await exitFullscreenAsync(win);
+    if (st.mode === 'normal') {
+      st.savedBounds = win.getBounds();
+      st.savedTop = win.isAlwaysOnTop();
+    }
+    const normalB = st.savedBounds || win.getBounds();
+    if (targetMode === 'cover-taskbar') {
+      const area = screen.getDisplayMatching(normalB).bounds;
+      // 先退出原生最大化标志再铺满显示器 bounds，避免被系统缓存到错误的还原尺寸
+      if (win.isMaximized()) win.unmaximize();
+      st.mode = 'cover-taskbar';
+      win.setAlwaysOnTop(true);
+      win.setBounds(area, false);
+      win.focus();
+      await sleepMs(80);
+      if (!win.isDestroyed() && st.mode === 'cover-taskbar') {
+        const cur = win.getBounds();
+        if (cur.x !== area.x || cur.y !== area.y || Math.abs(cur.width - area.width) > 2 || Math.abs(cur.height - area.height) > 2) {
+          win.setBounds(area, false);
+        }
+      }
+    } else {
+      st.mode = 'max';
+      if (st.savedTop && win.isAlwaysOnTop()) win.setAlwaysOnTop(false);
+      win.maximize();
+      await sleepMs(80);
+    }
+  } finally {
+    st.applying = false;
+  }
+  const out = isChromeExpanded(win);
+  emitChromeState(win);
+  return out;
+}
+
+async function exitChromeExpanded(win: BrowserWindow): Promise<boolean> {
+  const st = getCState(win);
+  if (win.isDestroyed()) return false;
+  st.applying = true;
+  stopResizeForWin(win);
+  const restoreB = st.savedBounds ? { ...st.savedBounds } : (win.getNormalBounds ? win.getNormalBounds() : null);
+  const savedTop = st.savedTop;
+  st.mode = 'normal';
+  st.savedBounds = null;
+  try {
+    win.setAlwaysOnTop(savedTop);
+    if (win.isFullScreen()) await exitFullscreenAsync(win);
+    if (win.isMaximized()) win.unmaximize();
+    if (restoreB) {
+      await sleepMs(60);
+      if (!win.isDestroyed()) win.setBounds(restoreB, false);
+      await sleepMs(120);
+      if (!win.isDestroyed() && st.mode === 'normal') {
+        const cur = win.getBounds();
+        if (win.isMaximized() || cur.x !== restoreB.x || cur.y !== restoreB.y || Math.abs(cur.width - restoreB.width) > 2 || Math.abs(cur.height - restoreB.height) > 2) {
+          if (win.isMaximized()) win.unmaximize();
+          win.setBounds(restoreB, false);
+        }
+      }
+    }
+  } finally {
+    st.applying = false;
+  }
+  if (!win.isDestroyed()) win.setAlwaysOnTop(savedTop);
+  emitChromeState(win);
+  return isChromeExpanded(win);
+}
+
+function attachChromeEvents(win: BrowserWindow): void {
+  if (!win || chromeBoundWins.has(win)) return;
+  chromeBoundWins.add(win);
+  getCState(win).savedTop = win.isAlwaysOnTop();
+  const wid = win.id;
+
+  win.on('maximize', () => {
+    const st = getCState(win);
+    if (!st.applying) st.mode = 'max';
+    emitChromeState(win);
+  });
+  win.on('unmaximize', () => {
+    const st = getCState(win);
+    if (!st.applying && st.mode !== 'cover-taskbar') { st.mode = 'normal'; st.savedBounds = null; }
+    emitChromeState(win);
+  });
+  win.on('enter-full-screen', () => {
+    const st = getCState(win);
+    if (!st.applying) st.mode = 'max';
+    emitChromeState(win);
+  });
+  win.on('leave-full-screen', () => { emitChromeState(win); });
+  win.on('restore', () => { scheduleChromeSync(win); });
+  win.on('move', () => { scheduleChromeSync(win); });
+  win.on('resize', () => { scheduleChromeSync(win); });
+  win.on('focus', () => {
+    const st = getCState(win);
+    if (!st.applying && st.mode === 'cover-taskbar' && !win.isDestroyed()) {
+      win.setAlwaysOnTop(true);
+      const b = win.getBounds();
+      const area = screen.getDisplayMatching(b).bounds;
+      if (b.width < area.width - 2 || b.height < area.height - 2 || b.x !== area.x || b.y !== area.y) win.setBounds(area, false);
+    }
+  });
+  win.on('blur', () => {
+    stopResizeForWin(win);
+    const st = getCState(win);
+    // 失焦立即释放置顶，绝不挡住其他软件或任务栏操作
+    if (st.mode === 'cover-taskbar' && !win.isDestroyed()) win.setAlwaysOnTop(false);
+  });
+  win.webContents.on('before-input-event', (e, input) => {
+    if (win.isDestroyed()) return;
+    const st = getCState(win);
+    if ((input.key === 'Escape' || input.key === 'F11') && (win.isFullScreen() || st.mode === 'cover-taskbar')) {
+      e.preventDefault();
+      enqueueWinOp(win, async () => {
+        if (win.isDestroyed()) return false;
+        if (win.isFullScreen()) await exitFullscreenAsync(win);
+        return exitChromeExpanded(win);
+      });
+    }
+  });
+  win.on('closed', () => {
+    const t = chromeStates.get(wid)?.emitTimer;
+    if (t) clearTimeout(t);
+    chromeStates.delete(wid);
+    winOpChains.delete(wid);
+    resizeJobs.delete(wid);
+  });
+}
+
+function registerChromeIpc(): void {
+  if (chromeIpcRegistered) return;
+  chromeIpcRegistered = true;
+
+  ipcMain.handle('get-window-state', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || win.isDestroyed()) return { maximized: false, alwaysOnTop: false };
+    return { maximized: isChromeExpanded(win), alwaysOnTop: win.isAlwaysOnTop() };
+  });
+
+  ipcMain.handle('window-action', (e, action: string) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || win.isDestroyed()) return { success: false };
+    if (action === 'minimize') {
+      win.minimize();
+      return { success: true, maximized: isChromeExpanded(win) };
+    }
+    if (action === 'close') {
+      win.close();
+      return { success: true };
+    }
+    if (action === 'toggle-always-on-top') {
+      const st = getCState(win);
+      const next = st.mode === 'cover-taskbar' && !win.isAlwaysOnTop() ? true : !win.isAlwaysOnTop();
+      win.setAlwaysOnTop(next);
+      if (st.mode === 'cover-taskbar') st.savedTop = next;
+      return { success: true, alwaysOnTop: next, maximized: isChromeExpanded(win) };
+    }
+    if (action === 'maximize') {
+      return enqueueWinOp(win, async () => {
+        if (win.isDestroyed()) return { success: false, maximized: false };
+        const cur = isChromeExpanded(win);
+        const hide = !!readSettings().appearance.hideTaskbarOnMax;
+        const maximized = cur ? await exitChromeExpanded(win) : await enterChromeExpanded(win, hide ? 'cover-taskbar' : 'max');
+        return { success: true, maximized };
+      });
+    }
+    return { success: false, maximized: isChromeExpanded(win) };
+  });
+
+  ipcMain.handle('window-resize-start', (e, payload: ResizeEdge | { edge: ResizeEdge; x: number; y: number }) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || win.isDestroyed()) return { success: false };
+    stopResizeForWin(win);
+    if (isChromeExpanded(win) || win.isMaximized() || win.isFullScreen()) return { success: false };
+    const edge: ResizeEdge = typeof payload === 'string' ? payload : payload.edge;
+    const p = typeof payload === 'string' ? screen.getCursorScreenPoint() : { x: Number(payload.x), y: Number(payload.y) };
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return { success: false };
+    resizeJobs.set(win.id, { edge, sx: p.x, sy: p.y, bounds: win.getBounds(), startedAt: Date.now() });
+    return { success: true };
+  });
+  // 事件驱动缩放：由捕获指针的 pointermove 上报屏幕坐标差值，无后台定时器，结构上杜绝泄漏
+  const applyResizeMove = (win: BrowserWindow | null, pos: { x: number; y: number }) => {
+    if (!win || win.isDestroyed()) return;
+    const job = resizeJobs.get(win.id);
+    if (!job) return;
+    if (win.isMaximized() || win.isFullScreen() || isChromeExpanded(win) || Date.now() - job.startedAt > 180000) {
+      stopResizeForWin(win);
+      return;
+    }
+    const dx = Number(pos.x) - job.sx, dy = Number(pos.y) - job.sy;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    const bb = job.bounds;
+    const [mw, mh] = win.getMinimumSize();
+    const minW = mw || 560, minH = mh || 480;
+    let { x, y, width, height } = bb;
+    if (job.edge.includes('e')) width = Math.max(minW, bb.width + dx);
+    if (job.edge.includes('s')) height = Math.max(minH, bb.height + dy);
+    if (job.edge.includes('w')) { width = Math.max(minW, bb.width - dx); x = bb.x + (bb.width - width); }
+    if (job.edge.includes('n')) { height = Math.max(minH, bb.height - dy); y = bb.y + (bb.height - height); }
+    win.setBounds({ x, y, width, height }, false);
+  };
+  ipcMain.handle('window-resize-move', (e, pos: { x: number; y: number }) => {
+    applyResizeMove(BrowserWindow.fromWebContents(e.sender), pos || { x: 0, y: 0 });
+    return { success: true };
+  });
+  ipcMain.handle('window-resize-end', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (win) stopResizeForWin(win);
+    return { success: true };
+  });
+}
+
+
 let rebuildTimer: NodeJS.Timeout | null = null;
 function rebuildWindow(): void {
   if (rebuildTimer) return;
@@ -559,23 +835,29 @@ function rebuildWindow(): void {
     rebuildTimer = null;
     const w = mainWindow;
     if (!w || w.isDestroyed()) return;
-    const bounds = w.getBounds();
-    const wasMax = w.isMaximized();
-    const wasFull = w.isFullScreen();
+    const st = getCState(w);
+    const wasExpanded = isChromeExpanded(w);
+    const wasCover = st.mode === 'cover-taskbar';
+    const normalB = st.savedBounds || (w.isMaximized() ? w.getNormalBounds() : w.getBounds());
     const wasVisible = w.isVisible();
+    const aw = aiWindow;
+    const aiSt = aw && !aw.isDestroyed() ? getCState(aw) : null;
+    const aiExpanded = !!(aw && !aw.isDestroyed() && isChromeExpanded(aw));
+    const aiCover = aiSt?.mode === 'cover-taskbar';
+    const aiNormalB = aw && !aw.isDestroyed() ? (aiSt?.savedBounds || (aw.isMaximized() ? aw.getNormalBounds() : aw.getBounds())) : null;
+    const aiVisible = !!(aw && !aw.isDestroyed() && aw.isVisible());
     try {
       const nw = await createWindow();
-      if (wasMax) nw.maximize();
-      else if (wasFull) nw.setFullScreen(true);
-      else nw.setBounds(bounds);
+      nw.setBounds(normalB);
       if (wasVisible) nw.show();
+      if (wasExpanded) await enterChromeExpanded(nw, wasCover ? 'cover-taskbar' : 'max');
       w.destroy();
-      if (aiWindow && !aiWindow.isDestroyed()) {
-        const ab = aiWindow.getBounds();
-        const aiMax = aiWindow.isMaximized();
-        aiWindow.destroy();
+      if (aw && !aw.isDestroyed()) {
+        aw.destroy();
         const na = openAiChatWindow();
-        if (aiMax) na.maximize(); else na.setBounds(ab);
+        if (aiNormalB) na.setBounds(aiNormalB);
+        if (aiVisible) na.show();
+        if (aiExpanded) await enterChromeExpanded(na, aiCover ? 'cover-taskbar' : 'max');
       }
     } catch (e) {
       const failed = mainWindow;
@@ -585,6 +867,13 @@ function rebuildWindow(): void {
       console.error('主题窗口重建失败', e);
     }
   }, 80);
+}
+
+/** 主进程侧主题解析（与渲染层一致：time 在 19:00–07:00 使用深色） */
+function resolveThemeMain(mode: 'light' | 'dark' | 'system' | 'time', schedule?: DaySchedule): 'light' | 'dark' {
+  if (mode === 'light' || mode === 'dark') return mode;
+  if (mode === 'time') return scheduledDark(new Date(), schedule) ? 'dark' : 'light';
+  try { return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'; } catch { return 'light'; }
 }
 
 function readSettings(): AppSettings {
@@ -702,53 +991,8 @@ async function createWindow(): Promise<BrowserWindow> {
 
   mainWindow.on('page-title-updated', (e) => e.preventDefault());
 
-  // 全屏（隐藏任务栏）逃生通道：Esc / F11 随时退出全屏，杜绝「进得去出不来」
-  mainWindow.webContents.on('before-input-event', (_e, input) => {
-    const win = mainWindow;
-    if (!win || win.isDestroyed() || !win.isFullScreen()) return;
-    const k = input.key;
-    if (k === 'Escape' || k === 'F11') {
-      win.setFullScreen(false);
-      if (win.isMaximized()) win.unmaximize();
-    }
-  });
-
-  ipcMain.removeHandler('window-action');
-  ipcMain.handle('window-action', (e, action: string) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    if (!win) return { success: false };
-    if (action === 'minimize') {
-      win.minimize();
-    } else if (action === 'close') {
-      win.close();
-    } else if (action === 'maximize') {
-      // 绿色按钮 / 系统三键 = 最大化 / 还原。
-      // 「最大化时隐藏任务栏」走全屏；否则用「贴合工作区」代替原生 maximize，
-      // 避免透明无边框窗口最大化后盖住自动隐藏任务栏、导致任务栏唤不出来。
-      const hide = !!readSettings().appearance.hideTaskbarOnMax;
-      if (win.isFullScreen()) {
-        win.setFullScreen(false);
-        if (manualMaxBounds) { win.setBounds(manualMaxBounds); manualMaxBounds = null; }
-        else if (win.isMaximized()) win.unmaximize();
-      } else if (manualMaxBounds) {
-        win.setBounds(manualMaxBounds);
-        manualMaxBounds = null;
-        restoreTopAfterMax();
-        win.webContents.send('window:state', false);
-      } else if (win.isMaximized()) {
-        win.unmaximize();
-      } else if (hide) {
-        win.setFullScreen(true);
-      } else {
-        win.maximize();
-      }
-    } else if (action === 'toggle-always-on-top') {
-      const next = !win.isAlwaysOnTop();
-      win.setAlwaysOnTop(next);
-      return { success: true, alwaysOnTop: next };
-    }
-    return { success: true };
-  });
+  attachChromeEvents(mainWindow);
+  registerChromeIpc();
 
   const setThemeStyle = (style: 'windows' | 'macos') => {
     const s = readSettings();
@@ -837,60 +1081,7 @@ async function createWindow(): Promise<BrowserWindow> {
     }
   });
 
-  // ── mac 模式自绘缩放手柄：渲染层拖动 → 主进程按屏幕光标差值改窗口大小 ──
-  type ResizeEdge = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
-  let resizeCtx: { edge: ResizeEdge; sx: number; sy: number; bounds: Electron.Rectangle } | null = null;
-  let resizeTimer: NodeJS.Timeout | null = null;
-  const endResize = () => {
-    resizeCtx = null;
-    if (resizeTimer) { clearInterval(resizeTimer); resizeTimer = null; }
-  };
-  ipcMain.removeHandler('window-resize-start');
-  ipcMain.handle('window-resize-start', (e, edge: ResizeEdge) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    if (!win || win.isFullScreen() || win.isMaximized()) return { success: false };
-    const p = screen.getCursorScreenPoint();
-    resizeCtx = { edge, sx: p.x, sy: p.y, bounds: win.getBounds() };
-    if (resizeTimer) clearInterval(resizeTimer);
-    resizeTimer = setInterval(() => {
-      if (!resizeCtx || !win || win.isDestroyed()) { endResize(); return; }
-      const c = screen.getCursorScreenPoint();
-      const dx = c.x - resizeCtx.sx;
-      const dy = c.y - resizeCtx.sy;
-      const b = resizeCtx.bounds;
-      const [mw, mh] = win.getMinimumSize();
-      const minW = mw || 560, minH = mh || 480;
-      let { x, y, width, height } = b;
-      if (resizeCtx.edge.includes('e')) width = Math.max(minW, b.width + dx);
-      if (resizeCtx.edge.includes('s')) height = Math.max(minH, b.height + dy);
-      if (resizeCtx.edge.includes('w')) { width = Math.max(minW, b.width - dx); x = b.x + (b.width - width); }
-      if (resizeCtx.edge.includes('n')) { height = Math.max(minH, b.height - dy); y = b.y + (b.height - height); }
-      win.setBounds({ x, y, width, height }, false);
-    }, 16);
-    return { success: true };
-  });
-  ipcMain.removeHandler('window-resize-end');
-  ipcMain.handle('window-resize-end', () => { endResize(); return { success: true }; });
-
-  // 传输中心：断点续传与进行中传输的快照
-  ipcMain.removeHandler('get-transfers');
-  ipcMain.handle('get-transfers', () => peers.listTransfers());
-
-  // 最大化 / 还原状态同步给渲染层；置顶的临时解除/恢复由模块级 suspendTopOnMax / restoreTopAfterMax 处理
-  mainWindow.on('maximize', () => { suspendTopOnMax(); mainWindow?.webContents.send('window:state', true); });
-  mainWindow.on('unmaximize', () => { restoreTopAfterMax(); mainWindow?.webContents.send('window:state', false); });
-  mainWindow.on('move', () => {
-    const win = mainWindow;
-    if (!win || win.isDestroyed() || win.isMaximized() || win.isFullScreen() || manualMaxBounds) return;
-    if (readSettings().appearance.themeStyle !== 'macos') return;
-    const cursor = screen.getCursorScreenPoint();
-    const area = screen.getDisplayMatching(win.getBounds()).workArea;
-    if (cursor.y <= area.y + 2 && cursor.x >= area.x && cursor.x <= area.x + area.width) win.maximize();
-  });
-  // 全屏（最大化隐藏任务栏）同样按「最大化」布局处理
-  mainWindow.on('enter-full-screen', () => { suspendTopOnMax(); mainWindow?.webContents.send('window:state', true); });
-  mainWindow.on('leave-full-screen', () => { restoreTopAfterMax(); mainWindow?.webContents.send('window:state', false); });
-
+  // 最大化 / 还原 / 全屏状态同步、缩放热区由模块级 attachChromeEvents / registerChromeIpc 统一管理
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };

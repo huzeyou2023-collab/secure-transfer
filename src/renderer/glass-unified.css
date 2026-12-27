@@ -681,8 +681,7 @@ html[data-theme] .contact-pop,
 html[data-theme] .plus-menu,
 html[data-theme] .transfer-center {
   border-radius: var(--r-ctrl);
-  corner-shape: round;
-}
+  }
 html[data-theme] .modal-card,
 html[data-theme] .cd-card,
 html[data-theme] .confirm-modal,
@@ -714,8 +713,7 @@ html[data-theme] .contact-more-btn {
 }
 html[data-theme] .side-search-box {
   border-radius: var(--r-ctrl) !important;
-  corner-shape: round !important;
-}
+  }
 html[data-theme] .side-search-box input {
   border-radius: 0 !important;
 }
@@ -727,8 +725,7 @@ html[data-theme] .modal-card .form-control,
 html[data-theme] .modal-card input:not([type='checkbox']):not([type='radio']),
 html[data-theme] .modal-card select {
   border-radius: var(--r-ctrl) !important;
-  corner-shape: round !important;
-}
+  }
 /* 开关保持胶囊 */
 html[data-theme] .switch, html[data-theme] .mod-switch { border-radius: 999px !important; corner-shape: round !important; }
 
@@ -749,7 +746,6 @@ html[data-theme] .ai-set:not(.lite-form) .ai-field input:not([type='checkbox']):
 html[data-theme] .ai-set:not(.lite-form) .ai-field select {
   min-height: 36px;
   border-radius: var(--r-ctrl) !important;
-  corner-shape: round !important;
   background: rgba(255, 255, 255, 0.62) !important;
   border: 1px solid rgba(120, 132, 168, 0.3) !important;
 }
@@ -761,7 +757,6 @@ html[data-theme='dark'] .ai-set:not(.lite-form) .ai-field select {
 }
 html[data-theme] .ai-chip {
   border-radius: var(--r-sm) !important;
-  corner-shape: round !important;
   background: rgba(255, 255, 255, 0.58) !important;
   border: 1px solid rgba(255, 255, 255, 0.75) !important;
   padding: 4px 11px;
@@ -793,8 +788,7 @@ html[data-theme] .ai-body-scroll { background: transparent; }
 /* AI 气泡圆角跟随派生 */
 html[data-theme] .ai-root.full .ai-bubble {
   border-radius: var(--r-card) !important;
-  corner-shape: round !important;
-}
+  }
 html[data-theme] .ai-root.full .ai-bubble.mine { border-top-right-radius: max(8px, calc(var(--r-card) * 0.4)) !important; }
 html[data-theme] .ai-root.full .ai-bubble.theirs { border-top-left-radius: max(8px, calc(var(--r-card) * 0.4)) !important; }
 
@@ -857,7 +851,6 @@ html[data-theme='dark'] .transfer-center {
 /* 底部网络信息行也纳入轻量玻璃圆角 */
 html[data-theme] .net-row {
   border-radius: var(--r-sm) !important;
-  corner-shape: round !important;
   background: rgba(255, 255, 255, 0.44) !important;
   -webkit-backdrop-filter: blur(14px) saturate(170%) !important;
   backdrop-filter: blur(14px) saturate(170%) !important;
@@ -874,11 +867,10 @@ html[data-theme] .mode-cards {
   background: rgba(255, 255, 255, 0.34) !important;
   border: 1px solid rgba(255, 255, 255, 0.62) !important;
   border-radius: var(--r-card) !important;
-  corner-shape: round !important;
   -webkit-backdrop-filter: blur(18px) saturate(175%);
   backdrop-filter: blur(18px) saturate(175%);
 }
-html[data-theme] .mode-card { border-radius: var(--r-ctrl) !important; corner-shape: round !important; background: transparent !important; }
+html[data-theme] .mode-card { border-radius: var(--r-ctrl) !important; background: transparent !important; }
 html[data-theme] .mode-card.active { background: color-mix(in srgb, var(--accent) 10%, rgba(255,255,255,0.55)) !important; }
 html[data-theme] .ai-set-body .ai-hint { margin-top: 2px !important; margin-bottom: 10px !important; }
 
@@ -889,8 +881,7 @@ html[data-theme] .composer-model-btn,
 html[data-theme] .ai-chip,
 html[data-theme] .ai-set:not(.lite-form) .ai-chip {
   border-radius: var(--r-sm) !important;
-  corner-shape: round !important;
-}
+  }
 
 /* v7.1.0.4 离线/连接状态横幅浅色与深色可读性统一 */
 html[data-theme] .offline-banner,
@@ -1005,8 +996,7 @@ html[data-theme] .glass-btn:not(.seg-item):not(.settings-btn):not(.pin-btn):not(
 html[data-theme] .side-search-box,
 html[data-theme] .ai-root.full .ai-suggest {
   border-radius: var(--r-ctrl) !important;
-  corner-shape: round !important;
-}
+  }
 html[data-theme] .settings-btn,
 html[data-theme] .settings-close,
 html[data-theme] .ai-settings-gear-btn,
@@ -1279,8 +1269,7 @@ html[data-theme] .composer-model-btn,
 html[data-theme] .bg-chip,
 html[data-theme] .plus-menu .plus-item {
   border-radius: 999px !important;
-  corner-shape: round !important;
-}
+  }
 
 html[data-theme] .avatar,
 html[data-theme] button.avatar { border-radius: 50% !important; corner-shape: round !important; }
@@ -1288,4 +1277,25 @@ html[data-theme] .avatar-plus,
 html[data-theme] .profile-avatar-btn .avatar-plus {
   border-radius: 50% !important;
   corner-shape: round !important;
+}
+
+/* v7.1.0.6 缩放手柄指针捕获防泄漏 */
+html[data-theme] .resize-zone { touch-action: none !important; user-select: none !important; }
+html[data-theme] .resize-zone.n { top: 1px; left: 24px; height: 9px; right: 24px; cursor: ns-resize; position: fixed; z-index: 60; -webkit-app-region: no-drag; }
+
+
+/* v7.1.0.6 非胶囊有限圆角统一超椭圆（999px 胶囊与 50% 正圆保持圆弧端） */
+@supports (corner-shape: superellipse(2.5)) {
+  html[data-theme] :is(.net-row, .bg-chip, .mode-cards, .ai-danger-solid-btn, .settings-nav-item, .side-search-box, .side-search, .mode-card, .glass-card, .settings-card, .modal-card, .cd-card, .settings-panel, .contact-pop, .plus-menu, .ai-dropdown, .emoji-panel, .file-card, .voice-card, .file-box, .preview-card, .appearance-preview, .ai-quota-box, .ai-test-banner, .input-wrap, .chat-input-box, .input-area-box, .drop-zone, .auth-box, .key-box, .invite-box, .batch-bar) {
+    corner-shape: superellipse(2.5) !important;
+  }
+  html[data-theme] input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+  html[data-theme] select,
+  html[data-theme] textarea {
+    corner-shape: superellipse(2.5) !important;
+  }
+  html[data-theme] .btn:not(.icon-btn):not(.switch):not(.seg-item):not(.chip-btn):not(.pill-btn):not(.circle-btn),
+  html[data-theme] .glass-btn:not(.icon-btn):not(.chat-plus):not(.send-btn):not(.circle-btn):not(.seg-item) {
+    corner-shape: superellipse(2.5) !important;
+  }
 }
