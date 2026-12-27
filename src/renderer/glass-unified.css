@@ -409,7 +409,6 @@ html[data-theme='dark'] .ai-eye-btn {
 /* 开关旋钮交互时变为液态玻璃透镜（对应 iOS 27 实机按开关键放大透镜态） */
 html[data-theme] .switch {
   border-radius: 999px;
-  corner-shape: round;
   transition: background 0.2s ease, box-shadow 0.2s ease;
 }
 html[data-theme] .switch-knob {
@@ -727,7 +726,7 @@ html[data-theme] .modal-card select {
   border-radius: var(--r-ctrl) !important;
   }
 /* 开关保持胶囊 */
-html[data-theme] .switch, html[data-theme] .mod-switch { border-radius: 999px !important; corner-shape: round !important; }
+html[data-theme] .switch, html[data-theme] .mod-switch { border-radius: 999px !important; }
 
 /* AI 设置去掉内层白卡，直接落在设置面板玻璃上 */
 html[data-theme] .ai-set-body,
@@ -1048,7 +1047,6 @@ html[data-theme] .hint-level-seg {
   gap: 4px !important;
   margin-bottom: 10px;
   border-radius: 999px !important;
-  corner-shape: round !important;
   background: rgba(255, 255, 255, 0.32) !important;
   -webkit-backdrop-filter: blur(24px) saturate(185%);
   backdrop-filter: blur(24px) saturate(185%);
@@ -1072,7 +1070,6 @@ html[data-theme] .seg-item {
   min-height: 38px !important;
   padding: 8px 20px !important;
   border-radius: 999px !important;
-  corner-shape: round !important;
   background: transparent !important;
   border: 1px solid transparent !important;
   box-shadow: none !important;
@@ -1157,7 +1154,6 @@ html[data-theme] .mod-switch {
   min-width: 50px !important;
   padding: 0 !important;
   border-radius: 999px !important;
-  corner-shape: round !important;
   border: 1px solid rgba(255, 255, 255, 0.46) !important;
   background: rgba(118, 126, 150, 0.30) !important;
   -webkit-backdrop-filter: blur(14px) saturate(175%);
@@ -1252,7 +1248,7 @@ html[data-theme] .chat-plus.open {
 html[data-theme] button.switch,
 html[data-theme] button.mod-switch,
 html[data-theme] .switch,
-html[data-theme] .mod-switch { border-radius: 999px !important; corner-shape: round !important; }
+html[data-theme] .mod-switch { border-radius: 999px !important; }
 html[data-theme] .hint-level-seg {
   width: 100% !important;
   display: flex !important;
@@ -1297,5 +1293,16 @@ html[data-theme] .resize-zone.n { top: 1px; left: 24px; height: 9px; right: 24px
   html[data-theme] .btn:not(.icon-btn):not(.switch):not(.seg-item):not(.chip-btn):not(.pill-btn):not(.circle-btn),
   html[data-theme] .glass-btn:not(.icon-btn):not(.chat-plus):not(.send-btn):not(.circle-btn):not(.seg-item) {
     corner-shape: superellipse(2.5) !important;
+  }
+}
+
+
+/* v7.1.0.7 宽长胶囊超椭圆端（参照苹果连续曲率胶囊；正圆头像/加号/红绿灯/旋钮保持正圆） */
+@supports (corner-shape: superellipse(1.2)) {
+  html[data-theme] :is(.segmented, .seg-row.hint-level-seg, .hint-level-seg, .seg-item, .switch, .mod-switch, .mode-tag, .preview-pill, .preview-line, .connect-btn, .pill-btn) {
+    corner-shape: superellipse(1.2) !important;
+  }
+  html[data-theme] input[type='checkbox'] {
+    corner-shape: superellipse(1.2) !important;
   }
 }

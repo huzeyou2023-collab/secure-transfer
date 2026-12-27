@@ -21,7 +21,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.6'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.7'; }
 })();
 
 interface AppearanceSettings {
