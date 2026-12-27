@@ -20,7 +20,7 @@ export interface Appearance {
   background: string;
   /** 背景浓度 0–100：0 近乎纯白，100 马卡龙色最饱和 */
   intensity: number;
-  /** 窗口不透明度 5–100%，由 Electron 原生窗口合成，Windows/macOS 行为一致 */
+  /** 窗口不透明度 20–100%，由 Electron 原生窗口合成，Windows/macOS 行为一致 */
   opacity: number;
   /** 毛玻璃强度 0–60px */
   blur: number;
@@ -162,7 +162,7 @@ export function normalizeAppearance(a?: Partial<Appearance> | null): Appearance 
   return {
     background,
     intensity: clamp(pick(src.intensity, DEFAULT_APPEARANCE.intensity), 0, 100),
-    opacity: clamp(pick(src.opacity, DEFAULT_APPEARANCE.opacity), 0.05, 1),
+    opacity: clamp(pick(src.opacity, DEFAULT_APPEARANCE.opacity), 0.2, 1),
     blur: clamp(pick(src.blur, DEFAULT_APPEARANCE.blur), 0, 60),
     radius: clamp(pick(src.radius, DEFAULT_APPEARANCE.radius), 8, 48),
     accent: normHex(src.accent, DEFAULT_APPEARANCE.accent),
@@ -318,14 +318,11 @@ export function applyAppearance(a: Appearance): void {
       return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
     };
     if (theme === 'dark') {
-      const baseA = a.themeStyle === 'windows' ? 0.48 : 0.68;
-      root.style.setProperty('--app-tint-soft', `rgba(8, 10, 16, ${(baseA + 0.16 * s).toFixed(3)})`);
-      root.style.setProperty('--app-tint', `rgba(6, 8, 14, ${(baseA + 0.12 + 0.16 * s).toFixed(3)})`);
+      root.style.setProperty('--app-tint-soft', `rgba(8, 10, 16, ${(0.5 + 0.18 * s).toFixed(3)})`);
+      root.style.setProperty('--app-tint', `rgba(6, 8, 14, ${(0.58 + 0.18 * s).toFixed(3)})`);
     } else {
-      const softA = a.themeStyle === 'windows' ? 0.24 + 0.16 * s : 0.36 + 0.16 * s;
-      const solidA = a.themeStyle === 'windows' ? 0.32 + 0.18 * s : 0.46 + 0.18 * s;
-      root.style.setProperty('--app-tint-soft', rgba(mixWhite(a.background, 0.30 - 0.20 * s), softA));
-      root.style.setProperty('--app-tint', rgba(mixWhite(a.background, 0.40 - 0.24 * s), solidA));
+      root.style.setProperty('--app-tint-soft', rgba(mixWhite(a.background, 0.30 - 0.20 * s), 0.20 + 0.12 * s));
+      root.style.setProperty('--app-tint', rgba(mixWhite(a.background, 0.40 - 0.24 * s), 0.28 + 0.14 * s));
     }
   }
   try { void (window as any).api?.setWindowOpacity?.(a.opacity); } catch { /* 忽略 */ }
@@ -338,15 +335,22 @@ export function applyAppearance(a: Appearance): void {
   root.style.setProperty('--r-card', `${Math.max(12, Math.round(r * 1.2))}px`);
   root.style.setProperty('--r-lg', `${Math.max(12, Math.round(r * 1.25))}px`);
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  const rc = r <= 20 ? 7 + (4 * (r - 8)) / 12 : 11 + (5 * (r - 20)) / 28;
-  const ri = r <= 20 ? 6 + (3 * (r - 8)) / 12 : 9 + (3 * (r - 20)) / 28;
-  const rs = r <= 20 ? 5 + (2 * (r - 8)) / 12 : 7 + (3 * (r - 20)) / 28;
+  const isMacStyle = a.themeStyle === 'macos';
+  const rc = isMacStyle
+    ? (r <= 20 ? 9 + (8 * (r - 8)) / 12 : 17 + (6 * (r - 20)) / 28)
+    : (r <= 20 ? 7 + (7 * (r - 8)) / 12 : 14 + (6 * (r - 20)) / 28);
+  const ri = r <= 20 ? 7 + (5 * (r - 8)) / 12 : 12 + (4 * (r - 20)) / 28;
+  const rs = r <= 20 ? 9 + (5 * (r - 8)) / 12 : 14 + (6 * (r - 20)) / 28;
   root.style.setProperty('--r-md', `${r}px`);
   root.style.setProperty('--r-ctrl', `${r1(rc)}px`);
   root.style.setProperty('--r-icon', `${r1(ri)}px`);
   root.style.setProperty('--r-sm', `${r1(rs)}px`);
-  root.style.setProperty('--r-xs', `${r1(Math.max(4, rs * 0.8))}px`);
+  root.style.setProperty('--r-xs', `${r1(Math.max(6, rs * 0.65))}px`);
   root.style.setProperty('--accent', a.accent);
+  {
+    const [ar, ag, ab] = hexToRgb(a.accent);
+    root.style.setProperty('--accent-rgb', `${ar}, ${ag}, ${ab}`);
+  }
   root.style.setProperty('--on-accent', luminance(a.accent) > 168 ? '#1b1b1b' : '#ffffff');
 
   // 窗口轮廓与悬浮投影跟随背景不透明度：拉低不透明度时同步变淡，
@@ -358,12 +362,12 @@ export function applyAppearance(a: Appearance): void {
       ? [
         `0 22px 52px -12px rgba(0, 0, 0, ${(0.55 * o).toFixed(3)})`,
         `0 8px 22px -8px rgba(0, 0, 0, ${(0.38 * o).toFixed(3)})`,
-        `inset 0 1px 0 rgba(var(--w-rgb), ${(0.18 * o).toFixed(3)})`,
+        `inset 0 1.5px 2px rgba(var(--w-rgb), ${(0.12 * o).toFixed(3)})`,
       ].join(', ')
       : [
         `0 22px 52px -12px rgba(16, 24, 56, ${(0.42 * o).toFixed(3)})`,
         `0 8px 22px -8px rgba(16, 24, 56, ${(0.26 * o).toFixed(3)})`,
-        `inset 0 1px 0 rgba(var(--w-rgb), ${(0.55 * o).toFixed(3)})`,
+        `inset 0 1.5px 2px rgba(var(--w-rgb), ${(0.24 * o).toFixed(3)})`,
       ].join(', '));
   }
 
@@ -423,9 +427,9 @@ function drawBrandIcon(accent: string, size: number): string {
 
   // 底色：主题色渐变，整体调浅并降低底部压暗
   const grad = ctx.createLinearGradient(0, 0, 0, size);
-  grad.addColorStop(0, mixWhite(accent, 0.38));
-  grad.addColorStop(0.55, mixWhite(accent, 0.20));
-  grad.addColorStop(1, mixWhite(accent, 0.08));
+  grad.addColorStop(0, mixWhite(accent, 0.06));
+  grad.addColorStop(0.55, mixWhite(accent, 0.02));
+  grad.addColorStop(1, accent);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 

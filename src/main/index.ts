@@ -7,6 +7,7 @@ import { DiscoveryService } from './discovery/discovery-service';
 import { Store } from './secure/store';
 import { PeerManager } from './secure/session';
 import { registerIpcHandlers, filterUiContacts } from './ipc-handlers';
+import { initProfileSync, withPeerAvatars } from './profile-sync';
 import { AiService } from './ai/ai-service';
 import { registerAiIpc } from './ai/ipc';
 import { DEFAULT_STRENGTH, Strength, normalizeStrength } from './secure/keys';
@@ -20,7 +21,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.4'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.5'; }
 })();
 
 interface AppearanceSettings {
@@ -192,6 +193,33 @@ function relaunchApp(): void {
 let mainWindow: BrowserWindow | null = null;
 let aiWindow: BrowserWindow | null = null;
 
+export function clampOpacityMain(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0.2, n)) : 1;
+}
+
+/** 完整界面窗口外框统一参数（主窗口与独立 AI 窗口共用，Windows 嵌入原生三键，macOS 自绘无边框） */
+function fullChromeOptions(themeStyle: 'windows' | 'macos', dark: boolean, width: number, height: number, minWidth: number, minHeight: number, opacity: number): Electron.BrowserWindowConstructorOptions {
+  const base: Electron.BrowserWindowConstructorOptions = {
+    width, height, minWidth, minHeight,
+    backgroundColor: '#00000000',
+    opacity: clampOpacityMain(opacity),
+    roundedCorners: true,
+    thickFrame: true,
+  };
+  if (themeStyle === 'windows') {
+    return {
+      ...base,
+      transparent: true,
+      frame: true,
+      hasShadow: true,
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#00000000', symbolColor: dark ? '#f3f3f3' : '#1b1b1b', height: 48 },
+    };
+  }
+  return { ...base, transparent: true, frame: false, hasShadow: false };
+}
+
 /** 独立 AI 聊天窗口：加载完整版 AI 界面（优先用户完整 UI 资源，缺省回退安装包内置完整资源） */
 function openAiChatWindow(): BrowserWindow {
   if (aiWindow && !aiWindow.isDestroyed()) {
@@ -201,14 +229,11 @@ function openAiChatWindow(): BrowserWindow {
     return aiWindow;
   }
   const s = readSettings();
-  const dark = s.simpleMode !== false
-    ? resolveThemeMain(s.simpleTheme || 'light', s.simpleSchedule) === 'dark'
-    : resolveThemeMain(s.appearance.theme, s.appearance) === 'dark';
+  const dark = resolveThemeMain(s.appearance.theme, s.appearance) === 'dark';
   const w = new BrowserWindow({
-    width: 720, height: 820, minWidth: 420, minHeight: 480,
+    ...fullChromeOptions(s.appearance.themeStyle === 'macos' ? 'macos' : 'windows', dark, 780, 840, 560, 480, s.appearance.opacity),
     title: 'AI 助手 - 安全传输',
-    icon: iconPathForMode(s.simpleMode !== false),
-    backgroundColor: dark ? '#111318' : '#f5f7fb',
+    icon: iconPathForMode(false),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -218,6 +243,15 @@ function openAiChatWindow(): BrowserWindow {
   });
   aiWindow = w;
   w.on('closed', () => { if (aiWindow === w) aiWindow = null; });
+  w.on('maximize', () => w.webContents.send('window:state', true));
+  w.on('unmaximize', () => w.webContents.send('window:state', false));
+  w.on('enter-full-screen', () => w.webContents.send('window:state', true));
+  w.on('leave-full-screen', () => w.webContents.send('window:state', false));
+  w.webContents.on('before-input-event', (_e, input) => {
+    if (w.isDestroyed() || !w.isFullScreen()) return;
+    if (input.key === 'Escape' || input.key === 'F11') w.setFullScreen(false);
+  });
+  w.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: 'deny' }; });
   if (process.env.NODE_ENV === 'development') {
     void w.loadURL('http://localhost:5173/#ai');
   } else {
@@ -536,6 +570,13 @@ function rebuildWindow(): void {
       else nw.setBounds(bounds);
       if (wasVisible) nw.show();
       w.destroy();
+      if (aiWindow && !aiWindow.isDestroyed()) {
+        const ab = aiWindow.getBounds();
+        const aiMax = aiWindow.isMaximized();
+        aiWindow.destroy();
+        const na = openAiChatWindow();
+        if (aiMax) na.maximize(); else na.setBounds(ab);
+      }
     } catch (e) {
       const failed = mainWindow;
       if (failed && failed !== w && !failed.isDestroyed()) failed.destroy();
@@ -552,6 +593,7 @@ function readSettings(): AppSettings {
   merged.appearance = { ...DEFAULT_APPEARANCE, ...(merged.appearance || {}) };
   merged.appearance.themeStyle = merged.appearance.themeStyle === 'macos' ? 'macos' : 'windows';
   merged.appearance.windowControls = merged.appearance.themeStyle === 'macos' ? 'mac' : 'win';
+  merged.appearance.opacity = clampOpacityMain(merged.appearance.opacity);
   merged.appearance.useSunTimes = !!merged.appearance.useSunTimes;
   merged.physics = { ...DEFAULT_PHYSICS, ...(merged.physics || {}) };
   merged.simpleTheme = ['dark', 'system', 'time'].includes(merged.simpleTheme as string) ? merged.simpleTheme : 'light';
@@ -644,42 +686,10 @@ async function createWindow(): Promise<BrowserWindow> {
         hasShadow: true,
         roundedCorners: true,
       });
-    } else if (themeStyle === 'windows') {
-      mainWindow = new BrowserWindow({
-        ...common,
-        width: 1124,
-        height: 784,
-        minWidth: 800,
-        minHeight: 580,
-        transparent: false,
-        frame: true,
-        titleBarStyle: 'hidden',
-        titleBarOverlay: {
-          color: '#00000000',
-          symbolColor: dark ? '#f3f3f3' : '#1b1b1b',
-          height: 48,
-        },
-        backgroundMaterial: 'mica',
-        backgroundColor: '#00000000',
-        opacity: settings.appearance.opacity,
-        hasShadow: true,
-        roundedCorners: true,
-        thickFrame: true,
-      });
     } else {
       mainWindow = new BrowserWindow({
         ...common,
-        width: 1168,
-        height: 828,
-        minWidth: 800,
-        minHeight: 580,
-        transparent: true,
-        frame: false,
-        backgroundColor: '#00000000',
-        opacity: settings.appearance.opacity,
-        hasShadow: false,
-        roundedCorners: true,
-        thickFrame: true,
+        ...fullChromeOptions(themeStyle === 'macos' ? 'macos' : 'windows', dark, themeStyle === 'windows' ? 1124 : 1168, themeStyle === 'windows' ? 784 : 828, 800, 580, settings.appearance.opacity),
       });
     }
 
@@ -803,6 +813,11 @@ async function createWindow(): Promise<BrowserWindow> {
         });
       } catch { /* 完整界面恢复期间，简易窗口未启用标题栏覆盖层 */ }
     }
+    if (aiWindow && !aiWindow.isDestroyed() && s.appearance.themeStyle === 'windows') {
+      try {
+        aiWindow.setTitleBarOverlay?.({ color: '#00000000', symbolColor: theme === 'dark' ? '#f3f3f3' : '#1b1b1b', height: 48 });
+      } catch { /* 忽略 */ }
+    }
     return { success: true };
   });
 
@@ -811,9 +826,11 @@ async function createWindow(): Promise<BrowserWindow> {
     const win = BrowserWindow.fromWebContents(e.sender);
     const value = Number(opacity);
     if (!win || win.isDestroyed() || !Number.isFinite(value)) return { success: false };
-    const next = Math.min(1, Math.max(0.05, value));
+    const next = Math.min(1, Math.max(0.2, value));
     try {
-      win.setOpacity(next);
+      for (const t of new Set([win, mainWindow, aiWindow].filter((x): x is BrowserWindow => !!x && !x.isDestroyed()))) {
+        try { t.setOpacity(next); } catch { /* 忽略单窗失败 */ }
+      }
       return { success: true, opacity: win.getOpacity() };
     } catch {
       return { success: false };
@@ -841,7 +858,8 @@ async function createWindow(): Promise<BrowserWindow> {
       const dx = c.x - resizeCtx.sx;
       const dy = c.y - resizeCtx.sy;
       const b = resizeCtx.bounds;
-      const minW = 800, minH = 580;
+      const [mw, mh] = win.getMinimumSize();
+      const minW = mw || 560, minH = mh || 480;
       let { x, y, width, height } = b;
       if (resizeCtx.edge.includes('e')) width = Math.max(minW, b.width + dx);
       if (resizeCtx.edge.includes('s')) height = Math.max(minH, b.height + dy);
@@ -990,8 +1008,11 @@ async function bootstrap(): Promise<void> {
 
   peers.on('contacts', (list) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('contacts:updated', filterUiContacts(list));
+      mainWindow.webContents.send('contacts:updated', filterUiContacts(withPeerAvatars(list)));
     }
+  });
+  initProfileSync(peers, store, () => {
+    try { (peers as any).emitContacts?.(); } catch { /* 忽略 */ }
   });
   peers.on('chat', (msg) => {
     if (mainWindow && !mainWindow.isDestroyed()) {

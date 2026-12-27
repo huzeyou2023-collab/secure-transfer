@@ -532,8 +532,13 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
       }}>
       <div className="chat-header">
         <button className="btn btn-sm btn-ghost me-2 back-btn" onClick={onBack}>‹ 好友</button>
-        <div className="avatar" style={{ background: getAvatarGradient(contact.name) }}>
-          {getInitials(contact.name)}
+        <div
+          className={`avatar ${contact.avatar ? 'has-img' : ''}`}
+          style={contact.avatar
+            ? { backgroundImage: `url("${contact.avatar}"), ${getAvatarGradient(contact.name)}`, backgroundSize: 'cover', backgroundPosition: 'center' }
+            : { background: getAvatarGradient(contact.name) }}
+        >
+          {contact.avatar ? null : getInitials(contact.name)}
         </div>
         <div className="chat-peer ms-2">
           <div className="chat-title">{contact.name}</div>
@@ -698,7 +703,12 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
                 {forwardTargets.length === 0 && <div className="forward-empty">暂无其他好友可转发</div>}
                 {forwardTargets.map((c) => (
                   <button key={c.id} className="forward-item" disabled={!!forwardBusy} onClick={() => void doForward(c)}>
-                    <span className="avatar forward-avatar" style={{ background: getAvatarGradient(c.name) }}>{getInitials(c.name)}</span>
+                    <span
+                      className={`avatar forward-avatar ${c.avatar ? 'has-img' : ''}`}
+                      style={c.avatar
+                        ? { backgroundImage: `url("${c.avatar}"), ${getAvatarGradient(c.name)}`, backgroundSize: 'cover', backgroundPosition: 'center' }
+                        : { background: getAvatarGradient(c.name) }}
+                    >{c.avatar ? null : getInitials(c.name)}</span>
                     <span className="forward-name">{c.name}</span>
                     <span className={`forward-state${c.online ? ' on' : ''}`}>
                       {forwardBusy === c.id ? '转发中…' : c.online ? '在线' : '离线'}

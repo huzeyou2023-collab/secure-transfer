@@ -7,6 +7,7 @@ import { APP_VERSION, type SendKeyMode } from './index';
 import { Strength } from './secure/keys';
 import { getNetworkInfo } from './net-info';
 import { getAmbientInfo } from './ambient';
+import { withPeerAvatars, notifySelfProfileChanged } from './profile-sync';
 
 interface SettingsApi {
   isPortable: boolean;
@@ -111,7 +112,7 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
     }
   });
 
-  ipcMain.handle('get-contacts', () => filterUiContacts(peers.getContacts()));
+  ipcMain.handle('get-contacts', () => filterUiContacts(withPeerAvatars(peers.getContacts())));
 
   // 手动连接（聊天页「连接」按钮）：忽略退避，立即握手；只有手动连接才显示「连接中」
   ipcMain.handle('connect-peer', async (_e, id: string) => {
@@ -223,6 +224,7 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
 
   ipcMain.handle('set-self-profile', (_e, name: string, avatar: string) => {
     peers.setSelfProfile(name || '', avatar || '');
+    notifySelfProfileChanged();
     return { success: true };
   });
 

@@ -917,3 +917,375 @@ html[data-theme='dark'] .offline-banner.ok {
   color: #7ee2a4 !important;
   border-bottom-color: rgba(126, 226, 164, 0.22) !important;
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v7.1.0.5 定版收口：图二式分段胶囊玻璃泡、真圆形开关旋钮与加号圆泡、透镜折射边缘、
+   柔化羽化顶部高光、统一背景与主题色、macOS/Windows 圆度分档与独立 AI 完整窗控
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 1. 背景恢复用户设置的马卡龙底 --app-bg，Windows 与 macOS 同一淡染公式 */
+html[data-theme] .app-root::before,
+html[data-theme='dark'] .app-root::before,
+html[data-theme-style='windows'] .app-root::before {
+  background: linear-gradient(135deg, var(--app-tint-soft), var(--app-tint)), var(--app-bg) !important;
+  opacity: 1 !important;
+}
+html[data-theme-style='windows'] .app-root:not(.maximized) {
+  border-radius: var(--r-lg) !important;
+  corner-shape: superellipse(2.5);
+}
+html[data-theme-style='windows'] .app-root.maximized {
+  border-radius: 0 !important;
+  corner-shape: round !important;
+}
+html[data-theme] .ai-standalone-shell .ai-root.full.standalone {
+  height: 100% !important;
+}
+.ai-standalone-body {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  padding: 0 14px 14px; position: relative; z-index: 1;
+}
+.ai-standalone-body > .ai-root {
+  flex: 1 1 auto; min-height: 0; border-radius: var(--r-card) !important; overflow: hidden;
+  border: 1px solid rgba(var(--w-rgb), 0.45) !important;
+}
+html[data-theme-style='windows'] .ai-standalone-bar { padding: 0 140px 0 12px !important; }
+.ai-standalone-bar > .pin-btn { margin-left: auto; }
+.ai-standalone-bar .win-tools .window-status { margin-left: 0; }
+
+/* 2. 顶部白条：淡化、羽化、缩小覆盖范围（径向柔光与软内阴影替代硬白线） */
+html[data-theme] .glass-panel::before,
+html[data-theme] .settings-panel::before,
+html[data-theme] .modal-card::before {
+  background: linear-gradient(168deg,
+    rgba(var(--w-rgb), 0.38) 0%,
+    rgba(var(--w-rgb), 0.16) 16%,
+    rgba(var(--w-rgb), 0.04) 45%,
+    rgba(var(--w-rgb), 0.04) 74%,
+    rgba(var(--w-rgb), 0.15) 100%) !important;
+  filter: blur(0.55px);
+  opacity: 0.62 !important;
+}
+
+/* 3. 主题色统一：纯 accent 混白提亮（不混黑压深），主按钮、开关开启态、图标光晕同源 */
+html[data-theme] .btn-primary,
+html[data-theme] .send-btn,
+html[data-theme] .ai-root.full .ai-btn.primary {
+  background:
+    radial-gradient(76% 48% at 50% 0%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 96%, #ffffff), var(--accent)) !important;
+  border-color: rgba(255, 255, 255, 0.36) !important;
+  color: var(--on-accent, #ffffff) !important;
+  box-shadow:
+    0 8px 22px -8px rgba(var(--accent-rgb, 0, 122, 255), 0.42),
+    inset 0 1.5px 2px -1px rgba(255, 255, 255, 0.32) !important;
+}
+html[data-theme] .avatar {
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  box-shadow: 0 4px 12px -3px rgba(var(--accent-rgb, 0, 122, 255), 0.22) !important;
+}
+html[data-theme] .avatar.has-img {
+  background-repeat: no-repeat !important;
+}
+
+/* 4. 普通文字按钮/输入框跟随滑块（Windows 稍方、macOS 更圆），图标工具钮默认圆润 */
+html[data-theme] button:not(.avatar):not(.mod-switch):not(.switch):not(.seg-item):not([role='switch']):not(.traffic .light):not(.mode-radio):not(.dot):not(.chat-plus):not(.settings-btn):not(.settings-close):not(.side-pin-btn):not(.chat-expand):not(.ai-settings-gear-btn):not(.transfer-btn):not(.pin-btn):not(.search-clear):not(.ai-hbtn),
+html[data-theme] input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+html[data-theme] select,
+html[data-theme] .ai-set:not(.lite-form) .ai-field input:not([type='checkbox']):not([type='color']):not([type='range']),
+html[data-theme] .ai-set:not(.lite-form) .ai-field select,
+html[data-theme] .ai-set:not(.lite-form) .ai-model-input-row > input,
+html[data-theme] .modal-card .form-control,
+html[data-theme] .modal-card input:not([type='checkbox']):not([type='radio']),
+html[data-theme] .modal-card select,
+html[data-theme] .btn:not(.seg-item),
+html[data-theme] .glass-btn:not(.seg-item):not(.settings-btn):not(.pin-btn):not(.transfer-btn):not(.chat-expand):not(.chat-plus),
+html[data-theme] .side-search-box,
+html[data-theme] .ai-root.full .ai-suggest {
+  border-radius: var(--r-ctrl) !important;
+  corner-shape: round !important;
+}
+html[data-theme] .settings-btn,
+html[data-theme] .settings-close,
+html[data-theme] .ai-settings-gear-btn,
+html[data-theme] .ai-root.full .ai-settings-gear-btn,
+html[data-theme] .ai-root.full .ai-hbtn.icon-only,
+html[data-theme] .side-pin-btn,
+html[data-theme] .chat-expand,
+html[data-theme] .transfer-btn,
+html[data-theme] .pin-btn,
+html[data-theme] .search-clear {
+  border-radius: 999px !important;
+  corner-shape: round !important;
+}
+
+/* 5. 普通玻璃按钮去掉刺眼顶白线，改羽化柔光 */
+html[data-theme] .glass-btn:not(.seg-item):not(.active),
+html[data-theme] .btn:not(.btn-primary):not(.seg-item):not(.btn-danger):not(.stop-btn):not(.danger-btn):not(.send-btn),
+html[data-theme] .ai-root.full .ai-suggest {
+  background:
+    radial-gradient(72% 44% at 50% 0%, rgba(255, 255, 255, 0.46), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(248, 250, 255, 0.58)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  box-shadow:
+    0 4px 14px -7px rgba(20, 32, 72, 0.18),
+    inset 0 1.5px 2px -1px rgba(255, 255, 255, 0.38),
+    inset 0 -1px 2px rgba(40, 60, 120, 0.06) !important;
+}
+html[data-theme='dark'] .glass-btn:not(.seg-item):not(.active),
+html[data-theme='dark'] .btn:not(.btn-primary):not(.seg-item):not(.btn-danger):not(.stop-btn):not(.danger-btn):not(.send-btn),
+html[data-theme='dark'] .ai-root.full .ai-suggest {
+  background:
+    radial-gradient(72% 44% at 50% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, rgba(74, 80, 102, 0.76), rgba(48, 53, 70, 0.70)) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f2f5ff !important;
+  box-shadow: 0 4px 14px -7px rgba(0, 0, 0, 0.45), inset 0 1px 2px -1px rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 6. 分段选择器全局统一为图二样式：外层胶囊浮槽 + 内层加大椭圆玻璃选中泡 */
+html[data-theme] .segmented,
+html[data-theme] .seg-row.hint-level-seg,
+html[data-theme] .hint-level-seg {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px !important;
+  gap: 4px !important;
+  margin-bottom: 10px;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  background: rgba(255, 255, 255, 0.32) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.52) !important;
+  box-shadow:
+    0 6px 18px -10px rgba(20, 32, 72, 0.18),
+    inset 0 2px 5px rgba(20, 30, 70, 0.06) !important;
+}
+html[data-theme] .controls-mode-seg {
+  width: 100%;
+}
+html[data-theme] .controls-mode-seg .seg-item {
+  flex: 1 1 0;
+  justify-content: center;
+}
+html[data-theme] .segmented .seg-item,
+html[data-theme] .hint-level-seg .seg-item,
+html[data-theme] .seg-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px !important;
+  padding: 8px 20px !important;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  color: var(--text-2, #4a5064) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.22s ease, transform 0.24s cubic-bezier(0.2, 1.4, 0.4, 1) !important;
+}
+html[data-theme] .strength-seg .seg-item { padding: 8px 14px !important; min-width: 0; }
+html[data-theme] .segmented .seg-item:hover:not(.active),
+html[data-theme] .seg-item:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.36) !important;
+  color: var(--text, #1d1f26) !important;
+  transform: translateY(-0.5px);
+}
+html[data-theme] .segmented .seg-item.active,
+html[data-theme] .hint-level-seg .seg-item.active,
+html[data-theme] .seg-item.active {
+  background:
+    radial-gradient(74% 46% at 50% 0%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(246, 250, 255, 0.80)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  color: color-mix(in srgb, var(--accent) 76%, #0c2444) !important;
+  font-weight: 700 !important;
+  -webkit-backdrop-filter: blur(22px) saturate(195%) !important;
+  backdrop-filter: blur(22px) saturate(195%) !important;
+  box-shadow:
+    0 5px 16px -6px rgba(20, 32, 72, 0.26),
+    0 1.5px 4px rgba(20, 32, 72, 0.10),
+    inset 0 1.5px 2px -1px rgba(255, 255, 255, 0.58),
+    0 0 0 0.5px rgba(var(--accent-rgb, 0, 122, 255), 0.10) !important;
+}
+@supports (backdrop-filter: url(#st-lg-lens)) {
+  html[data-theme] .segmented .seg-item.active,
+  html[data-theme] .hint-level-seg .seg-item.active,
+  html[data-theme] .seg-item.active {
+    -webkit-backdrop-filter: url(#st-lg-lens) !important;
+    backdrop-filter: url(#st-lg-lens) !important;
+  }
+}
+html[data-theme='dark'] .segmented,
+html[data-theme='dark'] .seg-row.hint-level-seg,
+html[data-theme='dark'] .hint-level-seg {
+  background: rgba(36, 40, 56, 0.52) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.5), inset 0 2px 6px rgba(0, 0, 0, 0.28) !important;
+}
+html[data-theme='dark'] .segmented .seg-item,
+html[data-theme='dark'] .hint-level-seg .seg-item,
+html[data-theme='dark'] .seg-item {
+  background: transparent !important;
+  color: #d9dff2 !important;
+}
+html[data-theme='dark'] .segmented .seg-item:hover:not(.active),
+html[data-theme='dark'] .seg-item:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+html[data-theme='dark'] .segmented .seg-item.active,
+html[data-theme='dark'] .hint-level-seg .seg-item.active,
+html[data-theme='dark'] .seg-item.active {
+  background:
+    radial-gradient(74% 46% at 50% 0%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, rgba(102, 114, 148, 0.78), rgba(70, 78, 108, 0.74)) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
+  box-shadow:
+    0 6px 18px -6px rgba(0, 0, 0, 0.55),
+    inset 0 1.5px 2px -1px rgba(255, 255, 255, 0.28),
+    0 0 0 0.5px rgba(var(--accent-rgb, 0, 122, 255), 0.30) !important;
+}
+html[data-theme] .seg-item.active::after { pointer-events: none; }
+
+/* 7. 开关轨道胶囊 + 内部旋钮恒正圆，按住变椭圆玻璃透镜（完整版加大尺寸） */
+html[data-theme] .switch,
+html[data-theme] .mod-switch {
+  width: 50px !important;
+  height: 30px !important;
+  flex: 0 0 50px !important;
+  min-width: 50px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  border: 1px solid rgba(255, 255, 255, 0.46) !important;
+  background: rgba(118, 126, 150, 0.30) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  box-shadow: inset 0 2px 4px rgba(10, 20, 50, 0.12) !important;
+  position: relative;
+}
+html[data-theme] .switch.on,
+html[data-theme] .mod-switch.on {
+  background: color-mix(in srgb, var(--accent) 94%, #ffffff) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+}
+html[data-theme] .switch-knob,
+html[data-theme] .mod-switch-knob {
+  position: absolute;
+  top: 2px !important;
+  left: 2px !important;
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  background: #ffffff !important;
+  border: none !important;
+  transform: none !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  transition: left 0.2s cubic-bezier(0.2, 1.35, 0.4, 1), width 0.18s ease, height 0.18s ease, top 0.18s ease, background 0.18s ease !important;
+}
+html[data-theme] .switch.on .switch-knob,
+html[data-theme] .mod-switch.on .mod-switch-knob {
+  left: 22px !important;
+  transform: none !important;
+}
+html[data-theme] .switch:active .switch-knob,
+html[data-theme] .mod-switch:active .mod-switch-knob {
+  top: -1px !important;
+  left: -2px !important;
+  width: 33px !important;
+  height: 28px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.48) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(210%) !important;
+  backdrop-filter: blur(10px) saturate(210%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 5px 14px -4px rgba(10, 18, 40, 0.32), inset 0 1.5px 2px rgba(255, 255, 255, 0.7) !important;
+}
+html[data-theme] .switch.on:active .switch-knob,
+html[data-theme] .mod-switch.on:active .mod-switch-knob {
+  left: 17px !important;
+}
+
+/* 8. 输入框加号恢复真正正圆玻璃泡 + 透镜折射，展开旋转仍是圆 */
+html[data-theme] .chat-plus {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  padding: 0 !important;
+  background:
+    radial-gradient(72% 44% at 50% 0%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.90), rgba(246, 250, 255, 0.70)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  color: var(--text, #23252d) !important;
+  box-shadow:
+    0 5px 14px -6px rgba(20, 32, 72, 0.24),
+    inset 0 1.5px 2px -1px rgba(255, 255, 255, 0.5) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(190%) !important;
+  backdrop-filter: blur(20px) saturate(190%) !important;
+}
+@supports (backdrop-filter: url(#st-lg-lens)) {
+  html[data-theme] .chat-plus {
+    -webkit-backdrop-filter: url(#st-lg-lens) !important;
+    backdrop-filter: url(#st-lg-lens) !important;
+  }
+}
+html[data-theme='dark'] .chat-plus,
+html[data-theme='dark'] .chat-plus.open {
+  background:
+    radial-gradient(72% 44% at 50% 0%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, rgba(84, 92, 118, 0.88), rgba(52, 58, 78, 0.84)) !important;
+  color: #f4f6ff !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+html[data-theme] .chat-plus.open {
+  background:
+    radial-gradient(72% 44% at 50% 0%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(240, 246, 255, 0.86)) !important;
+  border-radius: 50% !important;
+}
+
+
+/* v7.1.0.5 复测补丁：开关恒胶囊、四档提示单行四等分胶囊 */
+html[data-theme] button.switch,
+html[data-theme] button.mod-switch,
+html[data-theme] .switch,
+html[data-theme] .mod-switch { border-radius: 999px !important; corner-shape: round !important; }
+html[data-theme] .hint-level-seg {
+  width: 100% !important;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+}
+html[data-theme] .hint-level-seg .seg-item {
+  flex: 1 1 0 !important;
+  padding: 8px 10px !important;
+  justify-content: center;
+}
+
+html[data-theme] .ai-chip,
+html[data-theme] .composer-model-btn,
+html[data-theme] .bg-chip,
+html[data-theme] .plus-menu .plus-item {
+  border-radius: 999px !important;
+  corner-shape: round !important;
+}
+
+html[data-theme] .avatar,
+html[data-theme] button.avatar { border-radius: 50% !important; corner-shape: round !important; }
+html[data-theme] .avatar-plus,
+html[data-theme] .profile-avatar-btn .avatar-plus {
+  border-radius: 50% !important;
+  corner-shape: round !important;
+}

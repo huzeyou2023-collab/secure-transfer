@@ -41,8 +41,13 @@ const ContactRow: React.FC<{
       onClick={onSelect}
       onContextMenu={(e) => { if (onOpenMenu) { e.preventDefault(); onOpenMenu(e); } }}
     >
-      <div className={`avatar ${isAi ? 'ai-row-avatar' : ''}`} style={{ background: isAi ? 'color-mix(in srgb, var(--accent) 16%, transparent)' : getAvatarGradient(c.name), color: isAi ? 'var(--accent)' : undefined }}>
-        {isAi ? <Icon name="bot" size={20} /> : getInitials(c.name)}
+      <div
+        className={`avatar ${isAi ? 'ai-row-avatar' : ''} ${!isAi && c.avatar ? 'has-img' : ''}`}
+        style={!isAi && c.avatar
+          ? { backgroundImage: `url("${c.avatar}"), ${getAvatarGradient(c.name)}`, backgroundSize: 'cover', backgroundPosition: 'center' }
+          : { background: isAi ? 'color-mix(in srgb, var(--accent) 16%, transparent)' : getAvatarGradient(c.name), color: isAi ? 'var(--accent)' : undefined }}
+      >
+        {isAi ? <Icon name="bot" size={20} /> : (c.avatar ? null : getInitials(c.name))}
       </div>
       <div className="contact-info">
         <div className="contact-name">
@@ -355,33 +360,66 @@ export default function App() {
     return !!r?.success;
   };
 
+  const resizeZones = winControls === 'mac' && !isNativeMac && !maximized ? (
+    <>
+      {(['nw', 'ne', 'sw', 'se', 'e', 's', 'w'] as const).map((edge) => (
+        <div
+          key={edge}
+          className={`resize-zone ${edge}`}
+          onMouseDown={(e) => {
+            if (e.button !== 0) return;
+            (window.api as any).windowResizeStart?.(edge);
+            const end = () => { (window.api as any).windowResizeEnd?.(); window.removeEventListener('mouseup', end); };
+            window.addEventListener('mouseup', end);
+          }}
+        />
+      ))}
+    </>
+  ) : null;
+
+  const trafficLights = winControls === 'mac' && !isNativeMac ? (
+    <div className="traffic">
+      <button className="light close" title="关闭" aria-label="关闭" onClick={() => window.api.windowAction('close')}>
+        <LightGlyph kind="close" />
+      </button>
+      <button className="light min" title="最小化" aria-label="最小化" onClick={() => window.api.windowAction('minimize')}>
+        <LightGlyph kind="min" />
+      </button>
+      <button className="light max" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'} onClick={() => window.api.windowAction('maximize')}>
+        <LightGlyph kind="max" restored={maximized} />
+      </button>
+    </div>
+  ) : null;
+
   if (IS_AI_STANDALONE) {
     return (
-      <div className="app-root ai-standalone-shell">
-        <AiChatPane variant="full" standalone onDeleteDone={() => { try { window.close(); } catch { /* 忽略 */ } }} />
+      <div className={`app-root ai-standalone-shell ${maximized ? 'maximized' : ''}`}>
+        {resizeZones}
+        <div className={`window-bar ai-standalone-bar ${winControls === 'win' ? 'win-controls' : ''} ${isNativeMac ? 'mac-native' : ''}`}>
+          {trafficLights}
+          {winControls === 'win' && (
+            <div className="win-tools">
+              <div className={`window-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
+                <span className="dot" />{networkOnline ? '在线' : '离线'}
+              </div>
+              <button className={`pin-btn glass-btn ${alwaysOnTop ? 'active' : ''}`} onClick={toggleAlwaysOnTop} title={alwaysOnTop ? '取消置顶' : '窗口置顶'} aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}>📌</button>
+            </div>
+          )}
+          <div className="window-title">AI 助手</div>
+          {winControls === 'mac' && (
+            <button className={`pin-btn glass-btn ${alwaysOnTop ? 'active' : ''}`} onClick={toggleAlwaysOnTop} title={alwaysOnTop ? '取消置顶' : '窗口置顶'} aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}>📌</button>
+          )}
+        </div>
+        <div className="ai-standalone-body">
+          <AiChatPane variant="full" standalone onDeleteDone={() => { try { window.close(); } catch { /* 忽略 */ } }} />
+        </div>
       </div>
     );
   }
 
   return (
     <div className={`app-root ${maximized ? 'maximized' : ''} ${showIntro ? 'intro-open' : ''}`}>
-      {/* 透明窗口：边缘自绘缩放手柄（拖动调整窗口大小；最大化/全屏时不渲染） */}
-      {winControls === 'mac' && !isNativeMac && !maximized && (
-        <>
-          {(['nw', 'ne', 'sw', 'se', 'e', 's', 'w'] as const).map((edge) => (
-            <div
-              key={edge}
-              className={`resize-zone ${edge}`}
-              onMouseDown={(e) => {
-                if (e.button !== 0) return;
-                (window.api as any).windowResizeStart?.(edge);
-                const end = () => { (window.api as any).windowResizeEnd?.(); window.removeEventListener('mouseup', end); };
-                window.addEventListener('mouseup', end);
-              }}
-            />
-          ))}
-        </>
-      )}
+      {resizeZones}
       <div className={`window-bar ${winControls === 'win' ? 'win-controls' : ''} ${isNativeMac ? 'mac-native' : ''}`}>
         {winControls === 'mac' && !isNativeMac && (
           <div className="traffic">
@@ -633,7 +671,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.4'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.5'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>

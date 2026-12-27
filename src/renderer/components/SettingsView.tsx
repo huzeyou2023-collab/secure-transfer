@@ -510,7 +510,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.4'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.5'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -637,9 +637,9 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </button>
                 </div>
                 <Hint
-                  brief="选 Windows 用系统窗口风格，选 macOS 用模拟窗口风格。"
-                  detailed="Windows 使用系统 Mica 材质、原生窗口缩放与右上角窗口键；macOS 由应用绘制左上角红绿灯按钮、超椭圆与玻璃效果。切换后会重建窗口。"
-                  full="Windows 主题启用系统原生 Mica 材质（不开启高耗折射渲染），保留原生窗口边框、缩放与右上角最小化/最大化/关闭按钮；macOS 主题由应用代码绘制左上角红绿灯、超椭圆轮廓与 Liquid Glass 质感。点击切换会确认后重建窗口，好友与聊天记录不受影响。"
+                  brief="选 Windows 用原生三键加玻璃圆角，选 macOS 用模拟窗口风格。"
+                  detailed="Windows 嵌入原生右上角三键并启用玻璃圆角与窗口透明；macOS 由应用绘制左上角红绿灯、超椭圆与玻璃效果。切换后两个窗口同步重建。"
+                  full="Windows 主题嵌入原生右上角最小化/最大化/关闭按钮并配合液态玻璃与圆角外框，支持原生窗口缩放与不透明度调节；macOS 主题由应用绘制左上角红绿灯、超椭圆轮廓与液态玻璃质感。点击切换会确认后重建窗口（已打开的独立 AI 窗口同步跟随），好友与聊天记录不受影响。"
                 />
 
                 {ap.themeStyle === 'macos' && (
@@ -718,9 +718,9 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 </div>
 
                 <div className="settings-section-title">Liquid Glass 与圆角</div>
-                <GlassSlider label="窗口圆角" value={Math.round(ap.radius)} min={8} max={48} suffix="px" snaps={[20]} recommendAt={20} hint={<Hint className="settings-hint-inline" brief="20px 为面板基准，按键按比例跟随。" detailed="大面板与卡片按 20px 基准放大派生；按键、输入框与小图标钮按同心比例平滑派生，滑块每一档都能看出圆角变化。" full="圆角基准 20px 接近 iOS/macOS 默认观感，拖近 20px 自动吸附并显示（推荐）。面板、卡片、弹窗高度大，直接使用基准派生半径；按键与输入框因本身较矮，在 7–16px 区间按滑块平滑派生，小图标钮在 6–12px 区间派生，避免小控件提前达到高度一半变成胶囊后滑块后段看不出变化。" />} onChange={(v) => updateAppearance({ radius: v })} />
+                <GlassSlider label="窗口圆角" value={Math.round(ap.radius)} min={8} max={48} suffix="px" snaps={[20]} recommendAt={20} hint={<Hint className="settings-hint-inline" brief="20px 为大圆角基准，分段与开关始终圆润。" detailed="macOS 模式普通按钮更圆、Windows 略方，二者都随滑块连续变化；分段选项、开关与图标钮保持圆形或胶囊。" full="圆角单位采用 CSS px，由系统按屏幕像素密度自动换算，高分屏与低分屏比例一致（滑块 20px 处吸附并带参数标注）。窗口、面板与文字功能按钮/输入框随滑块连续变大：macOS 模式默认 20px 即为大圆角、高档位呈满胶囊，Windows 模式同档位稍方一些但仍圆润跟随。分段选择器、开关轨道旋钮与工具图标钮在任何圆角档位下都保持胶囊或正圆。" />} onChange={(v) => updateAppearance({ radius: v })} />
                 <GlassSlider label="Liquid Glass 强度" value={Math.round(ap.blur)} min={0} max={60} suffix="px" hint={<Hint className="settings-hint-inline" brief="调玻璃背后的模糊程度。" detailed="数值越大，玻璃面板与按键背后的背景越模糊，玻璃质感越强。" full="控制玻璃面板、按键和弹层背景模糊半径（backdrop blur）：数值越大背后景物越柔化、越像磨砂玻璃；设为 0 则为无模糊的半透着色。数值过高在低端核显上可能略增合成开销。" />}  onChange={(v) => updateAppearance({ blur: v })} />
-                <GlassSlider label="窗口不透明度" value={Math.round(ap.opacity * 100)} min={5} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调整个窗口的透明程度。" detailed="控制整个窗口的不透明度，调低能隐约看到桌面；恢复到 100% 即完全不透明。" full="作用于整个 Electron 窗口的合成不透明度：低于 100% 时后方桌面或其它软件窗口会整体透出（最低 5%）；此设置不同于背景浓度，调高背景浓度不会让窗口整体变透明。恢复 100% 即可回到完全不透明状态。" />}  onChange={(v) => updateAppearance({ opacity: v / 100 })} />
+                <GlassSlider label="窗口不透明度" value={Math.round(ap.opacity * 100)} min={20} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调整个窗口的透明程度。" detailed="控制整个窗口的不透明度，调低能隐约看到桌面；恢复到 100% 即完全不透明。" full="作用于整个 Electron 窗口的合成不透明度：低于 100% 时后方桌面或其它软件窗口会整体透出（最低 20%）；此设置不同于背景浓度，调高背景浓度不会让窗口整体变透明。恢复 100% 即可回到完全不透明状态。" />}  onChange={(v) => updateAppearance({ opacity: v / 100 })} />
                 <GlassSlider label="玻璃高光" value={Math.round(ap.specular)} min={0} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调玻璃表面反光的强弱。" detailed="控制玻璃面板与按键顶部的镜面高光和边缘反光，数值越高越像真实玻璃。" full="调整玻璃面板、按键内边缘 1px 高光与表面渐变反光强度：数值越高边缘越晶莹、立体高光越明显；数值为 0 时去除镜面高光，只保留半透着色与模糊。" />}  onChange={(v) => updateAppearance({ specular: v })} />
                 <GlassSlider label="悬浮投影" value={Math.round(ap.shadow)} min={0} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调面板与弹层阴影的深浅。" detailed="数值越高，卡片、面板和弹窗外的阴影越明显，悬浮层次感越强。" full="控制设置卡片、侧栏面板与下拉弹层外阴影的不透明度：数值越高阴影越浓、层次更立体；设为 0 时几乎去除外阴影，界面更扁平干净，不影响玻璃模糊本身。" />}  onChange={(v) => updateAppearance({ shadow: v })} />
 
@@ -871,7 +871,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-section-title">程序更新</div>
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
-                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.4'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.4'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.4'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
+                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.5'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.5'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.5'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
                 </div>
 
                 <div className="settings-section-title">缓存</div>
@@ -950,7 +950,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.4'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.5'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>

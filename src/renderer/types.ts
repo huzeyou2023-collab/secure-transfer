@@ -1,6 +1,8 @@
 export interface Contact {
   id: string;
   name: string;
+  /** 好友头像 dataURL（仅经加密会话同步并缓存在本地） */
+  avatar?: string;
   host: string;
   port: number;
   online: boolean;
