@@ -10,6 +10,7 @@ import './AiAssistant.css';
 interface Props {
   variant: 'full' | 'lite';
   standalone?: boolean;
+  onBackHome?: () => void;
   /** 独立窗口或未指定回调时内部自行处理设置入口 */
   onDeleteDone?: () => void;
 }
@@ -108,7 +109,7 @@ const UpgradeCard: React.FC<{ state: any }> = ({ state }) => {
   );
 };
 
-export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDeleteDone }) => {
+export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDeleteDone, onBackHome }) => {
   const api = (window as any).api;
   const [st, setSt] = useState<any>({ messages: [], busy: false, streamingContent: '', streamingReasoning: '', liveTools: [], phase: '', upgrade: null });
   const [cfg, setCfg] = useState<any>(null);
@@ -178,6 +179,7 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
   return (
     <div className={cls} data-ai-theme={dark ? 'dark' : 'light'}>
       <div className={`ai-head ${variant === 'lite' ? 'lite-head' : ''}`}>
+        {onBackHome && <button type="button" className="ai-back-home-btn glass-btn" onClick={onBackHome} title="返回主页面">‹ 返回</button>}
         <div className="ai-head-title">
           <span className={`ai-avatar ${configured ? 'on' : ''}`}><Icon name="bot" size={18} /></span>
           <div>
@@ -199,7 +201,7 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
               onClick={() => setView((v) => (v === 'settings' ? 'chat' : 'settings'))}
               title="AI 设置"
               aria-label="AI 设置"
-            ><span className="settings-gear">⚙</span></button>
+            ><span className="settings-gear"><Icon name="gear" size={16} /></span></button>
           ) : (
             <button type="button" className={`ai-hbtn ${view === 'settings' ? 'active' : ''}`} onClick={() => setView((v) => (v === 'settings' ? 'chat' : 'settings'))} title="AI 设置">
               <Icon name="gear" size={15} />

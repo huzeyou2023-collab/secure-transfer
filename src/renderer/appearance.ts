@@ -328,12 +328,13 @@ export function applyAppearance(a: Appearance): void {
   try { void (window as any).api?.setWindowOpacity?.(a.opacity); } catch { /* 忽略 */ }
   root.style.setProperty('--glass-blur', `${a.blur}px`);
   root.style.setProperty('--app-radius', `${a.radius}px`);
-  // 同心派生圆角：内层元素圆角随外层窗口圆角按同一比例收缩，避免内外圆角相互打架
+  // 窗口圆角严格等于滑块值；内层大面板小于外壳；内边距随半径增大往里收，防止角部顶穿裁切
   const r = a.radius;
   root.style.setProperty('--r-window', `${r}px`);
-  root.style.setProperty('--r-xl', `${Math.max(12, Math.round(r * 1.35))}px`);
-  root.style.setProperty('--r-card', `${Math.max(12, Math.round(r * 1.2))}px`);
-  root.style.setProperty('--r-lg', `${Math.max(12, Math.round(r * 1.25))}px`);
+  root.style.setProperty('--r-xl', `${Math.max(12, Math.round(r * 0.95))}px`);
+  root.style.setProperty('--r-card', `${Math.max(10, Math.round(r * 0.85))}px`);
+  root.style.setProperty('--r-lg', `${Math.max(10, Math.round(r * 0.85))}px`);
+  root.style.setProperty('--win-pad', '0px');
   const r1 = (v: number) => Math.round(v * 10) / 10;
   const isMacStyle = a.themeStyle === 'macos';
   const rc = isMacStyle
@@ -427,9 +428,9 @@ function drawBrandIcon(accent: string, size: number): string {
 
   // 底色：主题色渐变，整体调浅并降低底部压暗
   const grad = ctx.createLinearGradient(0, 0, 0, size);
-  grad.addColorStop(0, mixWhite(accent, 0.06));
-  grad.addColorStop(0.55, mixWhite(accent, 0.02));
-  grad.addColorStop(1, accent);
+  grad.addColorStop(0, mixWhite(accent, 0.38));
+  grad.addColorStop(0.55, mixWhite(accent, 0.20));
+  grad.addColorStop(1, mixWhite(accent, 0.08));
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
@@ -466,7 +467,7 @@ function scheduleAppIcon(accent: string): void {
   window.clearTimeout(iconTimer);
   iconTimer = window.setTimeout(() => {
     try {
-      (window as any).api?.setAppIcon?.(drawAppIcon(accent));
+      (window as any).api?.setAppIcon?.(drawAppIcon(accent), accent);
     } catch { /* 忽略 */ }
   }, 120);
 }

@@ -23,6 +23,7 @@ import { Icon, type IconName } from './Icons';
 import { AiSettingsPanel, PinSeparatorSettings } from './AiAssistant';
 import { applyHintLevel, normalizeHintLevel, type HintLevel } from '../hint-level';
 import { Hint } from './Hint';
+import { LiquidSeg } from './LiquidSeg';
 
 interface Props {
   self: { id: string; name: string; ips?: string[]; avatar?: string };
@@ -69,9 +70,10 @@ const GlassSlider: React.FC<{
   suffix?: string;
   hint?: React.ReactNode;
   snaps?: number[];
+  marks?: Array<{ value: number; label: string }>;
   recommendAt?: number;
   onChange: (v: number) => void;
-}> = ({ label, value, min, max, suffix, hint, snaps, recommendAt, onChange }) => {
+}> = ({ label, value, min, max, suffix, hint, snaps, marks, recommendAt, onChange }) => {
   const onInput = (raw: number) => {
     let v = raw;
     if (snaps?.length) {
@@ -99,6 +101,19 @@ const GlassSlider: React.FC<{
           {snaps.map((s) => (
             <i key={s} className={s === value ? 'on' : ''} style={{ left: `${((s - min) / (max - min)) * 100}%` }} />
           ))}
+        </div>
+      )}
+      {marks && marks.length > 0 && (
+        <div className="range-marks" aria-hidden="true">
+          {marks.map((mk) => {
+            const ratio = (mk.value - min) / (max - min);
+            return (
+              <span key={mk.value} className="range-mark" style={{ left: `calc(8px + (100% - 16px) * ${ratio.toFixed(4)})` }}>
+                <i className="range-mark-line" />
+                {mk.label}
+              </span>
+            );
+          })}
         </div>
       )}
       {hint && (typeof hint === 'string' ? <div className="settings-hint-inline">{hint}</div> : hint)}
@@ -196,6 +211,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [repairPct, setRepairPct] = useState<number | null>(null);
   const [repairErr, setRepairErr] = useState('');
   const apRef = useRef<Appearance>(DEFAULT_APPEARANCE);
+  const isMacHost = (window as any).api?.platform === 'darwin';
   const brandIcon = useMemo(() => drawDisplayIcon(ap.accent, 256), [ap.accent]);
   const tcSaved = useRef(100);
   const tcDeadline = useRef(0);
@@ -510,7 +526,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.7'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.8'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -573,20 +589,18 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <AppearancePreview ap={ap} />
 
                 <div className="settings-section-title">主题模式</div>
-                <div className="segmented theme-mode-seg" role="group" aria-label="主题模式">
-                  <button className={`seg-item ${ap.theme === 'light' ? 'active' : ''}`} onClick={() => pickTheme('light')}>
-                    浅色
-                  </button>
-                  <button className={`seg-item ${ap.theme === 'dark' ? 'active' : ''}`} onClick={() => pickTheme('dark')}>
-                    深色
-                  </button>
-                  <button className={`seg-item ${ap.theme === 'system' ? 'active' : ''}`} onClick={() => pickTheme('system')}>
-                    跟随系统
-                  </button>
-                  <button className={`seg-item ${ap.theme === 'time' ? 'active' : ''}`} onClick={() => pickTheme('time')}>
-                    跟随时间
-                  </button>
-                </div>
+                <LiquidSeg
+                  className="theme-mode-seg"
+                  ariaLabel="主题模式"
+                  value={ap.theme}
+                  options={[
+                    { value: 'light', label: '浅色' },
+                    { value: 'dark', label: '深色' },
+                    { value: 'system', label: '跟随系统' },
+                    { value: 'time', label: '跟随时间' },
+                  ]}
+                  onChange={(v) => pickTheme(v as Appearance['theme'])}
+                />
                 <Hint
                   brief="切换浅色、深色，或按系统/时间自动换肤。"
                   detailed="浅色为亮色玻璃界面；深色背景固定纯黑，气泡与强调控件仍跟随主题色；跟随系统读取 Windows 明暗设置；跟随时间按设定的昼夜时段切换。"
@@ -628,27 +642,28 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 )}
 
                 <div className="settings-section-title">整体主题</div>
-                <div className="segmented controls-mode-seg" role="group" aria-label="整体主题">
-                  <button className={`seg-item ${ap.themeStyle === 'windows' ? 'active' : ''}`} onClick={() => { if (ap.themeStyle !== 'windows') { setThemeTarget('windows'); setControlsConfirm(true); } }}>
-                    Windows
-                  </button>
-                  <button className={`seg-item ${ap.themeStyle === 'macos' ? 'active' : ''}`} onClick={() => { if (ap.themeStyle !== 'macos') { setThemeTarget('macos'); setControlsConfirm(true); } }}>
-                    macOS
-                  </button>
-                </div>
+                <LiquidSeg
+                  className="controls-mode-seg"
+                  ariaLabel="整体主题"
+                  value={ap.themeStyle}
+                  options={[
+                    { value: 'windows', label: 'Windows' },
+                    { value: 'macos', label: 'macOS' },
+                  ]}
+                  onChange={(v) => { const ts = v as 'windows' | 'macos'; if (ap.themeStyle !== ts) { setThemeTarget(ts); setControlsConfirm(true); } }}
+                />
                 <Hint
-                  brief="选 Windows 用原生三键加玻璃圆角，选 macOS 用模拟窗口风格。"
-                  detailed="Windows 嵌入原生右上角三键并启用玻璃圆角与窗口透明；macOS 由应用绘制左上角红绿灯、超椭圆与玻璃效果。切换后两个窗口同步重建。"
-                  full="Windows 主题嵌入原生右上角最小化/最大化/关闭按钮并配合液态玻璃与圆角外框，支持原生窗口缩放与不透明度调节；macOS 主题由应用绘制左上角红绿灯、超椭圆轮廓与液态玻璃质感。点击切换会确认后重建窗口（已打开的独立 AI 窗口同步跟随），好友与聊天记录不受影响。"
+                  brief={isMacHost ? "两种皮肤都用系统原生红绿灯、原生拖动与缩放，只换玻璃配色。" : "两种皮肤都用系统原生三键、原生拖动与吸附分屏，只换玻璃质感与配色。"}
+                  detailed={isMacHost ? "macOS 与 Windows 皮肤均调用系统原生红绿灯与窗口边框；主题切换只改变液态玻璃配色与视觉风格，确认重启后生效。" : "两种皮肤都调用系统原生最小化/最大化/关闭按钮与系统顶栏拖动吸附（macOS 皮肤在 Windows 上同样用右上角原生三键）；切换只改变玻璃风格，确认重启后两个窗口同步生效。"}
+                  full={isMacHost ? "两种整体主题在 macOS 上都使用系统原生窗口（左上角原生红绿灯、系统顶栏拖动、原生缩放与分屏），整体主题只切换液态玻璃材质与配色表现。点击切换会确认后重启应用，已打开的独立 AI 窗口同步跟随，好友与聊天记录不受影响。" : "两种整体主题在 Windows 上都使用系统原生窗口按钮（右上角最小化/最大化/关闭）、系统原生顶栏拖动（左右半屏、顶缘最大化、双击还原与系统预设分屏面板）和原生边缘缩放；普通悬浮窗口外圆角随圆角滑块由系统区域精确裁剪，贴顶或最大化时交系统圆角处理。macOS 皮肤不再自绘左上角红绿灯，只改变液态玻璃材质与配色风格。点击切换会确认后重启应用（已打开的独立 AI 窗口同步跟随），好友与聊天记录不受影响。"}
                 />
 
-                {ap.themeStyle === 'macos' && (
-                  <>
+                <>
                     <div className="settings-section-title">全屏行为</div>
                     <div className="switch-row">
                       <div>
                         <div className="switch-label">最大化时隐藏任务栏</div>
-                        <Hint as="span" className="settings-hint-inline" brief="最大化时连任务栏一起覆盖。" detailed="开启后点击最大化会铺满整个屏幕（覆盖任务栏），点击还原恢复正常窗口。" full="仅在使用 macOS 风格窗口时生效：开启后点最大化覆盖整个屏幕与任务栏，适合沉浸使用；点击左上角绿色键还原即可恢复普通窗口大小，系统窗口控制逻辑不变。" />
+                        <Hint as="span" className="settings-hint-inline" brief="最大化时连任务栏一起覆盖。" detailed="开启后点击最大化会铺满整个屏幕（覆盖任务栏），按 Esc 键还原为普通窗口。" full="开启后点击右上角最大化按钮会进入系统原生全屏并覆盖任务栏，适合沉浸使用；按 Esc 或 F11 即可退出全屏并恢复原来的窗口大小与位置。" />
                       </div>
                       <button
                         className={`switch ${ap.hideTaskbarOnMax ? 'on' : ''}`}
@@ -659,8 +674,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                         <span className="switch-knob" />
                       </button>
                     </div>
-                  </>
-                )}
+                </>
 
                 <div className="settings-section-title">背景颜色 · 马卡龙预设</div>
                 <div className="bg-grid">
@@ -718,34 +732,30 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 </div>
 
                 <div className="settings-section-title">Liquid Glass 与圆角</div>
-                <GlassSlider label="窗口圆角" value={Math.round(ap.radius)} min={8} max={48} suffix="px" snaps={[20]} recommendAt={20} hint={<Hint className="settings-hint-inline" brief="20px 为大圆角基准，分段与开关始终圆润。" detailed="macOS 模式普通按钮更圆、Windows 略方，二者都随滑块连续变化；分段选项、开关与图标钮保持圆形或胶囊。" full="圆角单位采用 CSS px，由系统按屏幕像素密度自动换算，高分屏与低分屏比例一致（滑块 20px 处吸附并带参数标注）。窗口、面板与文字功能按钮/输入框随滑块连续变大：macOS 模式默认 20px 即为大圆角、高档位呈满胶囊，Windows 模式同档位稍方一些但仍圆润跟随。分段选择器、开关轨道旋钮与工具图标钮在任何圆角档位下都保持胶囊或正圆。" />} onChange={(v) => updateAppearance({ radius: v })} />
+                <GlassSlider label="窗口圆角" value={Math.round(ap.radius)} min={8} max={48} suffix="px" marks={[{ value: 20, label: '20PX（推荐）' }]} hint={<Hint className="settings-hint-inline" brief="20px 刻度处标有推荐标记，圆角随时跟随。" detailed="20px 位置只作推荐标记不强制吸附，可停在 19 或 21 等任意值；圆角越大内容越向内收。" full="圆角单位采用 CSS px，由系统按屏幕像素密度自动换算，高分屏与低分屏比例一致。20px 刻度处标有「20PX（推荐）」作参数参考，不设置吸附，微调 19px、21px 均可精确停留。窗口圆角严格等于滑块数值，圆角调大时内部面板与顶栏随之内缩避让、不被圆角裁切；最大化时恢复直角铺满。" />} onChange={(v) => updateAppearance({ radius: v })} />
                 <GlassSlider label="Liquid Glass 强度" value={Math.round(ap.blur)} min={0} max={60} suffix="px" hint={<Hint className="settings-hint-inline" brief="调玻璃背后的模糊程度。" detailed="数值越大，玻璃面板与按键背后的背景越模糊，玻璃质感越强。" full="控制玻璃面板、按键和弹层背景模糊半径（backdrop blur）：数值越大背后景物越柔化、越像磨砂玻璃；设为 0 则为无模糊的半透着色。数值过高在低端核显上可能略增合成开销。" />}  onChange={(v) => updateAppearance({ blur: v })} />
                 <GlassSlider label="窗口不透明度" value={Math.round(ap.opacity * 100)} min={20} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调整个窗口的透明程度。" detailed="控制整个窗口的不透明度，调低能隐约看到桌面；恢复到 100% 即完全不透明。" full="作用于整个 Electron 窗口的合成不透明度：低于 100% 时后方桌面或其它软件窗口会整体透出（最低 20%）；此设置不同于背景浓度，调高背景浓度不会让窗口整体变透明。恢复 100% 即可回到完全不透明状态。" />}  onChange={(v) => updateAppearance({ opacity: v / 100 })} />
                 <GlassSlider label="玻璃高光" value={Math.round(ap.specular)} min={0} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调玻璃表面反光的强弱。" detailed="控制玻璃面板与按键顶部的镜面高光和边缘反光，数值越高越像真实玻璃。" full="调整玻璃面板、按键内边缘 1px 高光与表面渐变反光强度：数值越高边缘越晶莹、立体高光越明显；数值为 0 时去除镜面高光，只保留半透着色与模糊。" />}  onChange={(v) => updateAppearance({ specular: v })} />
                 <GlassSlider label="悬浮投影" value={Math.round(ap.shadow)} min={0} max={100} suffix="%" hint={<Hint className="settings-hint-inline" brief="调面板与弹层阴影的深浅。" detailed="数值越高，卡片、面板和弹窗外的阴影越明显，悬浮层次感越强。" full="控制设置卡片、侧栏面板与下拉弹层外阴影的不透明度：数值越高阴影越浓、层次更立体；设为 0 时几乎去除外阴影，界面更扁平干净，不影响玻璃模糊本身。" />}  onChange={(v) => updateAppearance({ shadow: v })} />
 
                 <div className="settings-section-title">界面功能提示详细程度</div>
-                <div className="seg-row hint-level-seg" role="radiogroup" aria-label="界面功能提示详细程度">
-                  {([
-                    { v: 'off', label: '关闭' },
-                    { v: 'brief', label: '精简' },
-                    { v: 'detailed', label: '详细' },
-                    { v: 'full', label: '完整' },
-                  ] as Array<{ v: HintLevel; label: string }>).map((o) => (
-                    <button
-                      key={o.v}
-                      type="button"
-                      role="radio"
-                      aria-checked={hintLevel === o.v}
-                      className={`seg-item glass-btn${hintLevel === o.v ? ' active' : ''}`}
-                      onClick={() => {
-                        setHintLevel(o.v);
-                        applyHintLevel(o.v);
-                        void (window as any).api.setSettings({ hintLevel: o.v });
-                      }}
-                    >{o.label}</button>
-                  ))}
-                </div>
+                <LiquidSeg
+                  className="hint-level-seg"
+                  ariaLabel="界面功能提示详细程度"
+                  value={hintLevel}
+                  options={[
+                    { value: 'off', label: '关闭' },
+                    { value: 'brief', label: '精简' },
+                    { value: 'detailed', label: '详细' },
+                    { value: 'full', label: '完整' },
+                  ]}
+                  onChange={(v) => {
+                    const lv = v as HintLevel;
+                    setHintLevel(lv);
+                    applyHintLevel(lv);
+                    void (window as any).api.setSettings({ hintLevel: lv });
+                  }}
+                />
 <Hint
                   brief="四档调整说明长短；关闭后不显示功能说明。"
                   detailed="精简是一句话速览，详细讲清每项功能怎么用；所有档位文字都完整显示，不做单行截断。"
@@ -764,17 +774,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             {tab === 'encryption' && (
               <>
                 <div className="settings-section-title">加密强度</div>
-                <div className="segmented strength-seg" role="group" aria-label="加密强度">
-                  {ENCRYPTION_STRENGTHS.map((v) => (
-                    <button
-                      key={v}
-                      className={`seg-item ${encStrength === v ? 'active' : ''}`}
-                      onClick={() => requestStrength(v)}
-                    >
-                      {v} 位{v === DEFAULT_ENCRYPTION_STRENGTH ? ' · 推荐' : ''}
-                    </button>
-                  ))}
-                </div>
+                <LiquidSeg
+                  className="strength-seg"
+                  ariaLabel="加密强度"
+                  value={encStrength}
+                  options={ENCRYPTION_STRENGTHS.map((v) => ({ value: v, label: `${v} 位${v === DEFAULT_ENCRYPTION_STRENGTH ? ' · 推荐' : ''}` }))}
+                  onChange={(v) => requestStrength(v as EncryptionStrength)}
+                />
                 <Hint
                   brief={<>当前 {encStrength} 位。连接时以被连接方配置为准。</>}
                   detailed={<>当前：{strengthDetail(encStrength)}。连接时以被连接方配置为准，强度不一致会自动协商，修改在下次重连时生效。</>}
@@ -824,20 +830,15 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             {tab === 'runtime' && (
               <>
                 <div className="settings-section-title">发送与换行</div>
-                <div className="segmented" role="group" aria-label="回车键行为">
-                  <button
-                    className={`seg-item ${sendKey === 'enter' ? 'active' : ''}`}
-                    onClick={() => changeSendKey('enter')}
-                  >
-                    Enter 发送
-                  </button>
-                  <button
-                    className={`seg-item ${sendKey === 'shift-enter' ? 'active' : ''}`}
-                    onClick={() => changeSendKey('shift-enter')}
-                  >
-                    Shift+Enter 发送
-                  </button>
-                </div>
+                <LiquidSeg
+                  ariaLabel="回车键行为"
+                  value={sendKey}
+                  options={[
+                    { value: 'enter', label: 'Enter 发送' },
+                    { value: 'shift-enter', label: 'Shift+Enter 发送' },
+                  ]}
+                  onChange={(v) => changeSendKey(v as typeof sendKey)}
+                />
                 <Hint className="settings-hint" brief={<>当前{sendKey === 'enter' ? 'Enter 发送，Shift+Enter 换行' : 'Shift+Enter 发送，Enter 换行'}；Ctrl+Enter 始终发送。</>} detailed="选 Enter 发送时回车直接发出、Shift+Enter 换行；选 Shift+Enter 发送则相反。Ctrl+Enter 始终发送，中文输入法组词按回车只上屏不误发。" full={<>决定聊天输入框的发送快捷键：当前为「{sendKey === 'enter' ? 'Enter 发送，Shift+Enter 换行' : 'Shift+Enter 发送，Enter 换行'}」。无论选哪种，Ctrl+Enter 都可随时直接发送；中文输入法处于候选词组词状态时按 Enter 只会确认选词上屏，不会误把半句话发出去。</>} />
 
                 <div className="settings-section-title">启动与驻留</div>
@@ -871,7 +872,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-section-title">程序更新</div>
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
-                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.7'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.7'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.7'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
+                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.8'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.8'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.8'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
                 </div>
 
                 <div className="settings-section-title">缓存</div>
@@ -950,7 +951,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.7'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.8'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
@@ -1011,11 +1012,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
       />
       <ConfirmDialog
         open={controlsConfirm}
-        title={themeTarget === 'windows' ? '切换为 Windows 原生主题？' : '切换为 macOS 模拟主题？'}
+        title={themeTarget === 'windows' ? '切换为 Windows 原生主题？' : '切换为 macOS 玻璃主题？'}
         description={
           themeTarget === 'windows'
             ? '将启用系统 Mica 材质、原生窗口按钮、圆角和缩放行为。需要重启应用生效，重启后窗口位置与数据保持不变。'
-            : '将使用应用代码模拟的红绿灯、超椭圆和玻璃效果。需要重启应用生效，重启后窗口位置与数据保持不变。'
+            : '将切换为 macOS 风格液态玻璃配色，窗口按钮、顶栏拖动与缩放仍使用系统原生窗口能力。需要重启应用生效，重启后窗口位置与数据保持不变。'
         }
         confirmText="立即重启"
         cancelText="稍后重启"

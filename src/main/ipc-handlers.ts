@@ -102,7 +102,13 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
     }
   });
 
-  ipcMain.handle('set-settings', (_e, s: any) => publicSettings(settingsApi.setSettings(stripEncryptionFields(s))));
+  ipcMain.handle('set-settings', (e, s: any) => {
+    const pub = publicSettings(settingsApi.setSettings(stripEncryptionFields(s)));
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send('settings:changed', pub);
+    }
+    return pub;
+  });
 
   ipcMain.handle('get-login-item', () => {
     try {

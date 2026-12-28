@@ -51,7 +51,7 @@ const ContactRow: React.FC<{
       </div>
       <div className="contact-info">
         <div className="contact-name">
-          {pinned && <span className="pin-mini" title="已置顶">📌</span>}
+          {pinned && <span className="pin-mini" title="已置顶"><Icon name="pushpin" size={11} /></span>}
           {remark || c.name}
           {isAi && <span className="lan-tag ai-tag">AI</span>}
           {lan && <span className="lan-tag">局域网</span>}
@@ -98,30 +98,12 @@ const MaxGlyph: React.FC<{ restored?: boolean; size?: number; className?: string
   </svg>
 );
 
-/** macOS 红绿灯符号（悬停显示）：叉 / 横线用黑色描边，最大化用黑色双三角，均不随深色主题变色 */
-const LightGlyph: React.FC<{ kind: 'close' | 'min' | 'max'; restored?: boolean }> = ({ kind, restored }) => {
-  if (kind === 'close') {
-    return (
-      <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
-        <path d="M3.3 3.3l5.4 5.4M8.7 3.3L3.3 8.7" stroke="#1b1b1b" strokeWidth="1.35" strokeLinecap="round" fill="none" />
-      </svg>
-    );
-  }
-  if (kind === 'min') {
-    return (
-      <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
-        <path d="M2.7 6h6.6" stroke="#1b1b1b" strokeWidth="1.5" strokeLinecap="round" fill="none" />
-      </svg>
-    );
-  }
-  return <MaxGlyph restored={restored} className="light-glyph" />;
-};
-
 const IS_AI_STANDALONE = typeof window !== 'undefined' && window.location.hash.replace(/^#/, '') === 'ai';
 
 export default function App() {
   const { contacts, self, refreshSelf } = useContacts();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const isAiSelected = selectedId === AI_FRIEND_ID;
   const { messages, sendText } = useChat(isAiSelected ? null : selectedId);
   const [aiCfg, setAiCfg] = useState<any>(null);
@@ -195,6 +177,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const doc = document.documentElement;
+    doc.dataset.nativeChrome = '1';
+    if ((window as any).api?.platform === 'win32') doc.dataset.nativeOverlay = '1';
+    window.api.setTitlebarTheme?.((document.documentElement.dataset.theme as 'light' | 'dark') || 'light');
     window.api.onWindowState?.(setMaximized);
     (window.api as any).onWindowTop?.(setAlwaysOnTop);
     const syncState = () => {
@@ -245,12 +231,20 @@ export default function App() {
       setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
       setShowIntro(!IS_AI_STANDALONE && !r.settings?.onboardingDone);
     }).finally(() => { document.documentElement.dataset.boot = '1'; });
+    const offSet = api.onSettingsChanged?.((s: any) => {
+      if (!s || !s.appearance) return;
+      const appearance = normalizeAppearance(s.appearance);
+      applyAppearance(appearance);
+      setAccent(appearance.accent);
+      setWinControls(appearance.windowControls);
+      setSendKey(s.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
+    });
     const loadNet = () => {
       api.getNetworkInfo().then((n: NetworkInfo) => setNet(n)).catch(() => { /* 忽略 */ });
     };
     loadNet();
     const timer = setInterval(loadNet, 60_000);
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); offSet && offSet(); };
   }, []);
 
   // 环境光采样（桌面背景色 / 亮度 / 光照传感器）→ 物理光影
@@ -359,13 +353,15 @@ export default function App() {
 
   /** 选中联系人：未通过好友申请的局域网设备不进聊天界面，先弹「发送好友申请」提示 */
   const pickContact = (c: Contact) => {
-    if (c.id === AI_FRIEND_ID) { setSelectedId(AI_FRIEND_ID); return; }
-    if (c.friend === false) {
+    if (c.id !== AI_FRIEND_ID && c.friend === false) {
       setReqSent(false);
       setReqTarget(c);
       return;
     }
+    if (chatOpen && selectedId === c.id) { setChatOpen(false); return; }
+    if (!chatOpen && selectedId === c.id) { setChatOpen(true); return; }
     setSelectedId(c.id);
+    setChatOpen(false);
   };
 
   const sendFile = async (filePath: string, opts?: { kind?: 'voice'; secs?: number }): Promise<boolean> => {
@@ -374,106 +370,21 @@ export default function App() {
     return !!r?.success;
   };
 
-  const onToggleMaximize = async () => {
-    try {
-      const r: any = await window.api.windowAction('maximize');
-      if (r && typeof r.maximized === 'boolean') setMaximized(r.maximized);
-    } catch { /* 忽略 */ }
-  };
-
-  const rzActiveRef = useRef(false);
-  const rzLastPtrTsRef = useRef(0);
-  const rzRafRef = useRef<number | null>(null);
-  const rzPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const scheduleRzMove = (x: number, y: number) => {
-    rzPosRef.current = { x, y };
-    if (rzRafRef.current != null) return;
-    rzRafRef.current = window.requestAnimationFrame(() => {
-      rzRafRef.current = null;
-      if (rzActiveRef.current) Promise.resolve((window.api as any).windowResizeMove?.(rzPosRef.current)).catch(() => {});
-    });
-  };
-  const endRz = () => {
-    if (!rzActiveRef.current) return;
-    rzActiveRef.current = false;
-    if (rzRafRef.current != null) { window.cancelAnimationFrame(rzRafRef.current); rzRafRef.current = null; }
-    Promise.resolve((window.api as any).windowResizeEnd?.()).catch(() => {});
-  };
-  useEffect(() => { if (maximized) endRz(); }, [maximized]);
-  useEffect(() => {
-    const end = () => endRz();
-    window.addEventListener('blur', end);
-    return () => window.removeEventListener('blur', end);
-  }, []);
-
-  const resizeZones = winControls === 'mac' && !isNativeMac && !maximized ? (
-    <>
-      {(['nw', 'n', 'ne', 'e', 's', 'se', 'sw', 'w'] as const).map((edge) => (
-        <div
-          key={edge}
-          className={`resize-zone ${edge}`}
-          onPointerDown={(e) => {
-            if (e.button !== 0 || maximized) return;
-            e.preventDefault();
-            const el = e.currentTarget;
-            try { el.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
-            rzActiveRef.current = true;
-            rzLastPtrTsRef.current = Date.now();
-            Promise.resolve((window.api as any).windowResizeStart?.({ edge, x: e.screenX, y: e.screenY })).then((r: any) => {
-              if (r && r.success === false) endRz();
-            }).catch(() => {});
-          }}
-          onPointerMove={(e) => { if (rzActiveRef.current) scheduleRzMove(e.screenX, e.screenY); }}
-          onPointerUp={endRz}
-          onPointerCancel={endRz}
-          onLostPointerCapture={endRz}
-          onMouseDown={(e) => {
-            if (e.button !== 0 || maximized || rzActiveRef.current || Date.now() - rzLastPtrTsRef.current < 150) return;
-            e.preventDefault();
-            rzActiveRef.current = true;
-            Promise.resolve((window.api as any).windowResizeStart?.({ edge, x: e.screenX, y: e.screenY })).then((r: any) => {
-              if (r && r.success === false) endRz();
-            }).catch(() => {});
-          }}
-          onMouseMove={(e) => { if (rzActiveRef.current && Date.now() - rzLastPtrTsRef.current >= 150) scheduleRzMove(e.screenX, e.screenY); }}
-          onMouseUp={endRz}
-        />
-      ))}
-    </>
-  ) : null;
-
-  const trafficLights = winControls === 'mac' && !isNativeMac ? (
-    <div className="traffic">
-      <button className="light close" title="关闭" aria-label="关闭" onClick={() => window.api.windowAction('close')}>
-        <LightGlyph kind="close" />
-      </button>
-      <button className="light min" title="最小化" aria-label="最小化" onClick={() => window.api.windowAction('minimize')}>
-        <LightGlyph kind="min" />
-      </button>
-      <button className="light max" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'} onClick={() => { void onToggleMaximize(); }}>
-        <LightGlyph kind="max" restored={maximized} />
-      </button>
-    </div>
-  ) : null;
-
   if (IS_AI_STANDALONE) {
+    const aiSideTools = (
+      <div className="win-tools ai-standalone-tools">
+        <button className={`pin-btn glass-btn ${alwaysOnTop ? 'active' : ''}`} onClick={toggleAlwaysOnTop} title={alwaysOnTop ? '取消置顶' : '窗口置顶'} aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}><Icon name="pushpin" size={16} /></button>
+        <div className={`window-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
+          <span className="dot" />{networkOnline ? '在线' : '离线'}
+        </div>
+      </div>
+    );
     return (
       <div className={`app-root ai-standalone-shell ${maximized ? 'maximized' : ''}`}>
-        {resizeZones}
         <div className={`window-bar ai-standalone-bar ${winControls === 'win' ? 'win-controls' : ''} ${isNativeMac ? 'mac-native' : ''}`}>
-          {trafficLights}
-          {winControls === 'win' && (
-            <div className="win-tools">
-              <div className={`window-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
-                <span className="dot" />{networkOnline ? '在线' : '离线'}
-              </div>
-              <button className={`pin-btn glass-btn ${alwaysOnTop ? 'active' : ''}`} onClick={toggleAlwaysOnTop} title={alwaysOnTop ? '取消置顶' : '窗口置顶'} aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}>📌</button>
-            </div>
-          )}
+          {winControls === 'win' && aiSideTools}
           <div className="window-title">AI 助手</div>
-          {winControls === 'mac' && (
-            <button className={`pin-btn glass-btn ${alwaysOnTop ? 'active' : ''}`} onClick={toggleAlwaysOnTop} title={alwaysOnTop ? '取消置顶' : '窗口置顶'} aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}>📌</button>
-          )}
+          {winControls === 'mac' && aiSideTools}
         </div>
         <div className="ai-standalone-body">
           <AiChatPane variant="full" standalone onDeleteDone={() => { try { window.close(); } catch { /* 忽略 */ } }} />
@@ -484,24 +395,10 @@ export default function App() {
 
   return (
     <div className={`app-root ${maximized ? 'maximized' : ''} ${showIntro ? 'intro-open' : ''}`}>
-      {resizeZones}
       <div className={`window-bar ${winControls === 'win' ? 'win-controls' : ''} ${isNativeMac ? 'mac-native' : ''}`}>
-        {winControls === 'mac' && !isNativeMac && (
-          <div className="traffic">
-            <button className="light close" title="关闭" aria-label="关闭" onClick={() => window.api.windowAction('close')}>
-              <LightGlyph kind="close" />
-            </button>
-            <button className="light min" title="最小化" aria-label="最小化" onClick={() => window.api.windowAction('minimize')}>
-              <LightGlyph kind="min" />
-            </button>
-            <button className="light max" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'} onClick={() => { void onToggleMaximize(); }}>
-              <LightGlyph kind="max" restored={maximized} />
-            </button>
-          </div>
-        )}
         {winControls === 'win' && (
           <div className="win-tools">
-            <button className="settings-btn glass-btn" onClick={() => setShowSettings(true)} title="设置"><span className="settings-gear">⚙</span></button>
+            <button className="settings-btn glass-btn" onClick={() => setShowSettings(true)} title="设置"><span className="settings-gear"><Icon name="gear" size={17} /></span></button>
             <div className={`window-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
               <span className="dot" />{networkOnline ? '在线' : '离线'}
             </div>
@@ -519,7 +416,7 @@ export default function App() {
               onClick={toggleAlwaysOnTop}
               title={alwaysOnTop ? '取消置顶' : '窗口置顶'}
               aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}
-            >📌</button>
+            ><Icon name="pushpin" size={16} /></button>
           </div>
         )}
         <div className="window-title">安全传输</div>
@@ -530,7 +427,7 @@ export default function App() {
               onClick={toggleAlwaysOnTop}
               title={alwaysOnTop ? '取消置顶' : '窗口置顶'}
               aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}
-            >📌</button>
+            ><Icon name="pushpin" size={16} /></button>
             <button
               className={`transfer-btn glass-btn ${transferCenterOpen ? 'active' : ''}`}
               onClick={() => setTransferCenterOpen((v) => !v)}
@@ -543,7 +440,7 @@ export default function App() {
             <div className={`window-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
               <span className="dot" />{networkOnline ? '在线' : '离线'}
             </div>
-            <button className="settings-btn glass-btn" onClick={() => setShowSettings(true)} title="设置"><span className="settings-gear">⚙</span></button>
+            <button className="settings-btn glass-btn" onClick={() => setShowSettings(true)} title="设置"><span className="settings-gear"><Icon name="gear" size={17} /></span></button>
           </>
         )}
       </div>
@@ -636,11 +533,11 @@ export default function App() {
                 {search && <button className="search-clear" onClick={() => setSearch('')} title="清空">×</button>}
               </div>
               <button
-                className={`side-pin-btn ${sepPopOpen ? 'on' : ''}`}
+                className={`side-pin-btn side-more-btn glass-btn ${sepPopOpen ? 'on' : ''}`}
                 onClick={() => setSepPopOpen((v) => !v)}
                 title="置顶分隔样式设置"
               >
-                <Icon name="pin" size={14} />
+                <Icon name="more" size={17} />
               </button>
             </div>
             {sepPopOpen && (
@@ -736,7 +633,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.7'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.8'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -744,9 +641,9 @@ export default function App() {
         </div>
 
         <div className="main-pane glass-panel">
-          {isAiSelected ? (
-            <AiChatPane variant="full" onDeleteDone={() => { setSelectedId(null); }} />
-          ) : selected ? (
+          {chatOpen && isAiSelected ? (
+            <AiChatPane variant="full" onBackHome={() => setChatOpen(false)} onDeleteDone={() => { setSelectedId(null); setChatOpen(false); }} />
+          ) : chatOpen && selected ? (
             <ChatView
               key={selected.id}
               contact={selected}
@@ -755,11 +652,31 @@ export default function App() {
               transfers={transfers}
               sendKeyMode={sendKey}
               myStrength={myStrength}
-              onBack={() => setSelectedId(null)}
+              onBack={() => setChatOpen(false)}
               onSend={(t) => sendText(selected.id, t)}
               onFile={sendFile}
               onConnect={(id) => (window.api as any).connectPeer(id)}
             />
+          ) : selected ? (
+            <div className="contact-home-view" data-home-for={selected.id}>
+              <div className="contact-home-card">
+                <div
+                  className={`avatar ch-home-avatar ${isAiSelected ? 'ai-row-avatar' : ''}`}
+                  style={!isAiSelected && selected.avatar
+                    ? { backgroundImage: `url("${selected.avatar}"), ${getAvatarGradient(selected.name)}`, backgroundSize: 'cover', backgroundPosition: 'center' }
+                    : { background: isAiSelected ? 'color-mix(in srgb, var(--accent) 16%, transparent)' : getAvatarGradient(selected.name), color: isAiSelected ? 'var(--accent)' : '#fff' }}
+                >
+                  {isAiSelected ? <Icon name="bot" size={30} /> : (selected.avatar ? null : getInitials(selected.name))}
+                </div>
+                <div className="ch-home-name">{contactMeta.items[selected.id]?.remark || selected.name}</div>
+                <div className="ch-home-sub">{isAiSelected ? 'AI 助手' : (selected.online ? '在线' : '离线')}{selected.host ? ` · ${selected.host}` : ''}</div>
+                <div className="ch-home-actions">
+                  <button type="button" className="btn btn-primary ch-home-enter" onClick={() => setChatOpen(true)}>进入聊天</button>
+                  {isAiSelected && <button type="button" className="btn glass-btn ch-home-open-ai" onClick={() => { void (window.api as any).ai?.openWindow?.(); }}>独立窗口打开</button>}
+                </div>
+                <div className="ch-home-tip">再点击一次左侧该好友即可进入聊天</div>
+              </div>
+            </div>
           ) : (
             <div className="empty-pane">
               <img className="empty-brand" src={brandIcon} alt="" draggable={false} />
@@ -798,6 +715,7 @@ export default function App() {
             } else {
               setReqTarget(null);
               setSelectedId(reqTarget.id);
+              setChatOpen(true);
             }
           } else {
             alert(r?.error || '连接失败，对方可能不在线');
@@ -832,7 +750,7 @@ export default function App() {
         onCancel={() => setAiDelOpen(false)}
         onConfirm={() => {
           void (window as any).api.ai.removeAi().then(() => {
-            if (selectedId === AI_FRIEND_ID) setSelectedId(null);
+            if (selectedId === AI_FRIEND_ID) { setSelectedId(null); setChatOpen(false); }
             setAiDelOpen(false);
           });
         }}
@@ -847,7 +765,7 @@ export default function App() {
         onConfirm={() => {
           if (removeTarget) {
             window.api.removeFriend(removeTarget.id);
-            if (selectedId === removeTarget.id) setSelectedId(null);
+            if (selectedId === removeTarget.id) { setSelectedId(null); setChatOpen(false); }
           }
           setRemoveTarget(null);
         }}

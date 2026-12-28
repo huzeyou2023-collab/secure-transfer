@@ -1,0 +1,581 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   v7.1.0.8 收口：圆角精确跟随与内缩、灰条根除、液态玻璃分段、胶囊与正圆、独立 AI 适配
+   说明：本文件在 main.tsx 中最后引入，并用足够优先级覆盖早期 !important 规则。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* 1. 圆角严格等于滑块 px，圆角越大内边距越大（往里收）；最大化时内边距与圆角归 0 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) #root,html[data-theme-style='windows']:not(#st7108a):not(#st7108b):not(#st7108c) #root{ padding: var(--win-pad); }
+body:has(.app-root.maximized) #root { padding: 0 !important; }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .app-root,html[data-theme-style='windows']:not(#st7108a):not(#st7108b):not(#st7108c) .app-root:not(.maximized),html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .app-root:not(.maximized){
+  border-radius: var(--app-radius) !important;
+  corner-shape: superellipse(2.5) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .app-root.maximized,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .app-root.ai-standalone-shell.maximized{
+  border-radius: 0 !important;
+  corner-shape: round !important;
+}
+
+/* 2. 灰条根除：侧栏列表不横向滚动，全局不画横向滚动条滑块 */
+.settings-nav-list { overflow-x: hidden !important; scrollbar-width: thin; }
+::-webkit-scrollbar:horizontal { height: 0 !important; display: none !important; }
+.settings-nav, .settings-panel, .settings-content { overflow-x: hidden; }/* 3. 预设主题色恒正圆、关闭按钮恒正圆 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .accent-chip,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .accent-grid .accent-chip{
+  border-radius: 50% !important;
+  corner-shape: round !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-close,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-close,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .transfer-center-x{
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}/* 按钮伪元素圆角继承本体，杜绝「外方内圆」 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) button::before,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) button::after,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-btn::before,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-btn::after,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn::before,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn::after{
+  border-radius: inherit;
+}/* 4. 顶栏按钮：macOS 图标钮正圆、在线状态胶囊；设置齿轮 hover 向左（逆时针）转 */
+html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .pin-btn,html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .transfer-btn,html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .settings-btn,html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-head-btns .settings-btn,html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-head-btns .ai-hbtn.icon-only{
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  flex: 0 0 32px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .window-status{
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  padding: 3px 9px !important;
+  height: 24px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  font-size: 11px !important;
+  white-space: nowrap !important;
+}html[data-theme-style='windows']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .pin-btn,html[data-theme-style='windows']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .transfer-btn,html[data-theme-style='windows']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .settings-btn{
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  border-radius: var(--r-ctrl) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-gear{
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 0 !important;
+  transition: transform 0.36s cubic-bezier(0.2, 1.3, 0.4, 1) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-btn:hover .settings-gear,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn:hover .settings-gear,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn.active .settings-gear{
+  transform: rotate(-60deg) scale(1.1) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-btn:active .settings-gear,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn:active .settings-gear{
+  transform: rotate(-60deg) scale(1.02) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .pin-btn{
+  filter: none !important;
+  opacity: 1 !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .pin-btn .lucide,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .pin-btn svg{ display: block; }/* 5. 搜索旁三点按钮（Liquid Glass 圆钮）+ 搜索框 focus 主题色框 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .side-search-box{
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .side-search-box:focus-within{
+  border-color: var(--accent) !important;
+  background-color: rgba(var(--w-rgb), 0.94) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 4px 12px -6px rgba(var(--accent-rgb, 0, 122, 255), 0.3) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .side-pin-btn,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .side-more-btn{
+  width: 34px !important;
+  height: 34px !important;
+  flex: 0 0 34px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: radial-gradient(80% 48% at 50% 0%, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 100%), linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(240, 245, 255, 0.58)) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 4px 12px -6px rgba(20, 30, 70, 0.3) !important;
+  color: var(--text) !important;
+}html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .side-pin-btn,html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .side-more-btn{
+  background: radial-gradient(80% 48% at 50% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 100%), linear-gradient(180deg, rgba(70, 76, 100, 0.78), rgba(48, 53, 72, 0.74)) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  color: #f2f5ff !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .side-search-box:focus-within,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card.focused,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card:focus-within{
+  border-color: var(--accent) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card.focused,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card:focus-within{
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 8px 22px -10px rgba(var(--accent-rgb, 0, 122, 255), 0.32) !important;
+}/* 6. 添加好友、申请列表、连接、聊天文件等胶囊（圆润不夸张） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-add,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-requests,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .add-row .btn,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .connect-btn,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-files-btn{
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  white-space: nowrap !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-add,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-requests{ padding: 7px 12px !important; min-height: 34px !important; justify-content: center; }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .connect-btn,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-files-btn{
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 13px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}/* 7. 输入框「＋」与右侧展开键同尺寸 36×36 正圆（以左边加号为标准） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card .chat-plus,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card.compact .chat-expand,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card .chat-expand,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-expand{
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-expand{
+  background: radial-gradient(72% 44% at 50% 0%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 100%), linear-gradient(180deg, rgba(var(--w-rgb), 0.92), rgba(var(--w-rgb), 0.62)) !important;
+  border: 1px solid rgba(var(--w-rgb), 0.85) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 10px -5px rgba(20, 30, 70, 0.25) !important;
+}html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .chat-expand{
+  background: linear-gradient(180deg, rgba(84, 92, 118, 0.88), rgba(52, 58, 78, 0.84)) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f4f6ff !important;
+}
+
+/* 8. 普通开关统一胶囊 + 玻璃质感（.switch / .mod-switch / checkbox 开关） */
+@supports (corner-shape: superellipse(1.2)) {html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input),html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']{
+    corner-shape: superellipse(1.2) !important;
+  }
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input),html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']{
+  border-radius: 999px !important;
+  -webkit-backdrop-filter: blur(12px) saturate(170%) !important;
+  backdrop-filter: blur(12px) saturate(170%) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
+  transition: background 0.24s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch:not(.on),html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch:not(.on){
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(208, 216, 232, 0.46)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.62) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.on,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch.on,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:checked,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']:checked{
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #ffffff), color-mix(in srgb, var(--accent) 74%, #ffffff)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 10px -4px rgba(var(--accent-rgb, 0, 122, 255), 0.4) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-knob,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch-knob,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input)::after,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']::after{
+  border-radius: 50% !important;
+  corner-shape: round !important;
+}/* 9. 弹窗按钮（含「稍后重启」）胶囊且内外圆角一致 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .confirm-modal .modal-actions .btn,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .modal-actions .btn{
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+}/* 10. AI 发送键恢复 7100 原版样式（99px 胶囊、88%->68% 混白主题色渐变、禁用态 7100 浅底灰边）与己方浅主题色气泡 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .send-btn {
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  padding: 0 20px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .send-btn:not(:disabled) {
+  background: radial-gradient(circle at 32% 22%, rgba(var(--w-rgb), 0.32), transparent 48%), linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, var(--w-solid, #ffffff)), color-mix(in srgb, var(--accent) 68%, var(--w-solid, #ffffff))) !important;
+  border-color: rgba(var(--w-rgb), 0.36) !important;
+  border-style: solid !important;
+  color: var(--on-accent, #fff) !important;
+  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--accent) 55%, transparent), inset 0 1px 0 rgba(var(--w-rgb), 0.45) !important;
+  opacity: 1 !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .send-btn:not(:disabled):hover {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 94%, var(--w-solid, #ffffff)), color-mix(in srgb, var(--accent) 74%, var(--w-solid, #ffffff))) !important;
+  color: var(--on-accent, #fff) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .send-btn:disabled,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .send-btn:disabled:hover,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .send-btn:disabled:active {
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  color: color-mix(in srgb, var(--text-3, #8a92a8) 84%, #fff) !important;
+  background: radial-gradient(circle at 32% 22%, rgba(var(--w-rgb), 0.55), transparent 55%), linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, rgba(var(--w-rgb), 0.82)), color-mix(in srgb, var(--accent) 11%, rgba(var(--w-rgb), 0.62))) !important;
+  border: 1.5px solid rgba(128, 134, 150, 0.48) !important;
+  box-shadow: inset 0 0 0 1px rgba(128, 134, 150, 0.12) !important;
+  transform: none !important;
+  filter: none !important;
+  cursor: not-allowed !important;
+  opacity: 1 !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .send-btn:disabled::after,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .send-btn:disabled:hover::after,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .send-btn:disabled:active::after {
+  background: rgba(var(--w-rgb), 0) !important;
+  opacity: 0 !important;
+}
+/* AI 己方消息气泡：与主聊天己方气泡一致的浅主题色气泡，圆角随设置派生 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-bubble.mine{
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 22%, var(--w-solid, #ffffff)), color-mix(in srgb, var(--accent) 15%, var(--w-solid, #ffffff))) !important;
+  color: var(--text, #1d1d1f) !important;
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent) !important;
+}html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-bubble.mine{
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 36%, #15171c), color-mix(in srgb, var(--accent) 26%, #15171c)) !important;
+  color: rgba(238, 243, 253, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-bubble .ai-meta{ color: inherit; opacity: 0.62; }/* 返回主页面按钮（完整版嵌入 AI 聊天） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-back-home-btn{
+  flex: 0 0 auto !important;
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  padding: 5px 12px !important;
+  font-size: 12px !important;
+  white-space: nowrap !important;
+}html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-head .ai-head-title{ min-width: 0; flex: 1 1 auto; overflow: hidden; }html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-head .ai-head-btns{ flex: 0 0 auto; margin-left: auto; }
+.ai-root.lite .ai-back-home-btn { border-radius: 0; margin-right: 4px; flex: 0 0 auto; }/* 11. 独立 AI 窗口外壳与标题栏：跟随主窗口圆角与内边距，按钮完整不越界 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .app-root.ai-standalone-shell{
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: var(--app-radius) !important;
+  corner-shape: superellipse(2.5) !important;
+  overflow: hidden !important;
+  box-shadow: var(--win-shadow, none) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .app-root.ai-standalone-shell.maximized{
+  border-radius: 0 !important;
+  corner-shape: round !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.ai-standalone-bar,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.ai-standalone-bar.win-controls{
+  height: 50px !important;
+  flex: 0 0 50px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  padding: 0 calc(var(--app-radius) * 0.55 + 8px) !important;
+  padding-right: calc(var(--app-radius) * 0.55 + 12px) !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.ai-standalone-bar.win-controls{
+  padding-right: 148px !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-standalone-bar .traffic{
+  flex: 0 0 auto !important;
+  position: static !important;
+  margin: 0 !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-standalone-bar .win-tools,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-standalone-bar .ai-standalone-tools{
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin-left: auto !important;
+  flex: 0 0 auto !important;
+  -webkit-app-region: no-drag;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-standalone-body{
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding: 0 14px 14px !important;
+  overflow: hidden !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-standalone-body > .ai-root,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-standalone-shell .ai-root.full{
+  border-radius: var(--r-card) !important;
+  corner-shape: superellipse(2.5) !important;
+  overflow: hidden !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-standalone-body .ai-head{
+  border-top-left-radius: var(--r-card) !important;
+  border-top-right-radius: var(--r-card) !important;
+}/* 12. 好友主页（点列表第一下回主页并展示该好友） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .contact-home-view{
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow-y: auto;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .contact-home-card{
+  width: min(360px, 92%);
+  padding: 30px 26px 24px;
+  border-radius: var(--r-card);
+  corner-shape: superellipse(2.5);
+  background: linear-gradient(180deg, rgba(var(--w-rgb, 255, 255, 255), 0.74), rgba(var(--w-rgb, 255, 255, 255), 0.48));
+  border: 1px solid rgba(var(--w-rgb, 255, 255, 255), 0.86);
+  box-shadow: var(--win-shadow, 0 12px 32px -14px rgba(20, 30, 70, 0.25)), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ch-home-avatar{
+  width: 68px !important;
+  height: 68px !important;
+  font-size: 22px !important;
+  margin-bottom: 4px;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ch-home-name{ font-size: 17px; font-weight: 700; color: var(--text); }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ch-home-sub{ font-size: 12px; color: var(--text-2); word-break: break-all; }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ch-home-actions{ display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ch-home-enter{
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  padding: 8px 22px !important;
+  background: var(--accent) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ch-home-open-ai{
+  border-radius: 999px !important;
+  padding: 8px 16px !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ch-home-tip{ font-size: 11px; color: var(--text-3, #8a92a8); margin-top: 2px; }/* 13. Liquid Glass 分段选择器：共享滑动选中泡 + 弹性滑动 + 拖拽 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg{
+  position: relative !important;
+  display: flex !important;
+  align-items: stretch !important;
+  gap: 4px !important;
+  padding: 4px !important;
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  background: linear-gradient(180deg, rgba(var(--w-rgb, 255, 255, 255), 0.42), rgba(var(--w-rgb, 255, 255, 255), 0.26)) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+  backdrop-filter: blur(20px) saturate(175%) !important;
+  border: 1px solid rgba(var(--w-rgb, 255, 255, 255), 0.72) !important;
+  box-shadow: inset 0 1px 2px rgba(20, 30, 70, 0.06) !important;
+  width: 100%;
+  box-sizing: border-box;
+  user-select: none;
+  touch-action: pan-y;
+  overflow: visible !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .liquid-seg-thumb{
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(248, 251, 255, 0.84)) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+  backdrop-filter: blur(18px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  box-shadow:
+    0 6px 16px -6px rgba(20, 30, 70, 0.26),
+    0 1px 3px rgba(20, 30, 70, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(190, 205, 235, 0.35) !important;
+  transition-timing-function: cubic-bezier(0.22, 1.32, 0.36, 1) !important;
+  will-change: transform, width;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .liquid-seg-thumb.is-lens{
+  background: radial-gradient(90% 50% at 50% 0%, rgba(255, 255, 255, 1), rgba(255, 255, 255, 0.75) 70%), linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(242, 247, 255, 0.72)) !important;
+  box-shadow:
+    0 12px 26px -8px rgba(20, 30, 70, 0.3),
+    inset 0 2px 1px rgba(255, 255, 255, 1),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.85) !important;
+}html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg{
+  background: linear-gradient(180deg, rgba(30, 34, 50, 0.62), rgba(24, 28, 42, 0.52)) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .liquid-seg-thumb{
+  background: linear-gradient(180deg, rgba(84, 92, 120, 0.86), rgba(58, 64, 88, 0.84)) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.active,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item:hover,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .hint-level-seg.liquid-seg .seg-item,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .hint-level-seg.liquid-seg .seg-item.active{
+  position: relative !important;
+  z-index: 1 !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  color: var(--text-2) !important;
+  transition: color 0.22s ease !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.active{
+  color: var(--accent) !important;
+  font-weight: 650 !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.drag-near{
+  color: var(--accent) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .strength-seg.liquid-seg{ flex-wrap: nowrap !important; }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .strength-seg.liquid-seg .seg-item{ flex: 1 1 0 !important; font-size: 11.5px !important; padding: 7px 4px !important; }/* 14. 圆角滑块 20PX（推荐）刻度标记（不吸附） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .range-marks{
+  position: relative;
+  height: 20px;
+  margin-top: 3px;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .range-mark{
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--text-2);
+  white-space: nowrap;
+  pointer-events: none;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .range-mark-line{
+  display: block;
+  width: 1.5px;
+  height: 6px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 55%, var(--text-3, #8a92a8));
+  margin-bottom: 3px;
+}/* 非 .settings-row 容器内的玻璃开关几何补齐（如 .switch-row label 内 checkbox） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox'],html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input){
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 48px !important;
+  height: 28px !important;
+  flex: 0 0 48px !important;
+  position: relative !important;
+  cursor: pointer !important;
+  margin: 0 !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(208, 216, 232, 0.46)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.62) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']::after,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input)::after{
+  content: '' !important;
+  position: absolute !important;
+  top: 2.5px !important;
+  left: 2.5px !important;
+  width: 21px !important;
+  height: 21px !important;
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  background: radial-gradient(circle at 35% 28%, #ffffff, #f1f4fb 82%) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24), inset 0 1px 0 #ffffff !important;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), left 0.22s ease !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:checked,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']:checked{
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #ffffff), color-mix(in srgb, var(--accent) 74%, #ffffff)) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']:checked::after,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:checked::after{
+  transform: translateX(20px) !important;
+}
+
+/* 宽屏也显示聊天页左上角返回主页面按钮（胶囊） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-header .back-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+  padding: 4px 12px !important;
+  margin-right: 8px !important;
+  flex: 0 0 auto !important;
+  font-size: 12px !important;
+  white-space: nowrap !important;
+}
+
+/* 置顶分隔样式弹层圆角随设置派生且保持超椭圆（不依赖 data-theme，覆盖简易版内联直角） */
+html:not(#st7108a):not(#st7108b):not(#st7108c) .sep-quick-pop,
+html:not(#st7108a):not(#st7108b):not(#st7108c) .style-pop {
+  border-radius: var(--r-lg, 16px) !important;
+  corner-shape: superellipse(2.5) !important;
+}
+html:not(#st7108a):not(#st7108b):not(#st7108c) .sep-quick-pop button,
+html:not(#st7108a):not(#st7108b):not(#st7108c) .style-pop button {
+  border-radius: 999px !important;
+  corner-shape: superellipse(1.2) !important;
+}
+
+/* 7108R2 Windows 自绘三键与顶栏布局（Windows 原生三键因透明窗口 WCO 不可见，改统一自绘 Windows 风格三键） */
+html[data-theme-style='windows']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar,
+html[data-theme-style='windows']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.ai-standalone-bar.win-controls {
+  height: 48px !important;
+  flex: 0 0 48px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  padding-left: max(14px, calc(var(--app-radius, 20px) * 0.55)) !important;
+  padding-right: 144px !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  box-sizing: border-box !important;
+}
+/* 设置弹窗外框圆润超椭圆、圆角随设置派生并限幅防裁切内部控件 */
+html:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel {
+  border-radius: min(28px, max(16px, var(--r-xl, 20px))) !important;
+  corner-shape: superellipse(2.5) !important;
+  overflow: hidden !important;
+}
+html:not(#st7108a):not(#st7108b):not(#st7108c) .settings-nav-list > button,
+html:not(#st7108a):not(#st7108b):not(#st7108c) .settings-nav button {
+  corner-shape: superellipse(2.5) !important;
+  border-radius: 12px !important;
+}
+
+/* 分段控件液态玻璃选中泡：轨道内凹、选中泡清透凸起带边缘高光与折射亮边（保持 transform 动画不被覆盖） */
+html:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg {
+  background: rgba(118, 128, 158, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  box-shadow: inset 0 1px 3px rgba(40, 50, 90, 0.08) !important;
+}
+html:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg-thumb {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.82) 100%) !important;
+  backdrop-filter: blur(18px) saturate(1.9) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.9) brightness(1.06) !important;
+  border: 0.5px solid rgba(120, 132, 180, 0.24) !important;
+  box-shadow: 0 5px 16px -3px rgba(28, 38, 90, 0.2), 0 1px 3px rgba(28, 38, 90, 0.12), inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 0 -1px 1px rgba(120, 130, 180, 0.16), inset 2px 0 3px -2px rgba(255, 255, 255, 0.95) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg {
+  background: rgba(30, 34, 48, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg-thumb {
+  background: linear-gradient(180deg, rgba(95, 102, 130, 0.78) 0%, rgba(64, 70, 94, 0.72) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 5px 16px -3px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.25) !important;
+}
+
+/* 顶栏恢复系统原生 -webkit-app-region: drag：由 Windows / macOS 原生处理拖动、Aero Snap 半屏/四角/最大化、Snap Layouts、双击最大化还原；仅交互按钮 no-drag */
+html .window-bar { -webkit-app-region: drag !important; user-select: none; -webkit-user-select: none; cursor: default; }
+html .window-bar * { user-select: none; -webkit-user-select: none; }
+html .window-bar button, html .window-bar .glass-btn, html .window-bar .traffic, html .window-bar .win-tools, html .window-bar .ai-standalone-tools,
+html .window-bar .pin-btn, html .window-bar .transfer-btn, html .window-bar .window-status, html .window-bar input, html .window-bar [role="button"] {
+  -webkit-app-region: no-drag !important;
+}
+
+/* 系统原生非透明窗口外框：外轮廓由 OS 窗口区域（Windows SetWindowRgn 超椭圆 / macOS 原生圆角）裁剪，
+   #root 与 .app-root 不再留内缩透明外圈或内层圆角，杜绝外圈黑框/灰框/双重圆角；原生三键区域右侧预留 144px 安全区 */
+html[data-native-overlay='1'] #root { padding: 0 !important; }
+html[data-native-overlay='1'] .app-root { border-radius: 0 !important; box-shadow: none !important; }
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar,
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.win-controls,
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.ai-standalone-bar,
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.ai-standalone-bar.win-controls {
+  height: 48px !important;
+  flex: 0 0 48px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 0 152px 0 16px !important;
+  -webkit-app-region: drag !important;
+}
+html[data-native-overlay='1'] .resize-zone,
+html[data-native-overlay='1'] .win-native-caps { display: none !important; }
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+}
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) > .window-title { display: none !important; }
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) > .win-tools { margin-left: 0 !important; margin-right: auto !important; flex: 0 0 auto !important; }
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.ai-standalone-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+}
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.ai-standalone-bar > .window-title {
+  order: 1 !important; flex: 1 1 auto !important; display: block !important; margin: 0 !important; text-align: left !important;
+  min-width: 0 !important; overflow: hidden !important; white-space: nowrap !important;
+}
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar.ai-standalone-bar > .ai-standalone-tools {
+  order: 2 !important; flex: 0 0 auto !important; margin: 0 !important;
+}
+
+html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .app-root.ai-standalone-shell {
+  border-radius: 0 !important;
+  corner-shape: round !important;
+  box-shadow: none !important;
+}
+
+html[data-theme='dark'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.active {
+  color: #f0eeff !important;
+}
+html[data-theme='dark'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.drag-near {
+  color: #d9d4ff !important;
+}

@@ -27,6 +27,7 @@ const api = {
   copyText: (text: string) => ipcRenderer.invoke('copy-text', text),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   setSettings: (s: any) => ipcRenderer.invoke('set-settings', s),
+  onSettingsChanged: (cb: (s: any) => void) => { const fn = (_e: any, s: any) => cb(s); ipcRenderer.on('settings:changed', fn); return () => ipcRenderer.removeListener('settings:changed', fn); },
   getCryptoInfo: () => ipcRenderer.invoke('get-crypto-info'),
   setEncryption: (strength: number, password: string | null, oldPassword?: string) => ipcRenderer.invoke('set-encryption', strength, password, oldPassword),
   setContactEnc: (id: string, strength: number) => ipcRenderer.invoke('set-contact-enc', id, strength),
@@ -37,7 +38,7 @@ const api = {
   getCacheInfo: () => ipcRenderer.invoke('get-cache-info'),
   clearCache: () => ipcRenderer.invoke('clear-cache'),
   // 运行时同步任务栏/窗口/托盘图标（底色=主题色、白色纸飞机剪影）
-  setAppIcon: (dataUrl: string) => ipcRenderer.invoke('set-app-icon', dataUrl),
+  setAppIcon: (dataUrl: string, accent?: string) => ipcRenderer.invoke('set-app-icon', dataUrl, accent),
   setThemeStyle: (style: 'windows' | 'macos') => ipcRenderer.invoke('set-theme-style', style),
   setWindowControls: (mode: 'mac' | 'win') => ipcRenderer.invoke('set-window-controls', mode),
   // 系统原生三键（titleBarOverlay）亮暗主题同步

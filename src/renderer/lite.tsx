@@ -18,6 +18,7 @@ import { AI_FRIEND_ID, DEFAULT_META, buildListSections, aiConfigured, type Conta
 import type { Contact, ChatMessage, FileProgress, EncryptionStrength, SendKeyMode, NetworkInfo, FriendRequest } from './types';
 import { ENCRYPTION_STRENGTHS, DEFAULT_ENCRYPTION_STRENGTH } from './types';
 import './lite.css';
+import './refine-lite-7108.css';
 import { applyLiteTheme, drawLiteIcon } from './lite-theme';
 import { resolveTheme } from './appearance';
 
@@ -770,6 +771,7 @@ const ChatPane: React.FC<ChatProps> = ({ contact, contacts, messages, transfers,
 function LiteApp() {
   const { contacts, self, refreshSelf } = useContacts();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const isAiSelected = selectedId === AI_FRIEND_ID;
   const { messages, sendText } = useChat(isAiSelected ? null : selectedId);
   const [aiCfg, setAiCfg] = useState<any>(null);
@@ -872,17 +874,15 @@ function LiteApp() {
   }, [themeMode, themeSchedule]);
 
   const pickContact = (c: Contact) => {
-    if (c.id === AI_FRIEND_ID) {
-      setSelectedId(AI_FRIEND_ID);
-      setView('chat');
-      return;
-    }
-    if (c.friend === false) {
+    if (c.id !== AI_FRIEND_ID && c.friend === false) {
       setGateSent(false);
       setGate(c);
       return;
     }
+    if (chatOpen && selectedId === c.id) { setChatOpen(false); setView('chat'); return; }
+    if (!chatOpen && selectedId === c.id) { setChatOpen(true); setView('chat'); return; }
     setSelectedId(c.id);
+    setChatOpen(false);
     setView('chat');
   };
 
@@ -1082,9 +1082,9 @@ function LiteApp() {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索好友 / IP / 备注（含隐藏）" />
             {search && <button className="search-clear" onClick={() => setSearch('')}>×</button>}
           </div>
-          <button className="side-pin-btn" onClick={() => setSepPopOpen((v) => !v)} title="置顶分隔样式">📌</button>
+          <button className="side-pin-btn" onClick={() => setSepPopOpen((v) => !v)} title="置顶分隔样式"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18.5" cy="12" r="2" fill="currentColor"/></svg></button>
           {sepPopOpen && (
-            <div className="sep-quick-pop" style={{ borderRadius: 0 }}>
+            <div className="sep-quick-pop">
               <div className="sep-quick-title">置顶分隔样式（全部好友通用）</div>
               <PinSeparatorSettings variant="lite" />
             </div>
@@ -1139,9 +1139,9 @@ function LiteApp() {
             onStrengthChange={setMyStrength}
             onThemeChange={(mode, schedule) => { setThemeMode(mode); setThemeSchedule(schedule); }}
           />
-        ) : isAiSelected ? (
-          <AiChatPane variant="lite" onDeleteDone={() => setSelectedId(null)} />
-        ) : selected ? (
+        ) : chatOpen && isAiSelected ? (
+          <AiChatPane variant="lite" onBackHome={() => setChatOpen(false)} onDeleteDone={() => { setSelectedId(null); setChatOpen(false); }} />
+        ) : chatOpen && selected ? (
           <ChatPane
             key={selected.id}
             contact={selected}
@@ -1153,9 +1153,23 @@ function LiteApp() {
             onSend={(t) => sendText(selected.id, t)}
             onFile={sendFile}
             onConnect={(id) => window.api.connectPeer(id)}
-            onBack={() => setSelectedId(null)}
+            onBack={() => setChatOpen(false)}
             headerExtra={headerMenus}
           />
+        ) : selected ? (
+          <>
+            <div className="lite-set-head">
+              <b>安全传输</b>
+              <span className="flex1" />
+              {headerMenus}
+            </div>
+            <div className="lite-home-panel" data-lite-home-for={selected.id} style={{ padding: '22px 18px' }}>
+              <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>{contactMeta.items[selected.id]?.remark || selected.name}</div>
+              <div style={{ fontSize: '12.5px', color: '#555', marginBottom: '16px' }}>{isAiSelected ? 'AI 助手' : (selected.online ? '在线' : '离线')}{selected.host ? ` · ${selected.host}` : ''}</div>
+              <button type="button" className="lite-btn primary" onClick={() => setChatOpen(true)} style={{ padding: '7px 18px' }}>进入聊天</button>
+              <div style={{ fontSize: '11.5px', color: '#777', marginTop: '10px' }}>再点击一次左侧该好友即可进入聊天</div>
+            </div>
+          </>
         ) : (
           <>
             <div className="lite-set-head">
@@ -1199,7 +1213,7 @@ function LiteApp() {
         onCancel={() => setAiDelOpen(false)}
         onConfirm={() => {
           void (window as any).api.ai.removeAi().then(() => {
-            if (selectedId === AI_FRIEND_ID) setSelectedId(null);
+            if (selectedId === AI_FRIEND_ID) { setSelectedId(null); setChatOpen(false); }
             setAiDelOpen(false);
           });
         }}
@@ -1318,7 +1332,7 @@ function LiteApp() {
         onConfirm={() => {
           if (removeTarget) {
             window.api.removeFriend(removeTarget.id);
-            if (selectedId === removeTarget.id) setSelectedId(null);
+            if (selectedId === removeTarget.id) { setSelectedId(null); setChatOpen(false); }
           }
           setRemoveTarget(null);
         }}
