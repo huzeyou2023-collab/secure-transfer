@@ -846,6 +846,12 @@ function LiteApp() {
       setRestoreErr(m.restoreError || '');
       if (m.update?.hasUpdate) { setUpd(m.update); setUpdOpen(true); }
     });
+    const offSet = (api as any).onSettingsChanged?.((s: any) => {
+      if (!s) return;
+      const mode = ['dark', 'system', 'time'].includes(s.simpleTheme) ? s.simpleTheme : 'light';
+      setThemeMode(mode);
+      setThemeSchedule(s.simpleSchedule || null);
+    });
     api.onUpdate?.((info: any) => { setUpd(info); setUpdErr(''); setUpdOpen(true); });
     api.onUpdateProgress?.((p: any) => setUpdPct(p.percent));
     api.onModeProgress?.((p: any) => setModePct(p.percent));
@@ -856,7 +862,7 @@ function LiteApp() {
     Promise.allSettled([api.getRuntimeInfo(), api.getModeInfo?.()]).finally(() => {
       document.documentElement.dataset.boot = '1';
     });
-    return () => window.clearInterval(t);
+    return () => { window.clearInterval(t); if (offSet) offSet(); };
   }, []);
 
   useEffect(() => {
@@ -1156,16 +1162,16 @@ function LiteApp() {
             onBack={() => setChatOpen(false)}
             headerExtra={headerMenus}
           />
-        ) : selected ? (
+        ) : (selected || isAiSelected) ? (
           <>
             <div className="lite-set-head">
               <b>安全传输</b>
               <span className="flex1" />
               {headerMenus}
             </div>
-            <div className="lite-home-panel" data-lite-home-for={selected.id} style={{ padding: '22px 18px' }}>
-              <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>{contactMeta.items[selected.id]?.remark || selected.name}</div>
-              <div style={{ fontSize: '12.5px', color: '#555', marginBottom: '16px' }}>{isAiSelected ? 'AI 助手' : (selected.online ? '在线' : '离线')}{selected.host ? ` · ${selected.host}` : ''}</div>
+            <div className="lite-home-panel" data-lite-home-for={isAiSelected ? AI_FRIEND_ID : selected!.id} style={{ padding: '22px 18px' }}>
+              <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>{isAiSelected ? 'AI 助手' : (contactMeta.items[selected!.id]?.remark || selected!.name)}</div>
+              <div style={{ fontSize: '12.5px', color: '#555', marginBottom: '16px' }}>{isAiSelected ? 'AI 助手' : (selected!.online ? '在线' : '离线')}{!isAiSelected && selected?.host ? ` · ${selected.host}` : ''}</div>
               <button type="button" className="lite-btn primary" onClick={() => setChatOpen(true)} style={{ padding: '7px 18px' }}>进入聊天</button>
               <div style={{ fontSize: '11.5px', color: '#777', marginTop: '10px' }}>再点击一次左侧该好友即可进入聊天</div>
             </div>
@@ -1446,22 +1452,30 @@ function LiteApp() {
 
 /** 独立 AI 窗口根组件：随安装包内置，升级替换完整界面资源包期间也可独立打开与聊天 */
 function StandaloneAiRoot() {
+  const [dark, setDark] = useState(false);
   useEffect(() => {
     document.title = 'AI 助手 - 安全传输';
-    const apply = () => {
-      void window.api.getSettings?.().then((s: any) => {
-        const mode = s?.simpleTheme || 'light';
-        const resolved = resolveTheme(mode, s?.simpleSchedule || null);
-        document.documentElement.dataset.liteTheme = resolved === 'dark' ? 'dark' : 'light';
-        document.documentElement.dataset.boot = '1';
-      }).catch(() => { document.documentElement.dataset.boot = '1'; });
+    const applySettings = (s: any) => {
+      const mode = ['dark', 'system', 'time'].includes(s?.simpleTheme) ? s.simpleTheme : 'light';
+      const resolved = resolveTheme(mode, s?.simpleSchedule || null);
+      applyLiteTheme(resolved);
+      setDark(resolved === 'dark');
+      document.documentElement.dataset.boot = '1';
     };
-    apply();
-    const t = window.setInterval(apply, 3000);
-    return () => window.clearInterval(t);
+    void window.api.getSettings?.().then((s: any) => applySettings(s)).catch(() => {
+      document.documentElement.dataset.liteTheme = 'light';
+      document.documentElement.dataset.boot = '1';
+    });
+    const off = (window.api as any).onSettingsChanged?.((s: any) => { if (s && (s.simpleTheme || s.simpleSchedule)) applySettings(s); });
+    const timer = window.setInterval(() => {
+      void window.api.getSettings?.().then((s: any) => {
+        if (s && (s.simpleTheme === 'system' || s.simpleTheme === 'time')) applySettings(s);
+      }).catch(() => {});
+    }, 30000);
+    return () => { if (off) off(); window.clearInterval(timer); };
   }, []);
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className="lite-ai-standalone-root" style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: dark ? '#000000' : '#ffffff' }}>
       <AiChatPane variant="lite" standalone />
     </div>
   );

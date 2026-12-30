@@ -526,7 +526,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.8'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.9'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -653,17 +653,18 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   onChange={(v) => { const ts = v as 'windows' | 'macos'; if (ap.themeStyle !== ts) { setThemeTarget(ts); setControlsConfirm(true); } }}
                 />
                 <Hint
-                  brief={isMacHost ? "两种皮肤都用系统原生红绿灯、原生拖动与缩放，只换玻璃配色。" : "两种皮肤都用系统原生三键、原生拖动与吸附分屏，只换玻璃质感与配色。"}
-                  detailed={isMacHost ? "macOS 与 Windows 皮肤均调用系统原生红绿灯与窗口边框；主题切换只改变液态玻璃配色与视觉风格，确认重启后生效。" : "两种皮肤都调用系统原生最小化/最大化/关闭按钮与系统顶栏拖动吸附（macOS 皮肤在 Windows 上同样用右上角原生三键）；切换只改变玻璃风格，确认重启后两个窗口同步生效。"}
-                  full={isMacHost ? "两种整体主题在 macOS 上都使用系统原生窗口（左上角原生红绿灯、系统顶栏拖动、原生缩放与分屏），整体主题只切换液态玻璃材质与配色表现。点击切换会确认后重启应用，已打开的独立 AI 窗口同步跟随，好友与聊天记录不受影响。" : "两种整体主题在 Windows 上都使用系统原生窗口按钮（右上角最小化/最大化/关闭）、系统原生顶栏拖动（左右半屏、顶缘最大化、双击还原与系统预设分屏面板）和原生边缘缩放；普通悬浮窗口外圆角随圆角滑块由系统区域精确裁剪，贴顶或最大化时交系统圆角处理。macOS 皮肤不再自绘左上角红绿灯，只改变液态玻璃材质与配色风格。点击切换会确认后重启应用（已打开的独立 AI 窗口同步跟随），好友与聊天记录不受影响。"}
+                  brief={isMacHost ? "两种皮肤都用系统原生红绿灯、原生拖动与缩放，只换玻璃配色。" : "Windows 用原生右上角三键与系统吸附；macOS 用自绘红绿灯与超椭圆玻璃外框。"}
+                  detailed={isMacHost ? "macOS 与 Windows 皮肤均调用系统原生红绿灯与窗口边框；主题切换只改变液态玻璃配色与视觉风格，确认重启后生效。" : "Windows 皮肤使用系统原生最小化/最大化/关闭按钮与顶栏原生拖动吸附、Snap Layouts 和边缘缩放；macOS 皮肤绘制 macOS 红绿灯与超椭圆外轮廓，顶栏拖动同样可调起系统原生分屏与最大化。点击切换确认后重启应用生效。"}
+                  full={isMacHost ? "两种整体主题在 macOS 上都使用系统原生窗口（左上角原生红绿灯、系统顶栏拖动、原生缩放与分屏），整体主题切换液态玻璃材质与配色表现。点击切换会确认后重启应用，已打开的独立 AI 窗口同步跟随，好友与聊天记录不受影响。" : "Windows 整体主题嵌入系统原生窗口按钮（右上角最小化/最大化/关闭）和系统原生顶栏拖动（左右半屏、顶缘最大化、双击还原、系统预设分屏面板），普通悬浮窗口圆角随滑块变化，三键随圆角与明暗设置联动。macOS 整体主题恢复 macOS 自绘红绿灯与超椭圆玻璃外框（红绿灯位于左侧，悬停显示叉/横线/双三角），支持边缘缩放，顶栏拖动仍可触发系统原生吸附与最大化；最大化时隐藏任务栏开关仅作用于 macOS 皮肤的绿色键。点击切换确认后重启应用生效，独立 AI 窗口同步跟随。"}
                 />
 
-                <>
+                {ap.themeStyle === 'macos' && (
+                  <>
                     <div className="settings-section-title">全屏行为</div>
                     <div className="switch-row">
                       <div>
                         <div className="switch-label">最大化时隐藏任务栏</div>
-                        <Hint as="span" className="settings-hint-inline" brief="最大化时连任务栏一起覆盖。" detailed="开启后点击最大化会铺满整个屏幕（覆盖任务栏），按 Esc 键还原为普通窗口。" full="开启后点击右上角最大化按钮会进入系统原生全屏并覆盖任务栏，适合沉浸使用；按 Esc 或 F11 即可退出全屏并恢复原来的窗口大小与位置。" />
+                        <Hint as="span" className="settings-hint-inline" brief="最大化时连任务栏一起覆盖。" detailed="开启后点击 macOS 绿色键会铺满整个屏幕（覆盖任务栏），再点绿色键恢复普通窗口。" full="仅作用于 macOS 风格窗口的自绘绿色最大化键：开启后点击绿色键铺满整个屏幕并覆盖任务栏，再点一次绿色键恢复原来的窗口大小与位置；关闭时按普通最大化处理。" />
                       </div>
                       <button
                         className={`switch ${ap.hideTaskbarOnMax ? 'on' : ''}`}
@@ -674,7 +675,8 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                         <span className="switch-knob" />
                       </button>
                     </div>
-                </>
+                  </>
+                )}
 
                 <div className="settings-section-title">背景颜色 · 马卡龙预设</div>
                 <div className="bg-grid">
@@ -846,14 +848,38 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   <Hint className="settings-note" brief="便携版不写注册表、关闭即退出，删掉文件夹就等于卸载。" detailed="便携版无托盘与后台驻留，关闭窗口即退出，不写注册表、不开机自启；数据只保存在所在目录的 Data 与「下载」文件夹，删除文件夹即完成卸载。" full="当前运行的是便携版：没有系统托盘图标与后台驻留进程，关闭主窗口后完全退出；不会写入 Windows 注册表、不添加开机自启动项。聊天记录、设置与密钥数据保存在便携版同级 Data 目录，接收文件保存在同级「下载」目录，整个文件夹可拷贝到 U 盘或其它电脑直接使用，删除所在文件夹即等于卸载。" />
                 ) : (
                   <>
-                    <label className="settings-row">
-                      <span>开机自启动</span>
-                      <input type="checkbox" checked={autoStart} onChange={(e) => toggle('autoStart', e.target.checked)} />
-                    </label>
-                    <label className="settings-row">
-                      <span>关闭窗口时最小化到托盘（关闭则直接退出）</span>
-                      <input type="checkbox" checked={minToTray} onChange={(e) => toggle('minimizeToTray', e.target.checked)} />
-                    </label>
+                    <div className="switch-row">
+                      <div>
+                        <div className="switch-label">开机自启动</div>
+                        <Hint as="span" className="settings-hint-inline" brief="登录系统后自动启动安全传输。" detailed="开启后随 Windows 登录自动启动；便携版不提供此开关。" />
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="开机自启动"
+                        className={`switch ${autoStart ? 'on' : ''}`}
+                        role="switch"
+                        aria-checked={autoStart}
+                        onClick={() => toggle('autoStart', !autoStart)}
+                      >
+                        <span className="switch-knob" />
+                      </button>
+                    </div>
+                    <div className="switch-row">
+                      <div>
+                        <div className="switch-label">关闭窗口时最小化到托盘（关闭则直接退出）</div>
+                        <Hint as="span" className="settings-hint-inline" brief="点关闭键后驻留托盘继续收消息，不开则直接退出。" detailed="开启后点关闭只隐藏主窗口到系统托盘，传输与收消息不中断；关闭该开关点关闭即退出程序。" />
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="关闭窗口时最小化到托盘"
+                        className={`switch ${minToTray ? 'on' : ''}`}
+                        role="switch"
+                        aria-checked={minToTray}
+                        onClick={() => toggle('minimizeToTray', !minToTray)}
+                      >
+                        <span className="switch-knob" />
+                      </button>
+                    </div>
                     <Hint brief="安装版数据保存在 %APPDATA%\安全传输。" detailed="安装版用户数据保存在 %APPDATA%\安全传输，重装或覆盖安装默认保留。" full="安装版用户数据保存在 %APPDATA%\安全传输（好友密钥、聊天记录、外观与 AI 配置）。覆盖安装默认保留；如需彻底清空本机数据，请先导出备份再手动删除该目录。" />
                   </>
                 )}
@@ -872,7 +898,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-section-title">程序更新</div>
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
-                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.8'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.8'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.8'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
+                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.9'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.9'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.9'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
                 </div>
 
                 <div className="settings-section-title">缓存</div>
@@ -951,7 +977,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.8'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.9'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
@@ -1012,11 +1038,13 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
       />
       <ConfirmDialog
         open={controlsConfirm}
-        title={themeTarget === 'windows' ? '切换为 Windows 原生主题？' : '切换为 macOS 玻璃主题？'}
+        title={themeTarget === 'windows' ? '切换为 Windows 原生主题？' : (isMacHost ? '切换为 macOS 玻璃主题？' : '切换为 macOS 模拟主题？')}
         description={
           themeTarget === 'windows'
-            ? '将启用系统 Mica 材质、原生窗口按钮、圆角和缩放行为。需要重启应用生效，重启后窗口位置与数据保持不变。'
-            : '将切换为 macOS 风格液态玻璃配色，窗口按钮、顶栏拖动与缩放仍使用系统原生窗口能力。需要重启应用生效，重启后窗口位置与数据保持不变。'
+            ? '将启用系统原生窗口三键、原生顶栏拖动吸附与圆角缩放行为。需要重启应用生效，重启后窗口位置与数据保持不变。'
+            : (isMacHost
+              ? '将切换为 macOS 风格液态玻璃配色，保留系统原生红绿灯与窗口能力。需要重启应用生效，重启后窗口位置与数据保持不变。'
+              : '将使用应用绘制的红绿灯与超椭圆玻璃外框（顶栏拖动仍可触发系统原生吸附与最大化）。需要重启应用生效，重启后窗口位置与数据保持不变。')
         }
         confirmText="立即重启"
         cancelText="稍后重启"

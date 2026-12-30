@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { initHintLevel } from './hint-level';
 import { useContacts, useChat, useTransfers, useFriendRequests } from './hooks';
 import { ChatView } from './components/ChatView';
@@ -98,6 +98,25 @@ const MaxGlyph: React.FC<{ restored?: boolean; size?: number; className?: string
   </svg>
 );
 
+/** macOS 红绿灯悬停符号（叉 / 横线 / 双三角） */
+const LightGlyph: React.FC<{ kind: 'close' | 'min' | 'max'; restored?: boolean }> = ({ kind, restored }) => {
+  if (kind === 'close') {
+    return (
+      <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
+        <path d="M3.3 3.3l5.4 5.4M8.7 3.3L3.3 8.7" stroke="#1b1b1b" strokeWidth="1.35" strokeLinecap="round" fill="none" />
+      </svg>
+    );
+  }
+  if (kind === 'min') {
+    return (
+      <svg className="light-glyph" viewBox="0 0 12 12" aria-hidden="true">
+        <path d="M2.7 6h6.6" stroke="#1b1b1b" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+      </svg>
+    );
+  }
+  return <MaxGlyph restored={restored} className="light-glyph" />;
+};
+
 const IS_AI_STANDALONE = typeof window !== 'undefined' && window.location.hash.replace(/^#/, '') === 'ai';
 
 export default function App() {
@@ -178,9 +197,13 @@ export default function App() {
 
   useEffect(() => {
     const doc = document.documentElement;
-    doc.dataset.nativeChrome = '1';
-    if ((window as any).api?.platform === 'win32') doc.dataset.nativeOverlay = '1';
-    window.api.setTitlebarTheme?.((document.documentElement.dataset.theme as 'light' | 'dark') || 'light');
+    if ((window as any).api?.platform === 'win32' && winControls === 'win') doc.dataset.nativeOverlay = '1';
+    else delete doc.dataset.nativeOverlay;
+  }, [winControls]);
+
+  useEffect(() => {
+    const doc = document.documentElement;
+    window.api.setTitlebarTheme?.((doc.dataset.theme as 'light' | 'dark') || 'light');
     window.api.onWindowState?.(setMaximized);
     (window.api as any).onWindowTop?.(setAlwaysOnTop);
     const syncState = () => {
@@ -370,21 +393,94 @@ export default function App() {
     return !!r?.success;
   };
 
+  const onToggleMaximize = async () => {
+    try {
+      const r: any = await window.api.windowAction('maximize');
+      if (r && typeof r.maximized === 'boolean') setMaximized(r.maximized);
+    } catch { /* 忽略 */ }
+  };
+
+  const rzActiveRef = useRef(false);
+  const rzRafRef = useRef<number | null>(null);
+  const rzPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const scheduleRzMove = (x: number, y: number) => {
+    rzPosRef.current = { x, y };
+    if (rzRafRef.current != null) return;
+    rzRafRef.current = window.requestAnimationFrame(() => {
+      rzRafRef.current = null;
+      if (rzActiveRef.current) Promise.resolve((window.api as any).windowResizeMove?.(rzPosRef.current)).catch(() => {});
+    });
+  };
+  const endRz = useCallback(() => {
+    if (!rzActiveRef.current) return;
+    rzActiveRef.current = false;
+    if (rzRafRef.current != null) { window.cancelAnimationFrame(rzRafRef.current); rzRafRef.current = null; }
+    Promise.resolve((window.api as any).windowResizeEnd?.()).catch(() => {});
+  }, []);
+  useEffect(() => { if (maximized) endRz(); }, [maximized, endRz]);
+  useEffect(() => {
+    const end = () => endRz();
+    window.addEventListener('blur', end);
+    return () => window.removeEventListener('blur', end);
+  }, [endRz]);
+
+  const trafficLights = winControls === 'mac' && !isNativeMac ? (
+    <div className="traffic">
+      <button className="light close" title="关闭" aria-label="关闭" onClick={() => window.api.windowAction('close')}>
+        <LightGlyph kind="close" />
+      </button>
+      <button className="light min" title="最小化" aria-label="最小化" onClick={() => window.api.windowAction('minimize')}>
+        <LightGlyph kind="min" />
+      </button>
+      <button className="light max" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'} onClick={() => { void onToggleMaximize(); }}>
+        <LightGlyph kind="max" restored={maximized} />
+      </button>
+    </div>
+  ) : null;
+
+  const resizeZones = winControls === 'mac' && !isNativeMac && !maximized ? (
+    <>
+      {(['nw', 'n', 'ne', 'e', 's', 'se', 'sw', 'w'] as const).map((edge) => (
+        <div
+          key={edge}
+          className={`resize-zone ${edge}`}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || maximized) return;
+            e.preventDefault();
+            const el = e.currentTarget;
+            try { el.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
+            rzActiveRef.current = true;
+            Promise.resolve((window.api as any).windowResizeStart?.({ edge, x: e.screenX, y: e.screenY })).then((r: any) => {
+              if (r && r.success === false) endRz();
+            }).catch(() => {});
+          }}
+          onPointerMove={(e) => { if (rzActiveRef.current) scheduleRzMove(e.screenX, e.screenY); }}
+          onPointerUp={endRz}
+          onPointerCancel={endRz}
+          onLostPointerCapture={endRz}
+        />
+      ))}
+    </>
+  ) : null;
+
   if (IS_AI_STANDALONE) {
-    const aiSideTools = (
-      <div className="win-tools ai-standalone-tools">
-        <button className={`pin-btn glass-btn ${alwaysOnTop ? 'active' : ''}`} onClick={toggleAlwaysOnTop} title={alwaysOnTop ? '取消置顶' : '窗口置顶'} aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}><Icon name="pushpin" size={16} /></button>
-        <div className={`window-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
-          <span className="dot" />{networkOnline ? '在线' : '离线'}
-        </div>
-      </div>
-    );
     return (
       <div className={`app-root ai-standalone-shell ${maximized ? 'maximized' : ''}`}>
+        {resizeZones}
         <div className={`window-bar ai-standalone-bar ${winControls === 'win' ? 'win-controls' : ''} ${isNativeMac ? 'mac-native' : ''}`}>
-          {winControls === 'win' && aiSideTools}
+          {trafficLights}
+          {winControls === 'win' && (
+            <div className="win-tools ai-standalone-tools">
+              <div className={`window-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
+                <span className="dot" />{networkOnline ? '在线' : '离线'}
+              </div>
+              <button className={`pin-btn glass-btn ${alwaysOnTop ? 'active' : ''}`} onClick={toggleAlwaysOnTop} title={alwaysOnTop ? '取消置顶' : '窗口置顶'} aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}><Icon name="pushpin" size={16} /></button>
+            </div>
+          )}
           <div className="window-title">AI 助手</div>
-          {winControls === 'mac' && aiSideTools}
+          {winControls === 'mac' && (
+            <button className={`pin-btn glass-btn ${alwaysOnTop ? 'active' : ''}`} onClick={toggleAlwaysOnTop} title={alwaysOnTop ? '取消置顶' : '窗口置顶'} aria-label={alwaysOnTop ? '取消置顶' : '窗口置顶'}><Icon name="pushpin" size={16} /></button>
+          )}
         </div>
         <div className="ai-standalone-body">
           <AiChatPane variant="full" standalone onDeleteDone={() => { try { window.close(); } catch { /* 忽略 */ } }} />
@@ -395,7 +491,9 @@ export default function App() {
 
   return (
     <div className={`app-root ${maximized ? 'maximized' : ''} ${showIntro ? 'intro-open' : ''}`}>
+      {resizeZones}
       <div className={`window-bar ${winControls === 'win' ? 'win-controls' : ''} ${isNativeMac ? 'mac-native' : ''}`}>
+        {winControls === 'mac' && !isNativeMac && trafficLights}
         {winControls === 'win' && (
           <div className="win-tools">
             <button className="settings-btn glass-btn" onClick={() => setShowSettings(true)} title="设置"><span className="settings-gear"><Icon name="gear" size={17} /></span></button>
@@ -633,7 +731,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.8'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.9'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>

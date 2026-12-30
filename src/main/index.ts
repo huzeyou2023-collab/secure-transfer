@@ -21,7 +21,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.8'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.9'; }
 })();
 
 interface AppearanceSettings {
@@ -204,8 +204,8 @@ function overlayHeightForRadius(radius: number): number {
   return Math.min(48, Math.round(38 + (r - 8) * 0.25));
 }
 
-/** 完整界面窗口外框：统一走系统原生窗口（非透明），原生拖动/Aero Snap/最大化/Snap Layouts/三键全部交给系统 */
-function fullChromeOptions(_themeStyle: 'windows' | 'macos', dark: boolean, width: number, height: number, minWidth: number, minHeight: number, opacity: number, radius = 20): Electron.BrowserWindowConstructorOptions {
+/** 完整界面窗口外框：Windows 皮肤走系统原生三键与原生拖动吸附；macOS 皮肤恢复透明无边框 + 自绘红绿灯；macOS 主机用原生红绿灯 */
+function fullChromeOptions(themeStyle: 'windows' | 'macos', dark: boolean, width: number, height: number, minWidth: number, minHeight: number, opacity: number, radius = 20): Electron.BrowserWindowConstructorOptions {
   if (process.platform === 'darwin') {
     return {
       width, height, minWidth, minHeight,
@@ -217,6 +217,19 @@ function fullChromeOptions(_themeStyle: 'windows' | 'macos', dark: boolean, widt
       opacity: clampOpacityMain(opacity),
       roundedCorners: true,
       hasShadow: true,
+    };
+  }
+  if (themeStyle === 'macos') {
+    // macOS 皮肤在 Windows：保留自绘红绿灯与超椭圆外框，但不透明 thickFrame 窗口才能调起系统原生 Aero Snap/最大化/半屏
+    return {
+      width, height, minWidth, minHeight,
+      backgroundColor: dark ? '#1b2030' : '#e8ecf8',
+      transparent: false,
+      frame: false,
+      thickFrame: true,
+      hasShadow: true,
+      roundedCorners: true,
+      opacity: clampOpacityMain(opacity),
     };
   }
   return {
@@ -241,6 +254,13 @@ function fullChromeOptions(_themeStyle: 'windows' | 'macos', dark: boolean, widt
    transparent:false 让 Aero Snap/Snap Layouts/原生三键可用；外轮廓交给系统窗口区域裁剪，
    最大化/全屏时清除自定义区域恢复纯系统矩形，不自行接管拖动或吸附。 */
 const nativeChromeWins = new Set<BrowserWindow>();
+const macShapeWins = new Set<BrowserWindow>();
+const nativeFrameWins = new Set<BrowserWindow>();
+let aiWindowIsSimple: boolean | null = null;
+
+function usesWinNativeOverlay(themeStyle: 'windows' | 'macos'): boolean {
+  return process.platform === 'win32' && themeStyle === 'windows';
+}
 const shapeSyncCache = new Map<number, { ovKey: string; rgnKey: string }>();
 const shapeSyncTimers = new Map<number, NodeJS.Timeout>();
 let shapeHelper: import('child_process').ChildProcess | null = null;
@@ -273,7 +293,7 @@ function ensureShapeHelper(): import('child_process').ChildProcess | null {
       '    int w = rc.R - rc.L, h = rc.B - rc.T;',
       '    if (w < 40 || h < 40) return;',
       '    double R = Math.Min(Math.Max(2, r), Math.Min(w, h) / 2.0);',
-      '    double n = 2.2, p = 2.0 / n;',
+      '    double n = 2.5, p = 2.0 / n;',
       '    var pts = new List<PT>(200);',
       '    double[,] cs = new double[,] { { w - R, R, -Math.PI / 2 }, { w - R, h - R, 0 }, { R, h - R, Math.PI / 2 }, { R, R, Math.PI } };',
       '    for (int c = 0; c < 4; c++) {',
@@ -306,13 +326,13 @@ function ensureShapeHelper(): import('child_process').ChildProcess | null {
 }
 
 function syncWinNativeShape(win: BrowserWindow): void {
-  if (process.platform !== 'win32' || !win || win.isDestroyed() || !nativeChromeWins.has(win)) return;
+  if (process.platform !== 'win32' || !win || win.isDestroyed() || (!nativeChromeWins.has(win) && !macShapeWins.has(win))) return;
   try {
     const s = readSettings();
     const r = Math.min(48, Math.max(8, Number(s.appearance.radius) || 20));
     const dark = resolveThemeMain(s.appearance.theme, s.appearance) === 'dark';
     const ovH = overlayHeightForRadius(r);
-    const ovKey = `${ovH}:${dark ? 'd' : 'l'}`;
+    const ovKey = `${r}:${ovH}:${dark ? 'd' : 'l'}`;
     const hwnd = Number(win.getNativeWindowHandle().readBigUInt64LE(0).toString());
     const b = win.getBounds();
     const wa = screen.getDisplayMatching(b).workArea;
@@ -320,7 +340,7 @@ function syncWinNativeShape(win: BrowserWindow): void {
     const expanded = win.isMaximized() || win.isFullScreen() || b.y <= wa.y + 2;
     const rgnKey = expanded ? 'clear' : `${b.width}x${b.height}:${r}`;
     let prev = shapeSyncCache.get(win.id);
-    if (!prev || prev.ovKey !== ovKey) {
+    if (nativeChromeWins.has(win) && (!prev || prev.ovKey !== ovKey)) {
       win.setTitleBarOverlay({ color: '#00000000', symbolColor: dark ? '#f3f3f3' : '#1b1b1b', height: ovH });
     }
     if (!prev || prev.rgnKey !== rgnKey) {
@@ -334,7 +354,7 @@ function syncWinNativeShape(win: BrowserWindow): void {
 }
 
 function scheduleNativeShapeSync(win: BrowserWindow, immediate = false): void {
-  if (process.platform !== 'win32' || !win || win.isDestroyed() || !nativeChromeWins.has(win)) return;
+  if (process.platform !== 'win32' || !win || win.isDestroyed() || (!nativeChromeWins.has(win) && !macShapeWins.has(win))) return;
   const existing = shapeSyncTimers.get(win.id);
   if (existing) { clearTimeout(existing); shapeSyncTimers.delete(win.id); }
   if (immediate) { syncWinNativeShape(win); return; }
@@ -345,18 +365,57 @@ function scheduleNativeShapeSync(win: BrowserWindow, immediate = false): void {
   shapeSyncTimers.set(win.id, t);
 }
 
-/** 独立 AI 聊天窗口：加载完整版 AI 界面（优先用户完整 UI 资源，缺省回退安装包内置完整资源） */
+/** 独立 AI 聊天窗口：完整模式加载完整版 AI；简易模式使用系统原生窗口边框 + 简易版 AI 界面 */
 function openAiChatWindow(): BrowserWindow {
-  if (aiWindow && !aiWindow.isDestroyed()) {
-    if (aiWindow.isMinimized()) aiWindow.restore();
-    aiWindow.show();
-    aiWindow.focus();
-    return aiWindow;
-  }
   const s = readSettings();
+  const simple = s.simpleMode !== false || !fullUiReady();
+  if (aiWindow && !aiWindow.isDestroyed()) {
+    if (aiWindowIsSimple === simple) {
+      if (aiWindow.isMinimized()) aiWindow.restore();
+      aiWindow.show();
+      aiWindow.focus();
+      return aiWindow;
+    }
+    try { aiWindow.destroy(); } catch { /* 忽略 */ }
+    aiWindow = null;
+    aiWindowIsSimple = null;
+  }
+  if (simple) {
+    const simpleDark = resolveThemeMain(s.simpleTheme || 'light', s.simpleSchedule) === 'dark';
+    nativeTheme.themeSource = simpleDark ? 'dark' : 'light';
+    const w = new BrowserWindow({
+      width: 780, height: 840, minWidth: 560, minHeight: 480,
+      title: 'AI 助手 - 安全传输',
+      icon: iconPathForMode(true),
+      autoHideMenuBar: true,
+      show: false,
+      transparent: false,
+      frame: true,
+      backgroundColor: simpleDark ? '#000000' : '#ffffff',
+      webPreferences: {
+        preload: path.join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    aiWindow = w;
+    aiWindowIsSimple = true;
+    nativeFrameWins.add(w);
+    w.once('ready-to-show', () => { if (!w.isDestroyed()) w.show(); });
+    w.on('closed', () => { nativeFrameWins.delete(w); if (aiWindow === w) { aiWindow = null; aiWindowIsSimple = null; } });
+    attachChromeEvents(w);
+    w.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: 'deny' }; });
+    if (process.env.NODE_ENV === 'development') {
+      void w.loadURL('http://localhost:5173/lite.html#ai');
+    } else {
+      void w.loadFile(path.join(__dirname, '../renderer-lite/lite.html'), { hash: 'ai' });
+    }
+    return w;
+  }
   const dark = resolveThemeMain(s.appearance.theme, s.appearance) === 'dark';
+  const themeStyle: 'windows' | 'macos' = s.appearance.themeStyle === 'macos' ? 'macos' : 'windows';
   const w = new BrowserWindow({
-    ...fullChromeOptions(s.appearance.themeStyle === 'macos' ? 'macos' : 'windows', dark, 780, 840, 560, 480, s.appearance.opacity, s.appearance.radius),
+    ...fullChromeOptions(themeStyle, dark, 780, 840, 560, 480, s.appearance.opacity, s.appearance.radius),
     title: 'AI 助手 - 安全传输',
     icon: iconPathForMode(false),
     autoHideMenuBar: true,
@@ -367,8 +426,10 @@ function openAiChatWindow(): BrowserWindow {
     },
   });
   aiWindow = w;
-  if (process.platform === 'win32') nativeChromeWins.add(w);
-  w.on('closed', () => { if (aiWindow === w) aiWindow = null; });
+  aiWindowIsSimple = false;
+  if (usesWinNativeOverlay(themeStyle)) nativeChromeWins.add(w);
+  else if (process.platform === 'win32' && themeStyle === 'macos') macShapeWins.add(w);
+  w.on('closed', () => { if (aiWindow === w) { aiWindow = null; aiWindowIsSimple = null; } });
   attachChromeEvents(w);
   w.webContents.on('did-finish-load', () => syncWinNativeShape(w));
   w.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: 'deny' }; });
@@ -834,7 +895,7 @@ function attachChromeEvents(win: BrowserWindow): void {
   getCState(win).savedTop = win.isAlwaysOnTop();
   const wid = win.id;
 
-  if (nativeChromeWins.has(win)) {
+  if (nativeChromeWins.has(win) || macShapeWins.has(win)) {
     // 系统原生移动/吸附循环开始前立即清除自定义区域，拖动中绝不改窗口区域；拖动结束按落点决定是否恢复超椭圆外轮廓
     win.on('will-move', () => {
       const h = Number(win.getNativeWindowHandle().readBigUInt64LE(0).toString());
@@ -848,11 +909,6 @@ function attachChromeEvents(win: BrowserWindow): void {
 
   win.on('maximize', () => {
     const st = getCState(win);
-    if (!st.applying && process.platform === 'win32' && readSettings().appearance.hideTaskbarOnMax && !win.isFullScreen()) {
-      st.savedBounds = win.getNormalBounds();
-      st.savedTop = win.isAlwaysOnTop();
-      try { win.setFullScreen(true); win.setAlwaysOnTop(true); } catch { /* 忽略 */ }
-    }
     if (!st.applying) st.mode = 'max';
     emitChromeState(win);
     scheduleNativeShapeSync(win, true);
@@ -902,6 +958,7 @@ function attachChromeEvents(win: BrowserWindow): void {
   });
   win.on('closed', () => {
     nativeChromeWins.delete(win);
+    macShapeWins.delete(win);
     const st = shapeSyncTimers.get(wid);
     if (st) clearTimeout(st);
     shapeSyncTimers.delete(wid);
@@ -943,16 +1000,22 @@ function registerChromeIpc(): void {
       return { success: true, alwaysOnTop: next, maximized: isChromeExpanded(win) };
     }
     if (action === 'maximize') {
-      if (win.isFullScreen() || getCState(win).mode === 'cover-taskbar') {
-        void exitChromeExpanded(win);
-        return { success: true, maximized: false };
+      if (nativeChromeWins.has(win) || nativeFrameWins.has(win)) {
+        if (win.isFullScreen() || getCState(win).mode === 'cover-taskbar') {
+          void exitChromeExpanded(win);
+          return { success: true, maximized: false };
+        }
+        if (win.isMaximized()) win.unmaximize();
+        else win.maximize();
+        return { success: true, maximized: win.isMaximized() };
       }
-      if (win.isMaximized()) win.unmaximize();
-      else {
-        getCState(win).savedBounds = win.getBounds();
-        win.maximize();
-      }
-      return { success: true, maximized: !win.isMaximized() };
+      return enqueueWinOp(win, async () => {
+        if (win.isDestroyed()) return { success: false, maximized: false };
+        const cur = isChromeExpanded(win);
+        const hide = !!readSettings().appearance.hideTaskbarOnMax;
+        const maximized = cur ? await exitChromeExpanded(win) : await enterChromeExpanded(win, hide ? 'cover-taskbar' : 'max');
+        return { success: true, maximized };
+      });
     }
     return { success: false, maximized: isChromeExpanded(win) };
   });
@@ -1081,9 +1144,9 @@ function applySimpleNativeTheme(): void {
   if (s.simpleMode === false) return;
   const theme = resolveThemeMain(s.simpleTheme || 'light', s.simpleSchedule);
   nativeTheme.themeSource = theme;
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.setBackgroundColor(theme === 'dark' ? '#000000' : '#ffffff');
-  }
+  const bg = theme === 'dark' ? '#000000' : '#ffffff';
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(bg);
+  if (aiWindow && aiWindowIsSimple && !aiWindow.isDestroyed()) aiWindow.setBackgroundColor(bg);
 }
 
 async function createWindow(): Promise<BrowserWindow> {
@@ -1111,6 +1174,7 @@ async function createWindow(): Promise<BrowserWindow> {
         nodeIntegration: false,
       },
     });
+    nativeFrameWins.add(mainWindow);
     if (process.env.NODE_ENV === 'development') {
       await mainWindow.loadURL('http://localhost:5173/lite.html');
     } else {
@@ -1164,7 +1228,8 @@ async function createWindow(): Promise<BrowserWindow> {
 
   mainWindow.on('page-title-updated', (e) => e.preventDefault());
 
-  if (!simple && process.platform === 'win32') nativeChromeWins.add(mainWindow);
+  if (!simple && usesWinNativeOverlay(settings.appearance.themeStyle === 'macos' ? 'macos' : 'windows')) nativeChromeWins.add(mainWindow);
+  if (!simple && process.platform === 'win32' && settings.appearance.themeStyle === 'macos') macShapeWins.add(mainWindow);
   attachChromeEvents(mainWindow);
   mainWindow.webContents.on('did-finish-load', () => { if (mainWindow) syncWinNativeShape(mainWindow); });
   registerChromeIpc();
@@ -1232,7 +1297,10 @@ async function createWindow(): Promise<BrowserWindow> {
   ipcMain.handle('set-titlebar-theme', (_e, theme: 'light' | 'dark') => {
     nativeTheme.themeSource = theme === 'dark' ? 'dark' : 'light';
     for (const w of nativeChromeWins) {
-      if (w && !w.isDestroyed()) syncWinNativeShape(w);
+      if (w && !w.isDestroyed()) {
+        shapeSyncCache.delete(w.id);
+        syncWinNativeShape(w);
+      }
     }
     return { success: true };
   });
@@ -1269,7 +1337,7 @@ async function createWindow(): Promise<BrowserWindow> {
   });
 
   mainWindow.on('closed', () => {
-    // 清理缩放手柄轮询等（若在关窗时仍挂起）
+    nativeFrameWins.delete(mainWindow as any);
   });
 
   return mainWindow;
@@ -1353,6 +1421,11 @@ async function bootstrap(): Promise<void> {
       }
       writeSettings(next);
       if (s.simpleTheme || s.simpleSchedule || s.simpleMode !== undefined) applySimpleNativeTheme();
+      if (s.appearance) {
+        for (const w of [...nativeChromeWins, ...macShapeWins]) {
+          if (w && !w.isDestroyed()) scheduleNativeShapeSync(w, true);
+        }
+      }
       applyAutoStart(next.autoStart);
       // 托盘按需创建/销毁
       if (next.minimizeToTray && !isPortable && !tray) createTray();

@@ -69,10 +69,10 @@ html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .window
   justify-content: center !important;
   font-size: 0 !important;
   transition: transform 0.36s cubic-bezier(0.2, 1.3, 0.4, 1) !important;
-}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-btn:hover .settings-gear,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn:hover .settings-gear,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn.active .settings-gear{
-  transform: rotate(-60deg) scale(1.1) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-btn:hover .settings-gear,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn:hover .settings-gear{
+  transform: rotate(60deg) scale(1.14) !important;
 }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-btn:active .settings-gear,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn:active .settings-gear{
-  transform: rotate(-60deg) scale(1.02) !important;
+  transform: rotate(60deg) scale(1.06) !important;
 }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .pin-btn{
   filter: none !important;
   opacity: 1 !important;
@@ -486,9 +486,20 @@ html[data-theme-style='windows']:not(#st7108a):not(#st7108b):not(#st7108c) .wind
 }
 /* 设置弹窗外框圆润超椭圆、圆角随设置派生并限幅防裁切内部控件 */
 html:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel {
-  border-radius: min(28px, max(16px, var(--r-xl, 20px))) !important;
+  border-radius: var(--r-card, 20px) !important;
   corner-shape: superellipse(2.5) !important;
   overflow: hidden !important;
+}
+html .modal-card, html .cd-card, html .confirm-modal {
+  border-radius: var(--r-card, 20px) !important;
+  corner-shape: superellipse(2.5) !important;
+}
+html .settings-panel::before, html .glass-panel::before, html .modal-card::before, html .cd-card::before {
+  corner-shape: inherit !important;
+  border-radius: inherit !important;
+}
+html .window-bar .window-status:hover, html .win-tools .window-status:hover {
+  transform: none !important;
 }
 html:not(#st7108a):not(#st7108b):not(#st7108c) .settings-nav-list > button,
 html:not(#st7108a):not(#st7108b):not(#st7108c) .settings-nav button {
@@ -540,7 +551,7 @@ html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st710
   width: 100% !important;
   max-width: 100% !important;
   box-sizing: border-box !important;
-  padding: 0 152px 0 16px !important;
+  padding: 0 156px 0 calc(var(--app-radius, 20px) * 0.55 + 12px) !important;
   -webkit-app-region: drag !important;
 }
 html[data-native-overlay='1'] .resize-zone,
@@ -572,6 +583,34 @@ html[data-native-overlay='1'][data-theme]:not(#st7108a):not(#st7108b):not(#st710
   corner-shape: round !important;
   box-shadow: none !important;
 }
+/* 非 Windows 原生 overlay 模式（macOS 皮肤透明无边框窗口）：保留 7107 顶栏内边距与红绿灯布局 */
+html:not([data-native-overlay='1']) .window-bar:not(.ai-standalone-bar) {
+  height: 52px;
+  flex: 0 0 52px;
+  padding: 0 calc(var(--app-radius, 20px) * 0.55 + 6px);
+  justify-content: flex-start;
+}
+html:not([data-native-overlay='1']) .window-bar:not(.ai-standalone-bar) > .window-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: block !important;
+}
+html:not([data-native-overlay='1']) .window-bar.ai-standalone-bar {
+  padding-left: calc(var(--app-radius, 20px) * 0.55 + 8px) !important;
+  padding-right: calc(var(--app-radius, 20px) * 0.55 + 8px) !important;
+}
+html:not([data-native-overlay='1']) .window-bar.ai-standalone-bar > .window-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  flex: 0 1 auto !important;
+  text-align: center !important;
+}
+html:not([data-native-overlay='1']) .window-bar.ai-standalone-bar .traffic + .window-title { order: 0 !important; }
+html:not([data-native-overlay='1']) .window-bar.ai-standalone-bar > .traffic { margin-right: auto; }
+html:not([data-native-overlay='1']) .window-bar.ai-standalone-bar > .window-title { margin-left: auto; }
+html:not([data-native-overlay='1']) .window-bar.ai-standalone-bar { justify-content: space-between !important; }
 
 html[data-theme='dark'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.active {
   color: #f0eeff !important;

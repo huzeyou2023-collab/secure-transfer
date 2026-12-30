@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface LiquidSegOption<T extends string | number = string> {
   value: T;
@@ -6,146 +6,220 @@ export interface LiquidSegOption<T extends string | number = string> {
 }
 
 interface Props<T extends string | number = string> {
-  value: T;
   options: LiquidSegOption<T>[];
-  onChange: (v: T) => void;
+  value: T;
+  onChange: (value: T) => void;
   className?: string;
   ariaLabel?: string;
 }
 
-/** Liquid Glass 滑动分段选择器：共享玻璃选中泡、弹性滑动动画、长按/拖动后松手吸附，兼容单击与键盘 click */
-export const LiquidSeg: React.FC<Props<any>> = ({ value, options, onChange, className, ariaLabel }) => {
+interface Box { x: number; y: number; w: number; h: number }
+
+/**
+ * Liquid Glass 分段选择器：单击走原生 button onClick；按住位移超过 7px 才进入拖动。
+ * pointerdown 时不捕获指针（父容器捕获会让 pointerup 与 click 落到父容器上，导致按钮 onClick 不触发）；
+ * 每次抬起/取消/失焦/丢失捕获都把 gestureRef 清空，防止鼠标 pointerId 复用导致后续悬停误拖动。
+ */
+export function LiquidSeg<T extends string | number = string>({ options, value, onChange, className = '', ariaLabel }: Props<T>): React.ReactElement {
   const wrapRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [box, setBox] = useState({ x: 0, y: 4, w: 0, h: 30 });
-  const boxRef = useRef(box);
-  boxRef.current = box;
-  const [drag, setDrag] = useState<{ x: number; hoverIdx: number } | null>(null);
-  const [pressing, setPressing] = useState(false);
-  const gestureRef = useRef<{ pointerId: number; x0: number; startX: number; moved: boolean } | null>(null);
-  const pressTimer = useRef<number | undefined>(undefined);
-  const suppressClickRef = useRef(false);
-
   const activeIdx = Math.max(0, options.findIndex((o) => o.value === value));
+  const [box, setBox] = useState<Box>({ x: 0, y: 4, w: 0, h: 30 });
+  const [instant, setInstant] = useState(true);
+  const [drag, setDrag] = useState<{ dx: number; target: number } | null>(null);
+  const [pressing, setPressing] = useState(false);
 
-  const measure = () => {
+  const gestureRef = useRef<{
+    pointerId: number;
+    x0: number;
+    y0: number;
+    startX: number;
+    startW: number;
+    startCenterVp: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  const cleanupRef = useRef<(() => void) | null>(null);
+  const onChangeRef = useRef(onChange);
+  const valueRef = useRef(value);
+  const optionsRef = useRef(options);
+  onChangeRef.current = onChange;
+  valueRef.current = value;
+  optionsRef.current = options;
+
+  const measure = useCallback((): Box | null => {
     const btn = btnRefs.current[activeIdx];
-    if (!btn) return;
-    const next = { x: btn.offsetLeft, y: btn.offsetTop, w: btn.offsetWidth, h: btn.offsetHeight };
-    if (Math.abs(next.x - boxRef.current.x) > 0.5 || Math.abs(next.w - boxRef.current.w) > 0.5 || Math.abs(next.h - boxRef.current.h) > 0.5) {
-      boxRef.current = next;
-      setBox(next);
-    }
-  };
+    const wrap = wrapRef.current;
+    if (!btn || !wrap) return null;
+    const b = btn.getBoundingClientRect();
+    const w = wrap.getBoundingClientRect();
+    if (!b.width || !w.width) return null;
+    return { x: b.left - w.left, y: b.top - w.top, w: b.width, h: b.height };
+  }, [activeIdx]);
 
   useLayoutEffect(() => {
-    measure();
-    const raf = requestAnimationFrame(measure);
-    const ro = typeof ResizeObserver !== 'undefined' && wrapRef.current ? new ResizeObserver(() => measure()) : null;
+    const b = measure();
+    if (b) {
+      setBox(b);
+      setInstant(true);
+    }
+    const raf = window.requestAnimationFrame(() => {
+      const next = measure();
+      if (next) setBox(next);
+      setInstant(false);
+    });
+    const ro = typeof ResizeObserver !== 'undefined' && wrapRef.current ? new ResizeObserver(() => {
+      const next = measure();
+      if (next) setBox(next);
+    }) : null;
     if (ro && wrapRef.current) ro.observe(wrapRef.current);
-    return () => { cancelAnimationFrame(raf); ro?.disconnect(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, options.length, className]);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      ro?.disconnect();
+    };
+  }, [measure, options.length]);
 
-  useEffect(() => () => { window.clearTimeout(pressTimer.current); }, []);
+  useEffect(() => () => { cleanupRef.current?.(); }, []);
 
-  const nearestIndexAt = (clientX: number) => {
-    let best = 0, bestD = Infinity;
-    options.forEach((_, i) => {
-      const b = btnRefs.current[i];
-      if (!b) return;
-      const r = b.getBoundingClientRect();
-      const d = Math.abs(clientX - (r.left + r.width / 2));
-      if (d < bestD) { bestD = d; best = i; }
+  const targetForDx = (g: { startCenterVp: number }, dx: number): number => {
+    const center = g.startCenterVp + dx;
+    let best = 0;
+    let bestDist = Infinity;
+    btnRefs.current.forEach((el, i) => {
+      if (!el) return;
+      const b = el.getBoundingClientRect();
+      const c = b.left + b.width / 2;
+      const d = Math.abs(c - center);
+      if (d < bestDist) { bestDist = d; best = i; }
     });
     return best;
   };
 
-  const clearPressTimer = () => { window.clearTimeout(pressTimer.current); pressTimer.current = undefined; };
-
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const beginPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    suppressClickRef.current = false;
-    clearPressTimer();
-    gestureRef.current = { pointerId: e.pointerId, x0: e.clientX, startX: boxRef.current.x, moved: false };
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 忽略合成事件 */ }
-    pressTimer.current = window.setTimeout(() => { if (gestureRef.current && !gestureRef.current.moved) setPressing(true); }, 170);
-  };
+    const btn = btnRefs.current[activeIdx];
+    if (!btn) return;
+    cleanupRef.current?.();
+    const bb = btn.getBoundingClientRect();
+    const g = {
+      pointerId: e.pointerId,
+      x0: e.clientX,
+      y0: e.clientY,
+      startX: bb.left - (wrapRef.current?.getBoundingClientRect().left || 0),
+      startW: bb.width,
+      startCenterVp: bb.left + bb.width / 2,
+      moved: false,
+    };
+    gestureRef.current = g;
+    setPressing(true);
 
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const g = gestureRef.current;
-    if (!g || g.pointerId !== e.pointerId) return;
-    const dx = e.clientX - g.x0;
-    if (!g.moved && (Math.abs(dx) >= 7 || (pressing && Math.abs(dx) >= 2))) {
-      g.moved = true;
-      clearPressTimer();
+    const releaseCap = (pid?: number) => {
+      try {
+        if (wrapRef.current && pid !== undefined && wrapRef.current.hasPointerCapture(pid)) {
+          wrapRef.current.releasePointerCapture(pid);
+        }
+      } catch { /* 忽略 */ }
+    };
+    const resetSuppress = () => window.setTimeout(() => { suppressClickRef.current = false; }, 60);
+
+    const onMove = (ev: PointerEvent) => {
+      const cur = gestureRef.current;
+      if (!cur || ev.pointerId !== cur.pointerId) return;
+      const dx = ev.clientX - cur.x0;
+      const dy = ev.clientY - cur.y0;
+      if (!cur.moved) {
+        if (Math.abs(dx) < 7 || Math.abs(dx) <= Math.abs(dy)) return;
+        cur.moved = true;
+        suppressClickRef.current = true;
+        try { wrapRef.current?.setPointerCapture(ev.pointerId); } catch { /* 忽略 */ }
+      }
+      if (cur.moved) {
+        ev.preventDefault();
+        setDrag({ dx, target: targetForDx(cur, dx) });
+      }
+    };
+    const finish = (ev?: PointerEvent, commit = true) => {
+      const cur = gestureRef.current;
+      if (!cur) return;
+      if (ev && ev.pointerId !== undefined && ev.pointerId !== cur.pointerId) return;
+      cleanupRef.current?.();
+      gestureRef.current = null;
       setPressing(false);
-    }
-    if (g.moved) {
-      const first = btnRefs.current[0];
-      const last = btnRefs.current[btnRefs.current.length - 1];
-      const minX = first ? first.offsetLeft : 4;
-      const maxX = last ? last.offsetLeft + last.offsetWidth - boxRef.current.w : boxRef.current.x;
-      const x = Math.min(maxX, Math.max(minX, g.startX + dx));
-      setDrag({ x, hoverIdx: nearestIndexAt(e.clientX) });
-    }
-  };
-
-  const finishPointer = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
-    const g = gestureRef.current;
-    if (!g || g.pointerId !== e.pointerId) return;
-    clearPressTimer();
-    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* 忽略 */ }
-    setPressing(false);
-    if (g.moved && !cancelled) {
-      suppressClickRef.current = true;
-      window.setTimeout(() => { suppressClickRef.current = false; }, 150);
-      const idx = nearestIndexAt(e.clientX);
-      const target = options[idx];
       setDrag(null);
-      if (target && target.value !== value) onChange(target.value);
-      return;
-    }
-    setDrag(null);
+      releaseCap(ev ? ev.pointerId : cur.pointerId);
+      if (cur.moved && commit && ev) {
+        const targetIdx = targetForDx(cur, ev.clientX - cur.x0);
+        const opt = optionsRef.current[targetIdx];
+        if (opt && opt.value !== valueRef.current) onChangeRef.current(opt.value);
+      }
+      if (cur.moved) resetSuppress();
+    };
+    const onUp = (ev: PointerEvent) => finish(ev, true);
+    const onMouseUp = (ev: MouseEvent) => {
+      if (gestureRef.current?.moved) finish(undefined, false);
+      void ev;
+    };
+    const onCancel = (ev: PointerEvent) => finish(ev, false);
+    const onBlur = () => finish(undefined, false);
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') finish(undefined, false); };
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('keydown', onKey);
+    cleanupRef.current = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('keydown', onKey);
+      cleanupRef.current = null;
+    };
+    void onMouseUp;
   };
 
-  const scaleVal = drag ? '1.07 1.12' : pressing ? '1.05 1.1' : '1 1';
+  const thumbX = drag && gestureRef.current ? box.x + drag.dx : box.x;
+  const highlightIdx = drag ? drag.target : activeIdx;
 
   return (
     <div
       ref={wrapRef}
-      className={`segmented liquid-seg ${className || ''} ${drag ? 'is-dragging' : ''}`}
-      role="group"
+      className={`segmented liquid-seg ${className}`.trim()}
+      role="radiogroup"
       aria-label={ariaLabel}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={(e) => finishPointer(e, false)}
-      onPointerCancel={(e) => finishPointer(e, true)}
+      onPointerDown={beginPointer}
+      onLostPointerCapture={() => {}}
+      onClickCapture={(e) => {
+        if (suppressClickRef.current) {
+          suppressClickRef.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+      style={{ touchAction: 'pan-y' }}
     >
-      <span
-        className={`liquid-seg-thumb ${drag || pressing ? 'is-lens' : ''}`}
-        aria-hidden="true"
+      <div
+        className={`liquid-seg-thumb ${pressing ? 'is-lens' : ''}`}
         style={{
-          width: `${box.w}px`,
-          height: `${box.h}px`,
-          transform: `translate3d(${(drag ? drag.x : box.x).toFixed(2)}px, ${box.y}px, 0)`,
-          scale: scaleVal,
-          transitionProperty: drag ? 'scale' : 'transform, width, scale',
-          transitionDuration: drag ? '0.18s' : '0.42s, 0.42s, 0.22s',
+          width: box.w,
+          height: box.h,
+          transform: `translate3d(${thumbX}px, ${box.y}px, 0)`,
+          transition: drag || instant ? 'none' : 'transform 0.36s cubic-bezier(0.22, 1.32, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1), height 0.25s ease',
+          opacity: box.w > 0 ? 1 : 0,
         }}
+        aria-hidden="true"
       />
       {options.map((o, i) => (
         <button
           key={String(o.value)}
-          ref={(b) => { btnRefs.current[i] = b; }}
+          ref={(el) => { btnRefs.current[i] = el; }}
           type="button"
-          data-seg-idx={i}
-          className={`seg-item${value === o.value ? ' active' : ''}${drag && drag.hoverIdx === i ? ' drag-near' : ''}`}
+          role="radio"
+          aria-checked={value === o.value}
+          className={`seg-item glass-btn${value === o.value ? ' active' : ''}${i === highlightIdx && drag ? ' drag-near' : ''}`}
           onClick={(e) => {
             if (suppressClickRef.current) {
-              suppressClickRef.current = false;
               e.preventDefault();
-              e.stopPropagation();
               return;
             }
             onChange(o.value);
@@ -156,4 +230,4 @@ export const LiquidSeg: React.FC<Props<any>> = ({ value, options, onChange, clas
       ))}
     </div>
   );
-};
+}

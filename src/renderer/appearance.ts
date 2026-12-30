@@ -331,9 +331,10 @@ export function applyAppearance(a: Appearance): void {
   // 窗口圆角严格等于滑块值；内层大面板小于外壳；内边距随半径增大往里收，防止角部顶穿裁切
   const r = a.radius;
   root.style.setProperty('--r-window', `${r}px`);
-  root.style.setProperty('--r-xl', `${Math.max(12, Math.round(r * 0.95))}px`);
-  root.style.setProperty('--r-card', `${Math.max(10, Math.round(r * 0.85))}px`);
-  root.style.setProperty('--r-lg', `${Math.max(10, Math.round(r * 0.85))}px`);
+  root.style.setProperty('--r-xl', `${Math.max(14, Math.round(r * 1.15))}px`);
+  root.style.setProperty('--r-card', `${Math.max(12, Math.round(r * 0.95))}px`);
+  root.style.setProperty('--r-lg', `${r}px`);
+  // Windows 原生三键模式外框由系统窗口区域裁剪不留内缩边；macOS 皮肤透明无边框窗口留出透明外圈给圆角与投影
   root.style.setProperty('--win-pad', '0px');
   const r1 = (v: number) => Math.round(v * 10) / 10;
   const isMacStyle = a.themeStyle === 'macos';
