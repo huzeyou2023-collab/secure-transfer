@@ -3,6 +3,7 @@ import { Icon } from './Icons';
 import { AiSettingsPanel } from './AiSettingsPanel';
 import { ChatComposer } from './ChatComposer';
 import { CountdownDialog } from './CountdownDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { initHintLevel } from '../hint-level';
 import { TOOL_LABELS, aiConfigured } from '../contact-list-utils';
 import './AiAssistant.css';
@@ -118,7 +119,10 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
   const [view, setView] = useState<'chat' | 'settings'>('chat');
   const [moreOpen, setMoreOpen] = useState(false);
   const [delOpen, setDelOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
   const [dark, setDark] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const stickBottom = useRef(true);
@@ -140,6 +144,33 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
     }).catch?.(() => {});
     return () => { off1 && off1(); off2 && off2(); mq?.removeEventListener?.('change', onMq); };
   }, []);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (!t || moreMenuRef.current?.contains(t) || moreBtnRef.current?.contains(t)) return;
+      setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setMoreOpen(false); } };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [moreOpen]);
+
+  useEffect(() => {
+    if (!modelMenuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t && typeof t.closest === 'function' && t.closest('.composer-model-wrap')) return;
+      setModelMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [modelMenuOpen]);
 
   useEffect(() => {
     if (view === 'chat' && listRef.current && stickBottom.current) {
@@ -194,6 +225,9 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
               <Icon name="external" size={14} />
             </button>
           )}
+          <button ref={moreBtnRef} type="button" className={`ai-hbtn ai-more-btn ${variant === 'full' ? 'glass-btn icon-only' : ''}${moreOpen ? ' open' : ''}`} onClick={() => setMoreOpen((v) => !v)} title="更多操作" aria-label="更多操作" aria-expanded={moreOpen}>
+            <Icon name="more" size={16} />
+          </button>
           {variant === 'full' ? (
             <button
               type="button"
@@ -207,15 +241,12 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
               <Icon name="gear" size={15} />
             </button>
           )}
-          <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn icon-only' : ''}`} onClick={() => setMoreOpen((v) => !v)} title="更多操作">
-            <Icon name="more" size={16} />
-          </button>
         </div>
         {moreOpen && (
           <>
             <div className="ai-menu-backdrop" onClick={() => setMoreOpen(false)} />
-            <div className={`ai-dropdown ${variant === 'full' ? 'plus-menu ai-liquid-menu' : ''}`} onClick={(e) => e.stopPropagation()}>
-              <button type="button" className={variant === 'full' ? 'plus-item' : ''} disabled={st.busy} onClick={() => { setMoreOpen(false); void api.ai.clearHistory(); }}>清空对话记录</button>
+            <div ref={moreMenuRef} className={`ai-dropdown ${variant === 'full' ? 'plus-menu ai-liquid-menu' : ''}`} role="menu" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className={variant === 'full' ? 'plus-item' : ''} disabled={st.busy} onClick={() => { setMoreOpen(false); setClearOpen(true); }}>清空对话记录</button>
               <button type="button" className={`${variant === 'full' ? 'plus-item' : ''} danger`} onClick={() => { setMoreOpen(false); setDelOpen(true); }}>删除 AI 好友…</button>
             </div>
           </>
@@ -396,6 +427,15 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
         </>
       )}
 
+      <ConfirmDialog
+        open={clearOpen}
+        title="清空 AI 对话记录"
+        description="确认清空与 AI 助手的全部对话记录吗？只会删除本机聊天记录，不影响已保存的 API 密钥与接口配置。"
+        confirmText="确认清空"
+        danger
+        onCancel={() => setClearOpen(false)}
+        onConfirm={() => { setClearOpen(false); void api.ai.clearHistory(); }}
+      />
       <CountdownDialog
         open={delOpen}
         title="删除 AI 好友并清除本地 API 配置"

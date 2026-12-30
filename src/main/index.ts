@@ -14,6 +14,7 @@ import { DEFAULT_STRENGTH, Strength, normalizeStrength } from './secure/keys';
 import { checkUpdate, installUpdate, installFullUi, type UpdateInfo, type Progress } from './updater';
 import { scheduledDark, sunTimes, type DaySchedule } from './theme-time';
 import { locateByIp } from './geo';
+import { normalizeHaomiRuntimePrefs, setHaomiRuntimePrefs, type HaomiRuntimePrefs } from './secure/haomi';
 
 app.setName('安全传输');
 app.setAppUserModelId('com.securetransfer.app');
@@ -21,7 +22,7 @@ process.title = '安全传输';
 
 // 版本号统一为四位（与 package.json 的 version 一致），前缀小写 v
 export const APP_VERSION = (() => {
-  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.9'; }
+  try { return 'v' + app.getVersion(); } catch { return 'v7.1.0.10'; }
 })();
 
 interface AppearanceSettings {
@@ -75,8 +76,9 @@ interface AppSettings {
   sendKey: SendKeyMode;
   /** 加密强度（位）：64/128/192/256/512/1024，默认 256 */
   encStrength: Strength;
-  /** 文字通道位置：0 = 与文件同一通道，1..100 = 独立加密通道 */
+  /** 豪密文字独立密钥占比档位：25 / 50 / 75 / 100 */
   textChannel: number;
+  haomi?: Partial<HaomiRuntimePrefs>;
   /** 首次启动简介页是否已跳过 */
   onboardingDone: boolean;
   /** 深色模式纯黑提示：用户勾选「不再提示」后为 true */
@@ -135,6 +137,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   sendKey: 'enter',
   encStrength: DEFAULT_STRENGTH,
   textChannel: 100,
+  haomi: { lowWarnCount: 64, staleDays: 7, spanPreset: 'standard' },
   onboardingDone: false,
   darkNoticeOff: false,
   // 安装版与便携版默认都是简易模式：原生极简界面，完整界面需在设置里联网下载
@@ -285,36 +288,53 @@ function ensureShapeHelper(): import('child_process').ChildProcess | null {
       '  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }',
       '  [DllImport("user32.dll")] static extern bool SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);',
       '  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);',
+      '  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);',
+      '  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref PT lpPoint);',
+      '  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hWnd);',
+      '  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int pvAttribute, int cbAttribute);',
       '  [DllImport("gdi32.dll")] static extern IntPtr CreatePolygonRgn(PT[] lppt, int nCount, int fnPolyFillMode);',
       '  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObject);',
-      '  public static void Apply(long hwndVal, int r) {',
+      '  public static void Apply(long hwndVal, int r, int rtr) {',
       '    IntPtr hwnd = new IntPtr(hwndVal);',
-      '    RECT rc; if (!GetWindowRect(hwnd, out rc)) return;',
+      '    RECT rc, crc; PT org = new PT { X = 0, Y = 0 };',
+      '    if (!GetWindowRect(hwnd, out rc)) return;',
+      '    if (!GetClientRect(hwnd, out crc) || !ClientToScreen(hwnd, ref org)) return;',
       '    int w = rc.R - rc.L, h = rc.B - rc.T;',
-      '    if (w < 40 || h < 40) return;',
-      '    double R = Math.Min(Math.Max(2, r), Math.Min(w, h) / 2.0);',
-      '    double n = 2.5, p = 2.0 / n;',
-      '    var pts = new List<PT>(200);',
-      '    double[,] cs = new double[,] { { w - R, R, -Math.PI / 2 }, { w - R, h - R, 0 }, { R, h - R, Math.PI / 2 }, { R, R, Math.PI } };',
+      '    int cw = crc.R - crc.L, ch = crc.B - crc.T;',
+      '    if (w < 40 || h < 40 || cw < 40 || ch < 40) return;',
+      '    int ox = org.X - rc.L, oy = org.Y - rc.T;',
+      '    uint dpi = 0; try { dpi = GetDpiForWindow(hwnd); } catch {}',
+      '    double scale = dpi > 0 ? dpi / 96.0 : 1.0;',
+      '    int noRound = 1; try { DwmSetWindowAttribute(hwnd, 33, ref noRound, 4); } catch {}',
+      '    double inset = Math.Max(0.75, Math.Min(1.6, scale * 0.9));',
+      '    double x0 = ox + inset, y0 = oy + inset;',
+      '    double iw = cw - 2.0 * inset, ih = ch - 2.0 * inset;',
+      '    double rmax = Math.Min(iw, ih) / 2.0;',
+      '    double R0 = Math.Min(Math.Max(1.0, r * scale - 0.5), rmax);',
+      '    double R1 = Math.Min(Math.Max(1.0, rtr * scale - 0.5), rmax);',
+      '    double p = 0.8;',
+      '    var pts = new List<PT>(208);',
+      '    double[] rs = { R0, R1, R0, R0 };',
+      '    double[,] cs = new double[,] { { x0 + R0, y0 + R0, Math.PI }, { x0 + iw - R1, y0 + R1, -Math.PI / 2 }, { x0 + iw - R0, y0 + ih - R0, 0 }, { x0 + R0, y0 + ih - R0, Math.PI / 2 } };',
       '    for (int c = 0; c < 4; c++) {',
-      '      double cx = cs[c, 0], cy = cs[c, 1], a0 = cs[c, 2];',
+      '      double cx = cs[c, 0], cy = cs[c, 1], a0 = cs[c, 2], R = rs[c];',
       '      for (int k = 0; k <= 48; k++) {',
       '        double ang = a0 + (Math.PI / 2.0) * k / 48.0;',
       '        double ca = Math.Cos(ang), sa = Math.Sin(ang);',
-      '        int ix = (int)Math.Round(cx + R * Math.Sign(ca) * Math.Pow(Math.Abs(ca), p));',
-      '        int iy = (int)Math.Round(cy + R * Math.Sign(sa) * Math.Pow(Math.Abs(sa), p));',
-      '        if (ix < 0) ix = 0; if (iy < 0) iy = 0; if (ix > w - 1) ix = w - 1; if (iy > h - 1) iy = h - 1;',
-      '        pts.Add(new PT { X = ix, Y = iy });',
+      '        double fx = cx + R * Math.Sign(ca) * Math.Pow(Math.Abs(ca), p);',
+      '        double fy = cy + R * Math.Sign(sa) * Math.Pow(Math.Abs(sa), p);',
+      '        if (fx < x0) fx = x0; if (fy < y0) fy = y0; if (fx > x0 + iw - 1) fx = x0 + iw - 1; if (fy > y0 + ih - 1) fy = y0 + ih - 1;',
+      '        pts.Add(new PT { X = (int)Math.Round(fx), Y = (int)Math.Round(fy) });',
       '      }',
       '    }',
       '    IntPtr rgn = CreatePolygonRgn(pts.ToArray(), pts.Count, 1);',
       '    if (rgn == IntPtr.Zero) return;',
       '    if (!SetWindowRgn(hwnd, rgn, true)) DeleteObject(rgn);',
       '  }',
-      '  public static void Clear(long hwndVal) { SetWindowRgn(new IntPtr(hwndVal), IntPtr.Zero, true); }',
+      '  public static void Clear(long hwndVal) { IntPtr hwnd = new IntPtr(hwndVal); int defRound = 0; try { DwmSetWindowAttribute(hwnd, 33, ref defRound, 4); } catch {} SetWindowRgn(hwnd, IntPtr.Zero, true); }',
       '}',
     ].join('\n');
-    const psContent = `$ProgressPreference='SilentlyContinue'\nAdd-Type -TypeDefinition @'\n${ps1}\n'@\nwhile (($line = [Console]::In.ReadLine()) -ne $null) { try { $j = $line | ConvertFrom-Json; if ($j.clear) { [StWinShape]::Clear([long]::Parse([string]$j.hwnd)) } else { [StWinShape]::Apply([long]::Parse([string]$j.hwnd), [int]$j.r) } } catch {} }\n`;
+    const psContent = `$ProgressPreference='SilentlyContinue'\nAdd-Type -TypeDefinition @'\n${ps1}\n'@\nwhile (($line = [Console]::In.ReadLine()) -ne $null) { try { $j = $line | ConvertFrom-Json; if ($j.clear) { [StWinShape]::Clear([long]::Parse([string]$j.hwnd)) } else { $rtr = if ($null -ne $j.rtr) { [int]$j.rtr } else { [int]$j.r }; [StWinShape]::Apply([long]::Parse([string]$j.hwnd), [int]$j.r, $rtr) } } catch {} }\n`;
     fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
     fs.writeFileSync(scriptPath, '\uFEFF' + psContent, 'utf8');
     const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -335,10 +355,15 @@ function syncWinNativeShape(win: BrowserWindow): void {
     const ovKey = `${r}:${ovH}:${dark ? 'd' : 'l'}`;
     const hwnd = Number(win.getNativeWindowHandle().readBigUInt64LE(0).toString());
     const b = win.getBounds();
-    const wa = screen.getDisplayMatching(b).workArea;
-    // 贴顶边/半屏/最大化等系统摆放位置交由系统 DWM 圆角处理，不套自定义 SetWindowRgn，避免干扰原生 Aero Snap 拖动循环
-    const expanded = win.isMaximized() || win.isFullScreen() || b.y <= wa.y + 2;
-    const rgnKey = expanded ? 'clear' : `${b.width}x${b.height}:${r}`;
+    const disp = screen.getDisplayMatching(b);
+    const wa = disp.workArea;
+    const fullBounds = disp.bounds;
+    // 仅最大化、全屏或铺满工作区/整屏时清除自定义区域；窗口单纯贴顶边仍保留圆角裁剪
+    const coversWa = b.x <= wa.x + 2 && b.y <= wa.y + 2 && b.width >= wa.width - 4 && b.height >= wa.height - 4;
+    const coversScreen = b.x <= fullBounds.x + 1 && b.y <= fullBounds.y + 1 && b.width >= fullBounds.width - 2 && b.height >= fullBounds.height - 2;
+    const expanded = win.isMaximized() || win.isFullScreen() || coversWa || coversScreen;
+    const rtr = nativeChromeWins.has(win) ? Math.min(8, r) : r;
+    const rgnKey = expanded ? 'clear' : `${b.width}x${b.height}:${r}:${rtr}@${disp.scaleFactor}`;
     let prev = shapeSyncCache.get(win.id);
     if (nativeChromeWins.has(win) && (!prev || prev.ovKey !== ovKey)) {
       win.setTitleBarOverlay({ color: '#00000000', symbolColor: dark ? '#f3f3f3' : '#1b1b1b', height: ovH });
@@ -346,7 +371,7 @@ function syncWinNativeShape(win: BrowserWindow): void {
     if (!prev || prev.rgnKey !== rgnKey) {
       const helper = ensureShapeHelper();
       if (helper && helper.stdin?.writable) {
-        helper.stdin.write(JSON.stringify(expanded ? { hwnd: String(hwnd), clear: 1 } : { hwnd: String(hwnd), r: Math.round(r) }) + '\n');
+        helper.stdin.write(JSON.stringify(expanded ? { hwnd: String(hwnd), clear: 1 } : { hwnd: String(hwnd), r: Math.round(r), rtr: Math.round(rtr) }) + '\n');
       }
     }
     shapeSyncCache.set(win.id, { ovKey, rgnKey });
@@ -896,16 +921,12 @@ function attachChromeEvents(win: BrowserWindow): void {
   const wid = win.id;
 
   if (nativeChromeWins.has(win) || macShapeWins.has(win)) {
-    // 系统原生移动/吸附循环开始前立即清除自定义区域，拖动中绝不改窗口区域；拖动结束按落点决定是否恢复超椭圆外轮廓
-    win.on('will-move', () => {
-      const h = Number(win.getNativeWindowHandle().readBigUInt64LE(0).toString());
-      const helper = ensureShapeHelper();
-      if (helper && helper.stdin && helper.stdin.writable) helper.stdin.write(JSON.stringify({ hwnd: String(h), clear: 1 }) + '\n');
-      const prev = shapeSyncCache.get(win.id);
-      if (prev) shapeSyncCache.set(win.id, { ...prev, rgnKey: 'clear' });
-    });
+    // 平移不改变窗口宽高与圆角，保持自定义区域跟随窗口移动；尺寸变化/最大化/还原时去重同步
     win.on('moved', () => scheduleNativeShapeSync(win, true));
   }
+  win.webContents.on('did-finish-load', () => {
+    setTimeout(() => { if (!win.isDestroyed()) scheduleNativeShapeSync(win, true); }, 400);
+  });
 
   win.on('maximize', () => {
     const st = getCState(win);
@@ -1112,6 +1133,19 @@ function resolveThemeMain(mode: 'light' | 'dark' | 'system' | 'time', schedule?:
   try { return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'; } catch { return 'light'; }
 }
 
+function normalizeTextChannel(v: unknown): number {
+  const n = Number(v);
+  const opts = [25, 50, 75, 100];
+  if (!Number.isFinite(n)) return 100;
+  let best = opts[0];
+  for (const o of opts) if (Math.abs(n - o) <= Math.abs(n - best)) best = o;
+  return best;
+}
+
+function normalizeHaomiSettings(raw: any): HaomiRuntimePrefs {
+  return normalizeHaomiRuntimePrefs(raw, { lowWarnCount: 64, staleDays: 7, spanPreset: 'standard' });
+}
+
 function readSettings(): AppSettings {
   const merged = { ...DEFAULT_SETTINGS, ...store.readJson<Partial<AppSettings>>('settings.json', {}) };
   // 外观 / 物理引擎深合并：旧 settings.json 缺新字段时补默认值
@@ -1126,6 +1160,9 @@ function readSettings(): AppSettings {
   // 旧版本机全局密钥已废弃，读取时直接丢弃
   delete (merged as any).encSecret;
   if (!['off', 'brief', 'detailed', 'full'].includes(String(merged.hintLevel))) merged.hintLevel = 'detailed';
+  merged.textChannel = normalizeTextChannel(merged.textChannel);
+  merged.haomi = normalizeHaomiSettings(merged.haomi);
+  setHaomiRuntimePrefs(merged.haomi);
   return merged;
 }
 
@@ -1419,7 +1456,12 @@ async function bootstrap(): Promise<void> {
       if (s.appearance && typeof s.appearance === 'object') {
         next.appearance = { ...(prev.appearance || {}), ...(s.appearance as object) } as AppSettings['appearance'];
       }
+      next.textChannel = normalizeTextChannel(next.textChannel);
+      next.haomi = normalizeHaomiSettings(
+        s.haomi && typeof s.haomi === 'object' ? { ...(prev.haomi || {}), ...(s.haomi as object) } : (prev.haomi || {})
+      );
       writeSettings(next);
+      setHaomiRuntimePrefs(next.haomi);
       if (s.simpleTheme || s.simpleSchedule || s.simpleMode !== undefined) applySimpleNativeTheme();
       if (s.appearance) {
         for (const w of [...nativeChromeWins, ...macShapeWins]) {

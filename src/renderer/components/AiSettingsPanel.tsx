@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CountdownDialog } from './CountdownDialog';
 import { Icon } from './Icons';
 import { Hint } from './Hint';
+import { GlassSelect } from './GlassSelect';
 import './AiAssistant.css';
 
 interface Props {
@@ -40,9 +41,18 @@ export const PinSeparatorSettings: React.FC<{ variant?: 'full' | 'lite' }> = ({ 
     <div className={`ai-set ${variant === 'lite' ? 'lite-form' : ''}`}>
       <label className="ai-field">
         <span>置顶分隔方式</span>
-        <select value={sepStyle} onChange={(e) => { setSepStyle(e.target.value); void saveSep({ style: e.target.value }); }}>
-          {SEP_OPTS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
-        </select>
+        {variant === 'lite' ? (
+          <select value={sepStyle} onChange={(e) => { setSepStyle(e.target.value); void saveSep({ style: e.target.value }); }}>
+            {SEP_OPTS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+          </select>
+        ) : (
+          <GlassSelect
+            ariaLabel="置顶分隔方式"
+            value={sepStyle}
+            options={SEP_OPTS.map((o) => ({ value: o.v, label: o.label }))}
+            onChange={(v) => { const s = String(v); setSepStyle(s); void saveSep({ style: s }); }}
+          />
+        )}
       </label>
       {(sepStyle === 'note' || sepStyle === 'both') && (
         <label className="ai-field">
@@ -104,6 +114,13 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
     api.ai.resolveWorkspace?.().then((r: any) => {
       if (r?.path) setWsPath(r.path);
     }).catch(() => {});
+    const offCfg = api.ai.onConfigChanged?.((c: any) => {
+      if (c && typeof c === 'object') {
+        setCfg(c);
+        if (typeof c.showInList === 'boolean') setShowInList(c.showInList);
+      }
+    });
+    return () => { if (typeof offCfg === 'function') offCfg(); };
   }, []);
 
   const onPreset = (id: string) => {
@@ -259,11 +276,20 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
         <div className="ai-grid-2">
           <label className="ai-field">
             <span>服务商预设</span>
-            <select value={presetId} onChange={(e) => onPreset(e.target.value)}>
-              {(presets.length ? presets : [{ id: 'deepseek', name: 'DeepSeek 深度求索' }]).map((p: any) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
+            {variant === 'lite' ? (
+              <select value={presetId} onChange={(e) => onPreset(e.target.value)}>
+                {(presets.length ? presets : [{ id: 'deepseek', name: 'DeepSeek 深度求索' }]).map((p: any) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            ) : (
+              <GlassSelect
+                ariaLabel="服务商预设"
+                value={presetId}
+                options={(presets.length ? presets : [{ id: 'deepseek', name: 'DeepSeek 深度求索' }]).map((p: any) => ({ value: p.id, label: p.name }))}
+                onChange={(v) => onPreset(String(v))}
+              />
+            )}
           </label>
           <label className="ai-field">
             <span>接口地址（Base URL）</span>
@@ -340,16 +366,32 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
           </div>
         </details>
 
-        <div className="ai-switch-row">
-          <label className="ai-check-line">
-            <input type="checkbox" checked={showInList} onChange={async (e) => {
-              const v = e.target.checked;
-              setShowInList(v);
-              await save({ showInList: v });
-            }} />
-            <span>在好友列表显示 AI 助手</span>
-          </label>
-        </div>
+        {variant === 'lite' ? (
+          <div className="ai-switch-row">
+            <label className="ai-check-line">
+              <input type="checkbox" checked={showInList} onChange={async (e) => {
+                const v = e.target.checked;
+                setShowInList(v);
+                await save({ showInList: v });
+              }} />
+              <span>在好友列表显示 AI 助手</span>
+            </label>
+          </div>
+        ) : (
+          <div className="switch-row ai-show-in-list-row">
+            <span className="switch-label">在好友列表显示 AI 助手</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showInList}
+              aria-label="在好友列表显示 AI 助手"
+              className={`switch${showInList ? ' on' : ''}`}
+              onClick={() => { const v = !showInList; setShowInList(v); void save({ showInList: v }); }}
+            >
+              <span className="switch-knob" />
+            </button>
+          </div>
+        )}
         <Hint className="ai-hint" brief="关掉后不在好友列表里显示 AI，这里还能用。" detailed="关闭后 AI 好友从左侧列表隐藏，但仍可在本设置页或独立 AI 窗口对话；普通好友同样支持右键或「⋯」置顶、隐藏与备注。" full="关闭后 AI 好友条目不再出现在左侧好友列表中，但你依然可以在当前设置页直接切换回对话，或通过独立 AI 窗口与它聊天，不会清除历史对话或已保存的密钥。所有普通好友和 AI 好友在好友列表中都支持右键或「⋯」菜单进行置顶、隐藏与备注。" />
 
         {/* 修改软件开关：自动定位工作目录，开启前 5 秒确认 */}

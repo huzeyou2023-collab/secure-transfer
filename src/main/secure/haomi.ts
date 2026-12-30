@@ -20,8 +20,42 @@ const BLOCK = 128;
 /** 单张表最多承载 128 个 Base32 符号（约 80 字节）；超出改走文件通道，不做豪密二次加密 */
 const TABLE_CHARS = BLOCK;
 const PLAIN_PREFIX = 'H2P.';
-const LOW = 64;
-const STALE_MS = 7 * 864e5;
+export type HaomiSpanPreset = 'compact' | 'standard' | 'long';
+export interface HaomiRuntimePrefs {
+  lowWarnCount: number;
+  staleDays: number;
+  spanPreset: HaomiSpanPreset;
+}
+
+const DEFAULT_HM_PREFS: HaomiRuntimePrefs = { lowWarnCount: 64, staleDays: 7, spanPreset: 'standard' };
+let hmPrefs: HaomiRuntimePrefs = { ...DEFAULT_HM_PREFS };
+
+export function normalizeHaomiRuntimePrefs(raw: any, base: HaomiRuntimePrefs = DEFAULT_HM_PREFS): HaomiRuntimePrefs {
+  const out = { ...base };
+  if (raw && typeof raw === 'object') {
+    if (raw.lowWarnCount !== undefined) {
+      const n = Math.round(Number(raw.lowWarnCount));
+      if (Number.isFinite(n)) out.lowWarnCount = Math.max(0, Math.min(512, n));
+    }
+    if (raw.staleDays !== undefined) {
+      const n = Math.round(Number(raw.staleDays));
+      if (Number.isFinite(n)) out.staleDays = Math.max(1, Math.min(30, n));
+    }
+    if (raw.spanPreset === 'compact' || raw.spanPreset === 'standard' || raw.spanPreset === 'long') {
+      out.spanPreset = raw.spanPreset;
+    }
+  }
+  return out;
+}
+
+export function setHaomiRuntimePrefs(patch: Partial<HaomiRuntimePrefs>): HaomiRuntimePrefs {
+  hmPrefs = normalizeHaomiRuntimePrefs(patch, hmPrefs);
+  return { ...hmPrefs };
+}
+
+export function getHaomiRuntimePrefs(): HaomiRuntimePrefs {
+  return { ...hmPrefs };
+}
 
 export interface HaoMiBook {
   /** v1 兼容字段；v2 由表密钥派生，不再使用 */
@@ -94,6 +128,8 @@ function save(v: Vault): void {
 }
 
 function newSpan(): number {
+  if (hmPrefs.spanPreset === 'compact') return 128 + crypto.randomInt(129);
+  if (hmPrefs.spanPreset === 'long') return 512 + crypto.randomInt(513);
   return 256 + crypto.randomInt(257);
 }
 
@@ -332,24 +368,67 @@ export interface HaoMiStatus {
 /** 当前册剩余张数（供界面显示、启动自检） */
 export function haomiStatus(): HaoMiStatus {
   const v = load();
+  const staleMs = hmPrefs.staleDays * 864e5;
   if (v.own) {
     const half = Math.floor(v.own.span / 2);
     return {
       remaining: Math.max(0, half - v.own.i),
       span: half,
-      stale: Date.now() - v.own.last > STALE_MS,
+      stale: Date.now() - v.own.last > staleMs,
       last: v.own.last,
     };
   }
   return { remaining: 0, span: 0, stale: false, last: 0 };
 }
 
+export interface HaomiVaultSummary {
+  bookId: string;
+  g: number;
+  i: number;
+  halfSpan: number;
+  remaining: number;
+  seenBooks: number;
+  last: number;
+  stale: boolean;
+}
+
+export function haomiVaultSummary(): HaomiVaultSummary {
+  const v = load();
+  const st = haomiStatus();
+  if (!v.own) return { bookId: '', g: 0, i: 0, halfSpan: 0, remaining: 0, seenBooks: Object.keys(v.seen || {}).length, last: 0, stale: st.stale };
+  return {
+    bookId: v.own.id,
+    g: v.own.g,
+    i: v.own.i,
+    halfSpan: Math.floor(v.own.span / 2),
+    remaining: st.remaining,
+    seenBooks: Object.keys(v.seen || {}).length,
+    last: v.own.last || 0,
+    stale: st.stale,
+  };
+}
+
+/** 手动生成新豪密册：替换本方新册配置，不影响历史密文解密与当前已建连接的会话快照 */
+export function rotateOwnBook(): HaomiVaultSummary {
+  const v = load();
+  v.own = {
+    id: crypto.randomBytes(8).toString('hex'),
+    seed: crypto.randomBytes(32).toString('hex'),
+    g: 0,
+    i: 0,
+    span: newSpan(),
+    last: Date.now(),
+  };
+  save(v);
+  return haomiVaultSummary();
+}
+
 function warnIfLow(v: Vault): void {
   const own = v.own;
-  if (!own) return;
+  if (!own || hmPrefs.lowWarnCount <= 0) return;
   const remaining = Math.floor(own.span / 2) - own.i;
-  if (remaining > LOW) return;
-  if (Date.now() - own.last < STALE_MS) return;
+  if (remaining > hmPrefs.lowWarnCount) return;
+  if (Date.now() - own.last < hmPrefs.staleDays * 864e5) return;
   if (v.warned && Date.now() - v.warned < 864e5) return;
   v.warned = Date.now();
   save(v);
@@ -360,7 +439,7 @@ function warnIfLow(v: Vault): void {
       dialog.showMessageBox({
         type: 'warning',
         title: '豪密乱码表不足',
-        message: '本机豪密乱码表只剩 ' + remaining + ' 张，且已超过 7 天没有和对端交换新册。',
+        message: '本机豪密乱码表只剩 ' + remaining + ' 张，且已超过 ' + hmPrefs.staleDays + ' 天没有和对端交换新册。',
         detail: '继续离线发送可能耗尽乱码表。请尽快连上对端，程序会自动换册。',
         buttons: ['知道了'],
         noLink: true,

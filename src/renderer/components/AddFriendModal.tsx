@@ -3,6 +3,7 @@ import type { EncryptionStrength } from '../types';
 import { ENCRYPTION_STRENGTHS } from '../types';
 import { Hint } from './Hint';
 import { Icon } from './Icons';
+import { GlassSelect } from './GlassSelect';
 
 interface Props {
   open: boolean;
@@ -109,14 +110,14 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
         <div className="modal-field">
           <label htmlFor="af-strength">加密强度（对方设置的值）</label>
           <div className="key-input-row">
-            <select
+            <GlassSelect
               id="af-strength"
-              className="form-control"
+              className="af-glass-select"
+              ariaLabel="加密强度"
               value={strength}
-              onChange={(e) => setStrength(Number(e.target.value) as EncryptionStrength)}
-            >
-              {ENCRYPTION_STRENGTHS.map((s) => <option key={s} value={s}>{strengthText(s)}</option>)}
-            </select>
+              options={ENCRYPTION_STRENGTHS.map((s) => ({ value: s, label: strengthText(s) }))}
+              onChange={(v) => setStrength(Number(v) as EncryptionStrength)}
+            />
           </div>
         </div>
 

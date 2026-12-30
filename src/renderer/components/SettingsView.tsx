@@ -61,6 +61,25 @@ function fmtSize(n?: number): string {
   return (n / 1048576).toFixed(1) + ' MB';
 }
 
+type HaomiSpanPreset = 'compact' | 'standard' | 'long';
+interface HaomiPrefs { lowWarnCount: number; staleDays: number; spanPreset: HaomiSpanPreset; }
+
+function normalizeHaomiLocal(raw: any): HaomiPrefs {
+  const preset = raw?.spanPreset === 'compact' || raw?.spanPreset === 'long' ? raw.spanPreset : 'standard';
+  const low = Math.max(0, Math.min(512, Math.round(Number(raw?.lowWarnCount ?? 64) || 0)));
+  const days = Math.max(1, Math.min(30, Math.round(Number(raw?.staleDays ?? 7) || 7)));
+  return { lowWarnCount: low, staleDays: days, spanPreset: preset };
+}
+
+function normChannelLocal(v: unknown): number {
+  const n = Number(v);
+  const opts = [25, 50, 75, 100];
+  if (!Number.isFinite(n)) return 100;
+  let best = opts[0];
+  for (const o of opts) if (Math.abs(n - o) <= Math.abs(n - best)) best = o;
+  return best;
+}
+
 /** 外观参数滑杆（可选一行小字说明） */
 const GlassSlider: React.FC<{
   label: string;
@@ -174,7 +193,10 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [appearanceConfirm, setAppearanceConfirm] = useState(false);
   const [encStrength, setEncStrength] = useState<EncryptionStrength>(DEFAULT_ENCRYPTION_STRENGTH);
   const [textChannel, setTextChannel] = useState(100);
-  const [tcCountdown, setTcCountdown] = useState(0);
+  const [haomi, setHaomi] = useState<HaomiPrefs>({ lowWarnCount: 64, staleDays: 7, spanPreset: 'standard' });
+  const [haomiInfo, setHaomiInfo] = useState<any>(null);
+  const [haomiRotateOpen, setHaomiRotateOpen] = useState(false);
+  const [haomiErr, setHaomiErr] = useState('');
   const [encConfirm, setEncConfirm] = useState<null | { kind: 'strength'; strength: EncryptionStrength }>(null);
   const [encErr, setEncErr] = useState('');
   const [encBusy, setEncBusy] = useState(false);
@@ -213,8 +235,6 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const apRef = useRef<Appearance>(DEFAULT_APPEARANCE);
   const isMacHost = (window as any).api?.platform === 'darwin';
   const brandIcon = useMemo(() => drawDisplayIcon(ap.accent, 256), [ap.accent]);
-  const tcSaved = useRef(100);
-  const tcDeadline = useRef(0);
   const saveTimer = useRef<number | undefined>(undefined);
   const nickTimer = useRef<number | undefined>(undefined);
 
@@ -245,9 +265,8 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
       setMinToTray(!!r.settings?.minimizeToTray);
       setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
       setEncStrength(r.settings?.encStrength || DEFAULT_ENCRYPTION_STRENGTH);
-      const channel = typeof r.settings?.textChannel === 'number' ? r.settings.textChannel : 100;
-      tcSaved.current = channel;
-      setTextChannel(channel);
+      setTextChannel(normChannelLocal(r.settings?.textChannel ?? 100));
+      setHaomi(normalizeHaomiLocal(r.settings?.haomi));
       const appearance = normalizeAppearance(r.settings?.appearance);
       apRef.current = appearance;
       setAp(appearance);
@@ -368,38 +387,38 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
     (window as any).api.setSettings(next);
   };
 
-  const tcTimer = useRef<number | undefined>(undefined);
-  const clearTcTimer = () => {
-    window.clearInterval(tcTimer.current);
-    tcTimer.current = undefined;
+  useEffect(() => {
+    if (tab !== 'encryption') return;
+    const api = (window as any).api;
+    api.getHaomiInfo?.().then((info: any) => {
+      if (!info) return;
+      setHaomiInfo(info);
+      if (info.prefs) setHaomi(normalizeHaomiLocal(info.prefs));
+      if (typeof info.textChannel === 'number') setTextChannel(normChannelLocal(info.textChannel));
+    }).catch(() => {});
+  }, [tab]);
+
+  const applyTextChannel = async (v: number) => {
+    const next = normChannelLocal(v);
+    setTextChannel(next);
+    await (window as any).api.setSettings({ textChannel: next });
   };
-  const commitTextChannel = async (v: number) => {
-    clearTcTimer();
-    setTcCountdown(0);
-    tcSaved.current = v;
-    await (window as any).api.setSettings({ textChannel: v });
-  };
-  const changeTextChannel = (v: number) => {
-    setTextChannel(v);
-    clearTcTimer();
-    if (v === tcSaved.current) {
-      setTcCountdown(0);
-      return;
+
+  const saveHaomiPrefs = async (patch: Partial<HaomiPrefs>) => {
+    setHaomi((h) => normalizeHaomiLocal({ ...h, ...patch }));
+    setHaomiErr('');
+    try {
+      const api = (window as any).api;
+      if (!api.setHaomiPrefs) return;
+      const r = await api.setHaomiPrefs(patch);
+      if (r?.info) {
+        setHaomiInfo(r.info);
+        if (r.info.prefs) setHaomi(normalizeHaomiLocal(r.info.prefs));
+      }
+    } catch (e: any) {
+      setHaomiErr(e?.message || '保存豪密参数失败');
     }
-    tcDeadline.current = Date.now() + 3000;
-    setTcCountdown(3);
-    tcTimer.current = window.setInterval(() => {
-      const left = Math.max(0, Math.ceil((tcDeadline.current - Date.now()) / 1000));
-      setTcCountdown(left);
-      if (left <= 0) void commitTextChannel(v);
-    }, 120);
   };
-  const undoTextChannel = () => {
-    clearTcTimer();
-    setTcCountdown(0);
-    setTextChannel(tcSaved.current);
-  };
-  useEffect(() => clearTcTimer, []);
 
   /** 回车键行为：立即持久化，并同步给聊天输入框 */  const changeSendKey = (mode: SendKeyMode) => {
     setSendKey(mode);
@@ -526,7 +545,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.9'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.10'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -608,18 +627,23 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 />
                 {ap.theme === 'time' && (
                   <div className="time-schedule-box">
-                    <label className="switch-row">
+                    <div className="switch-row">
                       <span>跟随当地日出日落</span>
-                      <input
-                        type="checkbox"
-                        checked={ap.useSunTimes}
-                        onChange={(e) => {
-                          const v = e.target.checked;
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={ap.useSunTimes}
+                        aria-label="跟随当地日出日落"
+                        className={`switch${ap.useSunTimes ? ' on' : ''}`}
+                        onClick={() => {
+                          const v = !ap.useSunTimes;
                           if (v) void locateSun();
                           else updateAppearance({ useSunTimes: false });
                         }}
-                      />
-                    </label>
+                      >
+                        <span className="switch-knob" />
+                      </button>
+                    </div>
                     {ap.useSunTimes ? (
                       <div className="schedule-geo">
                         <div>{ap.geoLabel || '正在获取当前网络位置…'}</div>
@@ -789,26 +813,121 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   full={<>当前：{strengthDetail(encStrength)}。128 / 192 / 256 位走 CPU AES-NI 硬件指令加速，速度最快；64 位为兼容旧设备通道；512 / 1024 位拆成 2 / 4 段 256 位密钥级联加密，密钥空间更大、计算开销略增。建立连接时<b>以被连接方的加密强度配置为准</b>，两端强度不一致会自动协商；修改强度不影响已建立的连接，下次重连时生效。</>}
                 />
 
-                <div className="settings-section-title">文字消息通道</div>
-                <GlassSlider
-                  label="独立程度"
-                  value={textChannel}
-                  min={0}
-                  max={100}
-                  suffix="%"
-                  hint={<Hint className="settings-hint-inline" brief="调文字与文件是否共用加密通道。" detailed="左端文字与文件共用密钥通道，右端文字使用独立派生的密钥通道。两端都需较新版本，修改对新消息立即生效。" full="0% 时文字消息与文件传输复用同一条密钥通道；100% 时文字改用独立派生的密钥材料加密，与文件互不共用；中间百分比按权重混合。停止拖动 5 秒后应用（可立即应用或撤销）。需双方均支持该特性才完全按所选比例派生，修改只对之后发出的新消息生效，历史消息密钥不变。" />} 
-                  snaps={[25, 50, 75, 100]}
-                  onChange={changeTextChannel}
+                <div className="settings-section-title">豪密</div>
+                <Hint
+                  className="settings-hint"
+                  brief="独立密钥材料占比档位，点选立即生效。"
+                  detailed="25% / 50% / 75% / 100% 四档对应文字加密中独立密钥材料与文件主通道共享材料的混合比例，100% 为全独立密钥材料。点选后对新发出的文字立即生效，两端选不同档位也能正常互解。"
+                  full="豪密文字通道的独立程度改为四个固定档位，避免连续百分比带来的意外配置。25% 表示派生密钥中四分之一字节取自独立材料、其余取自共享材料；50%、75% 依此类推；100% 表示文字完全使用独立派生的密钥材料，与文件通道互不共用。所选比例随密文帧头发给对端，对端按帧头还原同一比例，因此两端档位不同也能互相解密。点选后立即对新消息生效，历史消息密钥不变。"
                 />
-                {tcCountdown > 0 && (
-                  <div className="tc-countdown-bar">
-                    <span>{textChannel}% 将在 {tcCountdown} 秒后应用；可继续拖动修改。</span>
-                    <span className="tc-countdown-actions">
-                      <button className="btn btn-sm btn-primary" onClick={() => void commitTextChannel(textChannel)}>立即应用</button>
-                      <button className="btn btn-sm glass-btn" onClick={undoTextChannel}>撤销</button>
-                    </span>
+                <LiquidSeg
+                  ariaLabel="豪密档位"
+                  value={textChannel}
+                  options={[
+                    { value: 25, label: '25%' },
+                    { value: 50, label: '50%' },
+                    { value: 75, label: '75%' },
+                    { value: 100, label: '100%' },
+                  ]}
+                  onChange={(v) => void applyTextChannel(Number(v))}
+                />
+
+                <div className="settings-section-title">豪密册参数与提醒</div>
+                <div className="settings-label"><span>新册册长档位</span><span className="settings-value">{haomi.spanPreset === 'compact' ? '紧凑（每方向 64–128 张）' : haomi.spanPreset === 'long' ? '长册（每方向 256–512 张）' : '标准（每方向 128–256 张）'}</span></div>
+                <LiquidSeg
+                  ariaLabel="豪密册长档位"
+                  value={haomi.spanPreset}
+                  options={[
+                    { value: 'compact', label: '紧凑' },
+                    { value: 'standard', label: '标准' },
+                    { value: 'long', label: '长册' },
+                  ]}
+                  onChange={(v) => void saveHaomiPrefs({ spanPreset: v as HaomiSpanPreset })}
+                />
+                <Hint
+                  className="settings-hint"
+                  brief="每发一条豪密文字消耗一张表，册长只影响之后新建的册。"
+                  detailed="紧凑：整册 128–256 张（每个方向 64–128 张）；标准（默认）：整册 256–512 张（每个方向 128–256 张）；长册：整册 512–1024 张（每个方向 256–512 张）。修改后对新创建的册生效，不影响正在使用的册。"
+                  full="一册随机底本由随机种子派生一叠置换表，收发双方各占半册以避免同一方向重复使用同一张表。紧凑档总册长随机取 128–256 张，每方向 64–128 张，适合极轻量、频繁换册场景；标准档总册长随机取 256–512 张，每方向 128–256 张，与历史版本默认完全一致；长册档总册长随机取 512–1024 张，每方向 256–512 张，适合长时间离线、发送文字频繁的场景。册长属于本地建册参数，通过握手协商同步给对端，不影响密文格式与互解兼容性。"
+                />
+                <div className="haomi-num-row">
+                  <div className="haomi-num-card">
+                    <label>
+                      <span>低余量提醒阈值（张，0 表示关闭）</span>
+                      <input
+                        id="haomi-low-input"
+                        type="number"
+                        min={0}
+                        max={512}
+                        step={1}
+                        value={haomi.lowWarnCount}
+                        onChange={(e) => setHaomi((h) => ({ ...h, lowWarnCount: Math.max(0, Math.min(512, Math.round(Number(e.target.value) || 0))) }))}
+                        onBlur={() => void saveHaomiPrefs({ lowWarnCount: haomi.lowWarnCount })}
+                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                      />
+                    </label>
                   </div>
-                )}
+                  <div className="haomi-num-card">
+                    <label>
+                      <span>离线提醒天数（1–30 天）</span>
+                      <input
+                        id="haomi-days-input"
+                        type="number"
+                        min={1}
+                        max={30}
+                        step={1}
+                        value={haomi.staleDays}
+                        onChange={(e) => setHaomi((h) => ({ ...h, staleDays: Math.max(1, Math.min(30, Math.round(Number(e.target.value) || 1))) }))}
+                        onBlur={() => void saveHaomiPrefs({ staleDays: haomi.staleDays })}
+                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <Hint
+                  className="settings-hint"
+                  brief="同时满足「剩余表不足阈值」和「离线超过天数」才提醒，每天最多一次。"
+                  detailed="剩余可用表数降到低余量阈值及以下，且距离最近一次用表已超过设定天数时弹窗提醒；阈值设为 0 时不弹低量提醒。状态面板中的「离线陈旧」也按该天数判定。"
+                  full="豪密乱码表一表一用、不可重复使用。当剩余表数不多且长时间未与对端交换新册时，继续离线发文字可能把本方向剩余表用完。提醒阈值默认 64 张（可调 0–512 张，设为 0 表示不再弹窗）；离线天数默认 7 天（可调 1–30 天）。提醒每天最多弹一次，连上对端换册后余量会恢复。"
+                />
+                <div className="haomi-actions">
+                  <span className="settings-hint-inline">手动换册后，新建立的连接使用新册；已连接会话在重连前继续沿用已协商的册。</span>
+                  <button type="button" className="btn glass-btn haomi-rotate-btn" onClick={() => setHaomiRotateOpen(true)}>生成新豪密册</button>
+                </div>
+                {haomiErr && <div className="add-err">{haomiErr}</div>}
+
+                <div className="haomi-info-box">
+                  <div className="haomi-sub-title">当前豪密册实时参数</div>
+                  <div className="about-rows">
+                    <div className="about-row"><span>当前册号</span><span className="mono">{haomiInfo?.bookId || '首次发消息时生成'}</span></div>
+                    <div className="about-row"><span>当前代 / 下一张表号</span><span className="mono">{haomiInfo && haomiInfo.bookId ? `第 ${haomiInfo.g} 代 · 第 ${haomiInfo.i} 张` : '—'}</span></div>
+                    <div className="about-row"><span>本方向剩余表数</span><span className="mono">{haomiInfo ? `${haomiInfo.remaining} / ${haomiInfo.halfSpan} 张` : '—'}</span></div>
+                    <div className="about-row"><span>已记录对端册数</span><span className="mono">{haomiInfo ? `${haomiInfo.seenBooks} 册` : '—'}</span></div>
+                    <div className="about-row"><span>最近用表时间</span><span>{haomiInfo?.last ? new Date(haomiInfo.last).toLocaleString() : '—'}</span></div>
+                    <div className="about-row"><span>离线陈旧判定</span><span>{haomiInfo ? (haomiInfo.stale ? `超过 ${haomi.staleDays} 天未换表` : `正常（${haomi.staleDays} 天内）`) : '—'}</span></div>
+                  </div>
+                  <div className="haomi-sub-title" style={{ marginTop: 8 }}>固定协议规格（为保证两端互解不可修改）</div>
+                  <div className="settings-hint-inline">单表 128 个 Base32 符号（约 80 字节 UTF-8 明文），超长文字自动转 H2P. 标记走文件通道；密文格式 H2.册号.代.表号.填充.正文；向下兼容旧版 v1 密文。</div>
+                </div>
+                <ConfirmDialog
+                  open={haomiRotateOpen}
+                  title="生成新豪密册"
+                  description="确认立即生成一册新的豪密随机表？新建立的连接与换册同步将使用新册；当前已建立连接沿用已协商的册直到重连，历史密文与聊天记录仍可正常解密。当前所选新册长档位会一并应用。"
+                  confirmText="确认生成新册"
+                  onCancel={() => setHaomiRotateOpen(false)}
+                  onConfirm={() => {
+                    setHaomiRotateOpen(false);
+                    void (async () => {
+                      const api = (window as any).api;
+                      if (!api.rotateHaomiBook) return;
+                      const r = await api.rotateHaomiBook();
+                      if (r?.info) {
+                        setHaomiInfo(r.info);
+                        if (r.info.prefs) setHaomi(normalizeHaomiLocal(r.info.prefs));
+                      }
+                    })();
+                  }}
+                />
 
                 <div className="settings-section-title">连接密钥</div>
                 <Hint className="settings-hint" brief="每个好友的密钥在「添加好友」时设置，不再在这里填本机密钥。" detailed="本页只设全局加密强度。针对某位好友的连接密钥在「添加好友」弹窗中填写，由这段好友关系双向共用，留空则用默认加密。" full="为避免多套密钥混淆，本页不再填写全局个人连接密钥。需要自定义密钥时，在「添加好友」弹窗里为该好友填写连接密钥：由这段好友关系双向共用，对方同意申请时必须输入相同密钥才能建立连接；对方发来的申请若带密钥，你同意时也要输入相同密钥；双方都留空则直接使用默认加密，好友之间互不影响。" />
@@ -898,7 +1017,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <div className="settings-section-title">程序更新</div>
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
-                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.9'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.9'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.9'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
+                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.10'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.10'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.10'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
                 </div>
 
                 <div className="settings-section-title">缓存</div>
@@ -977,7 +1096,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.9'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.10'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>

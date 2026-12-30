@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { uuidv4 } from './util';
 import { PeerManager } from './secure/session';
+import { getHaomiRuntimePrefs, haomiVaultSummary, normalizeHaomiRuntimePrefs, rotateOwnBook, setHaomiRuntimePrefs } from './secure/haomi';
 import { APP_VERSION, type SendKeyMode } from './index';
 import { Strength } from './secure/keys';
 import { getNetworkInfo } from './net-info';
@@ -13,14 +14,14 @@ interface SettingsApi {
   isPortable: boolean;
   getSettings: () => {
     autoStart: boolean; minimizeToTray: boolean; appearance: any; sendKey: SendKeyMode;
-    encStrength: Strength; textChannel: number; onboardingDone: boolean;
+    encStrength: Strength; textChannel: number; onboardingDone: boolean; haomi?: any;
     darkNoticeOff: boolean;
     hintLevel?: 'off' | 'brief' | 'detailed' | 'full';
   };
   getCryptoInfo: () => { strength: Strength; hasCustomKey: boolean };
   setSettings: (s: Partial<{
     autoStart: boolean; minimizeToTray: boolean; appearance: any; sendKey: SendKeyMode;
-    encStrength: Strength; textChannel: number; onboardingDone: boolean;
+    encStrength: Strength; textChannel: number; onboardingDone: boolean; haomi?: any;
     darkNoticeOff: boolean;
     hintLevel?: 'off' | 'brief' | 'detailed' | 'full';
   }>) => any;
@@ -61,7 +62,50 @@ export function filterUiContacts<T extends { id?: string; online?: boolean; conn
   });
 }
 
+function normTextChannel(v: unknown): number {
+  const n = Number(v);
+  const opts = [25, 50, 75, 100];
+  if (!Number.isFinite(n)) return 100;
+  let best = opts[0];
+  for (const o of opts) if (Math.abs(n - o) <= Math.abs(n - best)) best = o;
+  return best;
+}
+
+function buildHaomiInfo(settingsApi: SettingsApi) {
+  const s = settingsApi.getSettings() as any;
+  const prefs = normalizeHaomiRuntimePrefs(s.haomi);
+  setHaomiRuntimePrefs(prefs);
+  const sum = haomiVaultSummary();
+  return {
+    ...sum,
+    prefs: getHaomiRuntimePrefs(),
+    textChannel: normTextChannel(s.textChannel),
+    tableChars: 128,
+    plainPrefix: 'H2P.',
+    cipherPrefix: 'H2.',
+  };
+}
+
 export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi): void {
+  for (const ch of ['get-haomi-info', 'set-haomi-prefs', 'haomi-rotate-book']) {
+    try { ipcMain.removeHandler(ch); } catch {}
+  }
+  ipcMain.handle('get-haomi-info', () => buildHaomiInfo(settingsApi));
+  ipcMain.handle('set-haomi-prefs', (_e, patch: any) => {
+    const prev = ((settingsApi.getSettings() as any).haomi || {});
+    const merged = normalizeHaomiRuntimePrefs({ ...prev, ...(patch || {}) });
+    setHaomiRuntimePrefs(merged);
+    settingsApi.setSettings({ haomi: merged });
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send('settings:changed');
+    }
+    return { ok: true, info: buildHaomiInfo(settingsApi) };
+  });
+  ipcMain.handle('haomi-rotate-book', () => {
+    rotateOwnBook();
+    return { ok: true, info: buildHaomiInfo(settingsApi) };
+  });
+
   ipcMain.handle('get-self', () => peers.getSelfInfo());
 
   ipcMain.handle('get-runtime-info', () => ({

@@ -26,7 +26,7 @@ export function LiquidSeg<T extends string | number = string>({ options, value, 
   const activeIdx = Math.max(0, options.findIndex((o) => o.value === value));
   const [box, setBox] = useState<Box>({ x: 0, y: 4, w: 0, h: 30 });
   const [instant, setInstant] = useState(true);
-  const [drag, setDrag] = useState<{ dx: number; target: number } | null>(null);
+  const [drag, setDrag] = useState<{ x: number; over: number; target: number } | null>(null);
   const [pressing, setPressing] = useState(false);
 
   const gestureRef = useRef<{
@@ -36,6 +36,8 @@ export function LiquidSeg<T extends string | number = string>({ options, value, 
     startX: number;
     startW: number;
     startCenterVp: number;
+    minX: number;
+    maxX: number;
     moved: boolean;
   } | null>(null);
   const suppressClickRef = useRef(false);
@@ -101,13 +103,20 @@ export function LiquidSeg<T extends string | number = string>({ options, value, 
     if (!btn) return;
     cleanupRef.current?.();
     const bb = btn.getBoundingClientRect();
+    const wrapLeft = wrapRef.current?.getBoundingClientRect().left || 0;
+    const firstBtn = btnRefs.current[0];
+    const lastBtn = btnRefs.current[optionsRef.current.length - 1];
+    const minX = firstBtn ? firstBtn.getBoundingClientRect().left - wrapLeft : bb.left - wrapLeft;
+    const maxX = lastBtn ? Math.max(minX, lastBtn.getBoundingClientRect().right - wrapLeft - bb.width) : bb.left - wrapLeft;
     const g = {
       pointerId: e.pointerId,
       x0: e.clientX,
       y0: e.clientY,
-      startX: bb.left - (wrapRef.current?.getBoundingClientRect().left || 0),
+      startX: bb.left - wrapLeft,
       startW: bb.width,
       startCenterVp: bb.left + bb.width / 2,
+      minX,
+      maxX,
       moved: false,
     };
     gestureRef.current = g;
@@ -135,7 +144,9 @@ export function LiquidSeg<T extends string | number = string>({ options, value, 
       }
       if (cur.moved) {
         ev.preventDefault();
-        setDrag({ dx, target: targetForDx(cur, dx) });
+        const rawX = cur.startX + dx;
+        const cx = Math.max(cur.minX, Math.min(cur.maxX, rawX));
+        setDrag({ x: cx, over: rawX - cx, target: targetForDx(cur, dx) });
       }
     };
     const finish = (ev?: PointerEvent, commit = true) => {
@@ -178,8 +189,11 @@ export function LiquidSeg<T extends string | number = string>({ options, value, 
     void onMouseUp;
   };
 
-  const thumbX = drag && gestureRef.current ? box.x + drag.dx : box.x;
+  const thumbX = drag ? drag.x : box.x;
   const highlightIdx = drag ? drag.target : activeIdx;
+  const rubberOver = drag ? drag.over : 0;
+  const rubberScale = 1 + Math.min(0.1, Math.abs(rubberOver) / 260);
+  const thumbTransform = `translate3d(${thumbX.toFixed(2)}px, ${box.y}px, 0) scaleX(${rubberScale.toFixed(3)})`;
 
   return (
     <div
@@ -203,8 +217,9 @@ export function LiquidSeg<T extends string | number = string>({ options, value, 
         style={{
           width: box.w,
           height: box.h,
-          transform: `translate3d(${thumbX}px, ${box.y}px, 0)`,
-          transition: drag || instant ? 'none' : 'transform 0.36s cubic-bezier(0.22, 1.32, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1), height 0.25s ease',
+          transform: thumbTransform,
+          transformOrigin: rubberOver < 0 ? 'left center' : 'right center',
+          transition: instant || (drag && !rubberOver) ? 'none' : (drag ? 'transform 0.14s ease-out' : 'transform 0.36s cubic-bezier(0.22, 1.32, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1), height 0.25s ease'),
           opacity: box.w > 0 ? 1 : 0,
         }}
         aria-hidden="true"

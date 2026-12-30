@@ -33,7 +33,7 @@ const ContactRow: React.FC<{
   onOpenMenu?: (e: React.MouseEvent) => void;
 }> = ({ c, active, onSelect, onRemove, pinned, remark, isAi, aiReady, onOpenMenu }) => {
   const lan = c.lan && !isAi;
-  const stateText = isAi ? (aiReady ? '在线 · 随时可用' : '未接入 API') : (c.online ? '在线' : c.connecting ? '连接中…' : '离线');
+  const stateText = isAi ? (aiReady ? '在线' : '未接入 API') : (c.online ? '在线' : c.connecting ? '连接中…' : '离线');
   const stateCls = isAi ? (aiReady ? 'on' : 'off') : (c.online ? 'on' : c.connecting ? 'connecting' : 'off');
   return (
     <div
@@ -731,7 +731,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.9'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.10'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>

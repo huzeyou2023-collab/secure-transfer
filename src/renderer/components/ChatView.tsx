@@ -7,6 +7,7 @@ import { VideoThumb } from './VideoThumb';
 import { Icon } from './Icons';
 import { EMOJI_LIST, emojiUrl, splitRich } from '../emoji';
 import { ChatComposer } from './ChatComposer';
+import { GlassSelect } from './GlassSelect';
 
 /** 消息正文富文本：[表情名] 渲染为内联表情图 */
 const RichText: React.FC<{ text: string }> = ({ text }) => (
@@ -579,16 +580,14 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
           return (
             <div className="enc-select-wrap" title="连接该好友时使用的加密强度（以对方设置为准）">
               <span className="enc-note">对方 {peer} 位 · 我方 {myStrength} 位（{lo}→{hi}）</span>
-              <select
-                className="enc-select"
+              <GlassSelect
+                className="enc-glass-select"
+                ariaLabel="连接加密强度"
+                title="连接该好友时使用的加密强度（以对方设置为准）"
                 value={peer}
-                onChange={(e) => {
-                  const s = Number(e.target.value) as EncryptionStrength;
-                  (window.api as any).setContactEnc(contact.id, s);
-                }}
-              >
-                {ENCRYPTION_STRENGTHS.map((s) => <option key={s} value={s}>{s} 位</option>)}
-              </select>
+                options={ENCRYPTION_STRENGTHS.map((s) => ({ value: s, label: `${s} 位` }))}
+                onChange={(v) => { const s = Number(v) as EncryptionStrength; (window.api as any).setContactEnc(contact.id, s); }}
+              />
             </div>
           );
         })()}

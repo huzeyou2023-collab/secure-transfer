@@ -156,7 +156,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
   pushpin: (
     <g transform="rotate(45 12 12)">
-      <path d="m9 4 6 0 1 6 3 2v1.5H5V12l3-2z" {...S} />
+      <path className="pushpin-head" d="m9 4 6 0 1 6 3 2v1.5H5V12l3-2z" {...S} />
       <path d="M12 13.5V20" {...S} />
     </g>
   ),

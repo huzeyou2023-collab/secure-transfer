@@ -981,7 +981,7 @@ html[data-theme] .avatar.has-img {
 }
 
 /* 4. 普通文字按钮/输入框跟随滑块（Windows 稍方、macOS 更圆），图标工具钮默认圆润 */
-html[data-theme] button:not(.avatar):not(.mod-switch):not(.switch):not(.seg-item):not([role='switch']):not(.traffic .light):not(.mode-radio):not(.dot):not(.chat-plus):not(.settings-btn):not(.settings-close):not(.side-pin-btn):not(.chat-expand):not(.ai-settings-gear-btn):not(.transfer-btn):not(.pin-btn):not(.search-clear):not(.ai-hbtn),
+html[data-theme] button:not(.avatar):not(.mod-switch):not(.switch):not(.seg-item):not([role='switch']):not(.traffic .light):not(.mode-radio):not(.dot):not(.chat-plus):not(.settings-btn):not(.settings-close):not(.side-pin-btn):not(.chat-expand):not(.ai-settings-gear-btn):not(.transfer-btn):not(.pin-btn):not(.search-clear):not(.ai-hbtn):not(.glass-select-trigger):not(.glass-select-option),
 html[data-theme] input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
 html[data-theme] select,
 html[data-theme] .ai-set:not(.lite-form) .ai-field input:not([type='checkbox']):not([type='color']):not([type='range']),

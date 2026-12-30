@@ -144,23 +144,23 @@ html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card .cha
 }
 
 /* 8. 普通开关统一胶囊 + 玻璃质感（.switch / .mod-switch / checkbox 开关） */
-@supports (corner-shape: superellipse(1.2)) {html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input),html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']{
+@supports (corner-shape: superellipse(1.2)) {html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch{
     corner-shape: superellipse(1.2) !important;
   }
-}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input),html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']{
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch{
   border-radius: 999px !important;
   -webkit-backdrop-filter: blur(12px) saturate(170%) !important;
   backdrop-filter: blur(12px) saturate(170%) !important;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
   transition: background 0.24s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
 }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch:not(.on),html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch:not(.on){
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(208, 216, 232, 0.46)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.62) !important;
-}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.on,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch.on,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:checked,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']:checked{
+  background: linear-gradient(180deg, rgba(138, 148, 176, 0.44), rgba(116, 126, 156, 0.38)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.5) !important;
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.on,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch.on{
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #ffffff), color-mix(in srgb, var(--accent) 74%, #ffffff)) !important;
   border: 1px solid rgba(255, 255, 255, 0.55) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 10px -4px rgba(var(--accent-rgb, 0, 122, 255), 0.4) !important;
-}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-knob,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch-knob,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input)::after,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']::after{
+}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-knob,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch-knob{
   border-radius: 50% !important;
   corner-shape: round !important;
 }/* 9. 弹窗按钮（含「稍后重启」）胶囊且内外圆角一致 */
@@ -334,7 +334,7 @@ html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg{
   box-sizing: border-box;
   user-select: none;
   touch-action: pan-y;
-  overflow: visible !important;
+  overflow: hidden !important;
 }html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .liquid-seg-thumb{
   position: absolute !important;
   left: 0 !important;
@@ -415,37 +415,7 @@ html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .range-marks{
   border-radius: 2px;
   background: color-mix(in srgb, var(--accent) 55%, var(--text-3, #8a92a8));
   margin-bottom: 3px;
-}/* 非 .settings-row 容器内的玻璃开关几何补齐（如 .switch-row label 内 checkbox） */
-html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox'],html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input){
-  appearance: none !important;
-  -webkit-appearance: none !important;
-  width: 48px !important;
-  height: 28px !important;
-  flex: 0 0 48px !important;
-  position: relative !important;
-  cursor: pointer !important;
-  margin: 0 !important;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(208, 216, 232, 0.46)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.62) !important;
-}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']::after,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:not(.dark-notice-check input)::after{
-  content: '' !important;
-  position: absolute !important;
-  top: 2.5px !important;
-  left: 2.5px !important;
-  width: 21px !important;
-  height: 21px !important;
-  border-radius: 50% !important;
-  corner-shape: round !important;
-  background: radial-gradient(circle at 35% 28%, #ffffff, #f1f4fb 82%) !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24), inset 0 1px 0 #ffffff !important;
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), left 0.22s ease !important;
-}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:checked,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']:checked{
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #ffffff), color-mix(in srgb, var(--accent) 74%, #ffffff)) !important;
-}html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch-row input[type='checkbox']:checked::after,html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-panel input[type='checkbox']:checked::after{
-  transform: translateX(20px) !important;
-}
-
-/* 宽屏也显示聊天页左上角返回主页面按钮（胶囊） */
+}/* 宽屏也显示聊天页左上角返回主页面按钮（胶囊） */
 html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-header .back-btn {
   display: inline-flex !important;
   align-items: center !important;
@@ -618,3 +588,198 @@ html[data-theme='dark'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .l
 html[data-theme='dark'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.drag-near {
   color: #d9d4ff !important;
 }
+
+/* ═══ v7.1.0.10 完整版交互与视觉收口（文件末尾加载，优先级最高） ═══ */
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .switch:not(.on),
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .mod-switch:not(.on) {
+  background: linear-gradient(180deg, rgba(124, 134, 164, 0.40), rgba(92, 102, 130, 0.36)) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/* AI 头部齿轮与三个点：统一 32x32 正圆、严格居中、同一玻璃材质 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-head-btns .ai-settings-gear-btn,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-head-btns .ai-hbtn.icon-only {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  flex: 0 0 32px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: relative !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-head-btns .ai-settings-gear-btn::before,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-head-btns .ai-settings-gear-btn::after {
+  inset: 0 !important;
+  border-radius: inherit !important;
+  transform: none !important;
+  margin: 0 !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-head-btns .settings-gear,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .settings-btn .settings-gear {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 0 !important;
+  transform-origin: 50% 50% !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-head-btns .settings-gear svg {
+  display: block !important;
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .settings-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .settings-btn .settings-gear {
+  width: 17px !important;
+  height: 17px !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .settings-btn .settings-gear svg {
+  display: block !important;
+  width: 17px !important;
+  height: 17px !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-head-btns .ai-settings-gear-btn:hover .settings-gear,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-head-btns .ai-settings-gear-btn:active .settings-gear {
+  transform: rotate(60deg) scale(1.05) !important;
+}
+
+/* 置顶按钮：已置顶时图钉头部填主题色 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .pin-btn.active {
+  color: var(--accent) !important;
+  border-color: color-mix(in srgb, var(--accent) 40%, rgba(255, 255, 255, 0.55)) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .pin-btn.active svg .pushpin-head {
+  fill: var(--accent) !important;
+  stroke: var(--accent) !important;
+}
+
+/* Liquid Glass 自绘下拉框 */
+.glass-select {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+  vertical-align: middle;
+  text-align: left;
+}
+.enc-select-wrap .glass-select { width: auto; min-width: 112px; }
+.glass-select-trigger {
+  width: 100%;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px !important;
+  border-radius: var(--r-ctrl) !important;
+  corner-shape: superellipse(1.2) !important;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text, #1d1d1f) !important;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.glass-select-trigger:disabled { opacity: 0.55; cursor: default; }
+.glass-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+.glass-select-caret { flex: 0 0 auto; font-size: 11px; opacity: 0.65; transition: transform 0.2s ease; }
+.glass-select-trigger.open .glass-select-caret { transform: rotate(180deg); opacity: 1; }
+.glass-select-menu {
+  position: fixed;
+  z-index: 999999;
+  padding: 5px;
+  border-radius: var(--r-card, 14px) !important;
+  corner-shape: superellipse(1.2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(243, 247, 255, 0.92)) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(185%);
+  backdrop-filter: blur(32px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.76) !important;
+  box-shadow: 0 16px 40px -10px rgba(24, 34, 72, 0.26), 0 2px 8px rgba(24, 34, 72, 0.08), inset 0 1px 0 #ffffff !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 130, 160, 0.4) transparent;
+  scrollbar-width: thin;
+  color: #1d1d1f;
+  box-sizing: border-box;
+  color-scheme: light;
+}
+html[data-theme='dark'] .glass-select-menu {
+  background: linear-gradient(180deg, rgba(42, 47, 68, 0.96), rgba(26, 30, 44, 0.95)) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f2f4fb;
+  color-scheme: dark;
+}
+html[data-theme] .glass-select-menu .glass-select-option {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-height: 30px !important;
+  padding: 6px 11px !important;
+  margin: 1px 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
+  color: inherit !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  box-sizing: border-box;
+}
+html[data-theme] .glass-select-menu .glass-select-option.highlighted,
+html[data-theme] .glass-select-menu .glass-select-option:hover {
+  background: rgba(118, 128, 158, 0.13) !important;
+}
+html[data-theme] .glass-select-menu .glass-select-option.selected {
+  background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
+  color: var(--accent) !important;
+}
+html[data-theme='dark'] .glass-select-menu .glass-select-option.selected {
+  background: color-mix(in srgb, var(--accent) 24%, transparent) !important;
+  color: color-mix(in srgb, var(--accent) 28%, #ffffff) !important;
+}
+html[data-theme='dark'] .ai-root.full .ai-head-btns .ai-settings-gear-btn.active .settings-gear {
+  color: color-mix(in srgb, var(--accent) 28%, #ffffff) !important;
+}
+.glass-select-check { font-size: 12px; font-weight: 600; color: var(--accent); }
+.glass-select-menu::-webkit-scrollbar { width: 6px; }
+.glass-select-menu::-webkit-scrollbar-thumb { background: rgba(120, 130, 160, 0.38); border-radius: 6px; }
+.glass-select-menu::-webkit-scrollbar-track { background: transparent; }
+
+/* 豪密设置参数区 */
+.haomi-row-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.haomi-num-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.haomi-num-card {
+  flex: 1 1 170px;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--r-ctrl);
+  background: rgba(255, 255, 255, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.48);
+}
+html[data-theme='dark'] .haomi-num-card { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1); }
+.haomi-num-card label { font-size: 12px; color: var(--text-2, #5b6478); display: flex; flex-direction: column; gap: 6px; }
+.haomi-num-card input[type='number'] { width: 100%; box-sizing: border-box; }
+.haomi-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.haomi-info-box { margin-top: 14px; padding: 10px 12px; border-radius: var(--r-ctrl); background: rgba(255, 255, 255, 0.32); border: 1px solid rgba(255, 255, 255, 0.44); }
+html[data-theme='dark'] .haomi-info-box { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.1); }
+.haomi-info-box .about-row { padding: 5px 2px; font-size: 12px; }
+.haomi-sub-title { font-size: 12px; font-weight: 600; color: var(--text-2, #5b6478); margin-bottom: 4px; }
