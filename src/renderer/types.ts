@@ -89,6 +89,7 @@ export interface FriendRequest {
   name: string;
   host: string;
   port: number;
+  avatar?: string;
   /** 对方发来的申请设置了连接密钥，同意时必须输入相同密钥 */
   keyRequired?: boolean;
 }

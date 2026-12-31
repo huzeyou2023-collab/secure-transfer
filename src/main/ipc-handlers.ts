@@ -8,7 +8,7 @@ import { APP_VERSION, type SendKeyMode } from './index';
 import { Strength } from './secure/keys';
 import { getNetworkInfo } from './net-info';
 import { getAmbientInfo } from './ambient';
-import { withPeerAvatars, notifySelfProfileChanged } from './profile-sync';
+import { withPeerAvatars, notifySelfProfileChanged, kickProfileSync, markLocalRenamed } from './profile-sync';
 
 interface SettingsApi {
   isPortable: boolean;
@@ -187,6 +187,7 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
 
   ipcMain.handle('rename-friend', (_e, id: string, name: string) => {
     peers.renameFriend(id, name);
+    markLocalRenamed(id, name);
     return { success: true };
   });
 
@@ -274,7 +275,12 @@ export function registerIpcHandlers(peers: PeerManager, settingsApi: SettingsApi
 
   ipcMain.handle('set-self-profile', (_e, name: string, avatar: string) => {
     peers.setSelfProfile(name || '', avatar || '');
+    try {
+      const d = (peers as any).discovery;
+      if (d && name && name.trim()) d.selfName = name.trim();
+    } catch { /* 忽略 */ }
     notifySelfProfileChanged();
+    kickProfileSync();
     return { success: true };
   });
 

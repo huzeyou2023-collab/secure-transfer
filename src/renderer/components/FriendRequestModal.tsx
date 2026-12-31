@@ -114,8 +114,13 @@ export const FriendRequestModal: React.FC<Props> = ({ open, requests, onRespond,
               <div className="req-list">
                 {requests.map((r) => (
                   <div className="req-item" key={r.id}>
-                    <div className="avatar" style={{ background: getAvatarGradient(r.name) }}>
-                      {getInitials(r.name)}
+                    <div
+                      className="avatar"
+                      style={r.avatar
+                        ? { backgroundImage: `url("${r.avatar}"), ${getAvatarGradient(r.name)}`, backgroundSize: 'cover', backgroundPosition: 'center' }
+                        : { background: getAvatarGradient(r.name) }}
+                    >
+                      {r.avatar ? null : getInitials(r.name)}
                     </div>
                     <div className="req-info">
                       <div className="req-name">{r.name}</div>

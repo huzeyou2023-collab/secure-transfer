@@ -108,7 +108,7 @@ export const AddFriendModal: React.FC<Props> = ({ open, onClose, onAdded }) => {
         </div>
 
         <div className="modal-field">
-          <label htmlFor="af-strength">加密强度（对方设置的值）</label>
+          <label>加密强度（对方设置的值）</label>
           <div className="key-input-row">
             <GlassSelect
               id="af-strength"

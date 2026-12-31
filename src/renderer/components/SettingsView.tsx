@@ -273,7 +273,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [modePct, setModePct] = useState<number | null>(null);
   const [modeErr, setModeErr] = useState('');
   const [modeAsk, setModeAsk] = useState<null | 'simple' | 'full'>(null);
-  const [updateChannel, setUpdateChannel] = useState<'dev' | 'stable'>('dev');
+  const [updateChannel, setUpdateChannel] = useState<'dev' | 'stable'>('stable');
   /** 头像大图预览 */
   const [avatarZoom, setAvatarZoom] = useState(false);
   /** 选图后的裁剪原图 */
@@ -314,7 +314,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
       setRuntime(r);
       setAutoStart(!!r.settings?.autoStart);
       setMinToTray(!!r.settings?.minimizeToTray);
-      setUpdateChannel(r.settings?.updateChannel === 'stable' ? 'stable' : 'dev');
+      setUpdateChannel(r.settings?.updateChannel === 'dev' ? 'dev' : 'stable');
       setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
       setEncStrength(r.settings?.encStrength || DEFAULT_ENCRYPTION_STRENGTH);
       setTextChannel(normChannelLocal(r.settings?.textChannel ?? 100));
@@ -1065,7 +1065,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 <Hint
                   brief="开发版跟随第 4 位构建号更新；正式版只在前三位版本号升级时推送。"
                   detailed={`当前为${updateChannel === 'stable' ? '正式版' : '开发版'}渠道。开发版每次第 4 位构建号更新都会推送；正式版只在 Major.Minor.Build 前三位升级时推送。`}
-                  full={`当前更新渠道：${updateChannel === 'stable' ? '正式版' : '开发版'}。开发版接收第 4 位构建号（Revision）更新（默认渠道）；正式版只接收 Major.Minor.Build 前三位版本号升级，不接收仅第 4 位变化的测试构建推送。`}
+                  full={`当前更新渠道：${updateChannel === 'stable' ? '正式版' : '开发版'}。开发版接收第 4 位构建号（Revision）更新；正式版只接收 Major.Minor.Build 前三位版本号升级（默认渠道），不接收仅第 4 位变化的测试构建推送。`}
                 />
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>

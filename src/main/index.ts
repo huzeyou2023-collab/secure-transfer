@@ -7,7 +7,7 @@ import { DiscoveryService } from './discovery/discovery-service';
 import { Store } from './secure/store';
 import { PeerManager } from './secure/session';
 import { registerIpcHandlers, filterUiContacts } from './ipc-handlers';
-import { initProfileSync, withPeerAvatars } from './profile-sync';
+import { initProfileSync, withPeerAvatars, kickProfileSync, getCachedProfile, enrichRequestPayload } from './profile-sync';
 import { AiService } from './ai/ai-service';
 import { registerAiIpc } from './ai/ipc';
 import { DEFAULT_STRENGTH, Strength, normalizeStrength } from './secure/keys';
@@ -116,7 +116,7 @@ const DEFAULT_APPEARANCE: AppearanceSettings = {
   opacity: 1,
   blur: 30,
   radius: 20,
-  accent: '#007aff',
+  accent: '#3b5dfe',
   specular: 76,
   shadow: 58,
   theme: 'light',
@@ -147,7 +147,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   simpleTheme: 'light',
   simpleSchedule: { dayStart: '07:00', nightStart: '19:00', useSunTimes: false, lat: null, lon: null, geoLabel: '' },
   hintLevel: 'detailed',
-  updateChannel: 'dev',
+  updateChannel: 'stable',
 };
 
 // 便携版：resources/app 下存在 portable.flag 或由 electron-builder portable 启动器注入环境变量。
@@ -277,74 +277,96 @@ function killShapeHelper(): void {
   if (h && !h.killed) { try { h.kill(); } catch { /* 忽略 */ } }
 }
 
+function resolveShapeDllPath(): string {
+  const list = [
+    process.resourcesPath ? path.join(process.resourcesPath, 'st-win-shape.dll') : '',
+    path.join(app.getAppPath(), 'resources', 'st-win-shape.dll'),
+  ].filter(Boolean);
+  return list.find((p) => { try { return fs.existsSync(p); } catch { return false; } }) || list[list.length - 1];
+}
+
+let shapeHelperReady = false;
+const pendingShapeCmds = new Map<number, string>();
+
+function flushPendingShapes(): void {
+  if (!shapeHelperReady || !shapeHelper || !shapeHelper.stdin?.writable) return;
+  shapeSyncCache.clear();
+  pendingShapeCmds.clear();
+  for (const w of [...nativeChromeWins, ...macShapeWins]) {
+    if (w && !w.isDestroyed()) syncWinNativeShape(w);
+  }
+}
+
 function ensureShapeHelper(): import('child_process').ChildProcess | null {
   if (process.platform !== 'win32') return null;
   if (shapeHelper && shapeHelper.exitCode === null && shapeHelper.stdin?.writable) return shapeHelper;
   try {
+    const dllPath = resolveShapeDllPath();
+    if (!dllPath || !fs.existsSync(dllPath)) return null;
+    const dllEsc = dllPath.replace(/'/g, "''");
     const scriptPath = path.join(app.getPath('userData'), `win-shape-helper-${process.pid}.ps1`);
-    const ps1 = [
-      'using System;',
-      'using System.Collections.Generic;',
-      'using System.Runtime.InteropServices;',
-      'public static class StWinShape {',
-      '  [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }',
-      '  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }',
-      '  [DllImport("user32.dll")] static extern bool SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);',
-      '  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);',
-      '  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);',
-      '  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref PT lpPoint);',
-      '  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hWnd);',
-      '  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int pvAttribute, int cbAttribute);',
-      '  [DllImport("gdi32.dll")] static extern IntPtr CreatePolygonRgn(PT[] lppt, int nCount, int fnPolyFillMode);',
-      '  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObject);',
-      '  public static void Apply(long hwndVal, int r, int rtr) {',
-      '    IntPtr hwnd = new IntPtr(hwndVal);',
-      '    RECT rc, crc; PT org = new PT { X = 0, Y = 0 };',
-      '    if (!GetWindowRect(hwnd, out rc)) return;',
-      '    if (!GetClientRect(hwnd, out crc) || !ClientToScreen(hwnd, ref org)) return;',
-      '    int w = rc.R - rc.L, h = rc.B - rc.T;',
-      '    int cw = crc.R - crc.L, ch = crc.B - crc.T;',
-      '    if (w < 40 || h < 40 || cw < 40 || ch < 40) return;',
-      '    int ox = org.X - rc.L, oy = org.Y - rc.T;',
-      '    uint dpi = 0; try { dpi = GetDpiForWindow(hwnd); } catch {}',
-      '    double scale = dpi > 0 ? dpi / 96.0 : 1.0;',
-      '    int noRound = 1; try { DwmSetWindowAttribute(hwnd, 33, ref noRound, 4); } catch {}',
-      '    int noBorder = -2; try { DwmSetWindowAttribute(hwnd, 34, ref noBorder, 4); } catch {}',
-      '    double inset = 0.0;',
-      '    double x0 = ox + inset, y0 = oy + inset;',
-      '    double iw = cw - 2.0 * inset, ih = ch - 2.0 * inset;',
-      '    double rmax = Math.Min(iw, ih) / 2.0;',
-      '    double R0 = Math.Min(Math.Max(2.0, (r + 2.4) * scale), rmax);',
-      '    double R1 = Math.Min(Math.Max(2.0, (rtr + 2.4) * scale), rmax);',
-      '    double p = 0.8;',
-      '    var pts = new List<PT>(208);',
-      '    double[] rs = { R0, R1, R0, R0 };',
-      '    double[,] cs = new double[,] { { x0 + R0, y0 + R0, Math.PI }, { x0 + iw - R1, y0 + R1, -Math.PI / 2 }, { x0 + iw - R0, y0 + ih - R0, 0 }, { x0 + R0, y0 + ih - R0, Math.PI / 2 } };',
-      '    for (int c = 0; c < 4; c++) {',
-      '      double cx = cs[c, 0], cy = cs[c, 1], a0 = cs[c, 2], R = rs[c];',
-      '      for (int k = 0; k <= 48; k++) {',
-      '        double ang = a0 + (Math.PI / 2.0) * k / 48.0;',
-      '        double ca = Math.Cos(ang), sa = Math.Sin(ang);',
-      '        double fx = cx + R * Math.Sign(ca) * Math.Pow(Math.Abs(ca), p);',
-      '        double fy = cy + R * Math.Sign(sa) * Math.Pow(Math.Abs(sa), p);',
-      '        if (fx < x0) fx = x0; if (fy < y0) fy = y0; if (fx > x0 + iw - 1) fx = x0 + iw - 1; if (fy > y0 + ih - 1) fy = y0 + ih - 1;',
-      '        pts.Add(new PT { X = (int)Math.Round(fx), Y = (int)Math.Round(fy) });',
-      '      }',
-      '    }',
-      '    IntPtr rgn = CreatePolygonRgn(pts.ToArray(), pts.Count, 1);',
-      '    if (rgn == IntPtr.Zero) return;',
-      '    if (!SetWindowRgn(hwnd, rgn, true)) DeleteObject(rgn);',
-      '  }',
-      '  public static void Clear(long hwndVal) { IntPtr hwnd = new IntPtr(hwndVal); int defRound = 0; int defBorder = -1; try { DwmSetWindowAttribute(hwnd, 33, ref defRound, 4); } catch {} try { DwmSetWindowAttribute(hwnd, 34, ref defBorder, 4); } catch {} SetWindowRgn(hwnd, IntPtr.Zero, true); }',
+    const psContent = [
+      "$ErrorActionPreference = 'Stop'",
+      'try {',
+      `  $bytes = [System.IO.File]::ReadAllBytes('${dllEsc}')`,
+      '  $asm = [System.Reflection.Assembly]::Load($bytes)',
+      "  $t = $asm.GetType('StWinShape', $true)",
+      "  $script:mTry = $t.GetMethod('TryApply')",
+      "  $script:mClear = $t.GetMethod('Clear')",
+      "  [Console]::Out.WriteLine('READY')",
+      '  [Console]::Out.Flush()',
+      '} catch {',
+      "  [Console]::Out.WriteLine('LOADFAIL')",
+      '  [Console]::Out.Flush()',
+      '  exit 1',
       '}',
-    ].join('\n');
-    const psContent = `$ProgressPreference='SilentlyContinue'\nAdd-Type -TypeDefinition @'\n${ps1}\n'@\nwhile (($line = [Console]::In.ReadLine()) -ne $null) { try { $j = $line | ConvertFrom-Json; if ($j.clear) { [StWinShape]::Clear([long]::Parse([string]$j.hwnd)) } else { $rtr = if ($null -ne $j.rtr) { [int]$j.rtr } else { [int]$j.r }; [StWinShape]::Apply([long]::Parse([string]$j.hwnd), [int]$j.r, $rtr) } } catch {} }\n`;
+      'while ($true) {',
+      '  $line = [Console]::In.ReadLine()',
+      '  if ($null -eq $line) { break }',
+      '  if ([string]::IsNullOrWhiteSpace($line)) { continue }',
+      '  try {',
+      '    $j = $line | ConvertFrom-Json',
+      '    $h = [long]::Parse([string]$j.hwnd)',
+      '    if ($j.clear) { $null = $script:mClear.Invoke($null, @($h)); [Console]::Out.WriteLine(\'OK\') }',
+      "    else { $ok = $script:mTry.Invoke($null, @($h, [int]$j.r, [int]$j.rtr)); if ($ok) { [Console]::Out.WriteLine('OK') } else { [Console]::Out.WriteLine('SKIP') } }",
+      "  } catch { [Console]::Out.WriteLine('ERR') }",
+      '  [Console]::Out.Flush()',
+      '}',
+    ].join('\r\n');
     fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
     fs.writeFileSync(scriptPath, '\uFEFF' + psContent, 'utf8');
     const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const child = spawn(psExe, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+    const child = spawn(psExe, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'ignore'],
+    });
     shapeHelper = child;
-    child.on('exit', () => { if (shapeHelper === child) shapeHelper = null; try { fs.unlinkSync(scriptPath); } catch { /* 忽略 */ } });
+    shapeHelperReady = false;
+    let outBuf = '';
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      outBuf += chunk;
+      const lines = outBuf.split('\n');
+      outBuf = lines.pop() || '';
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (line === 'READY' && shapeHelper === child) {
+          shapeHelperReady = true;
+          setTimeout(flushPendingShapes, 30);
+        }
+      }
+    });
+    child.stdin?.on('error', () => { /* 管道断开由 exit 统一清理 */ });
+    const onDead = () => {
+      if (shapeHelper === child) {
+        shapeHelper = null;
+        shapeHelperReady = false;
+        shapeSyncCache.clear();
+      }
+      try { fs.unlinkSync(scriptPath); } catch { /* 忽略 */ }
+    };
+    child.on('exit', onDead);
+    child.on('error', onDead);
     return child;
   } catch { return null; }
 }
@@ -362,23 +384,27 @@ function syncWinNativeShape(win: BrowserWindow): void {
     const disp = screen.getDisplayMatching(b);
     const wa = disp.workArea;
     const fullBounds = disp.bounds;
-    // 仅最大化、全屏或铺满工作区/整屏时清除自定义区域；窗口单纯贴顶边仍保留圆角裁剪
+    // 仅最大化、全屏或铺满工作区/整屏时清除自定义区域；普通窗口四角统一随圆角半径裁剪
     const coversWa = b.x <= wa.x + 2 && b.y <= wa.y + 2 && b.width >= wa.width - 4 && b.height >= wa.height - 4;
     const coversScreen = b.x <= fullBounds.x + 1 && b.y <= fullBounds.y + 1 && b.width >= fullBounds.width - 2 && b.height >= fullBounds.height - 2;
     const expanded = win.isMaximized() || win.isFullScreen() || coversWa || coversScreen;
-    const rtr = nativeChromeWins.has(win) ? Math.min(8, r) : r;
-    const rgnKey = expanded ? 'clear' : `${b.width}x${b.height}:${r}:${rtr}@${disp.scaleFactor}`;
-    let prev = shapeSyncCache.get(win.id);
-    if (nativeChromeWins.has(win) && (!prev || prev.ovKey !== ovKey)) {
-      win.setTitleBarOverlay({ color: '#00000000', symbolColor: dark ? '#f3f3f3' : '#1b1b1b', height: ovH });
+    const rtr = r;
+    const rgnKey = expanded ? 'clear' : `${b.width}x${b.height}:${Math.round(r)}:${Math.round(rtr)}@${disp.scaleFactor}`;
+    const prev = shapeSyncCache.get(win.id);
+    const helper = ensureShapeHelper();
+    const ready = !!(shapeHelperReady && helper && helper.exitCode === null && helper.stdin?.writable);
+    if (ready && nativeChromeWins.has(win) && (!prev || prev.ovKey !== ovKey)) {
+      try { win.setTitleBarOverlay({ color: '#00000000', symbolColor: dark ? '#f3f3f3' : '#1b1b1b', height: ovH }); } catch { /* 忽略 */ }
+    }
+    const cmd = expanded ? { hwnd: String(hwnd), clear: 1 } : { hwnd: String(hwnd), r: Math.round(r), rtr: Math.round(rtr) };
+    if (!ready) {
+      pendingShapeCmds.set(win.id, JSON.stringify(cmd));
+      return;
     }
     if (!prev || prev.rgnKey !== rgnKey) {
-      const helper = ensureShapeHelper();
-      if (helper && helper.stdin?.writable) {
-        helper.stdin.write(JSON.stringify(expanded ? { hwnd: String(hwnd), clear: 1 } : { hwnd: String(hwnd), r: Math.round(r), rtr: Math.round(rtr) }) + '\n');
-      }
+      helper!.stdin!.write(JSON.stringify(cmd) + '\n');
     }
-    shapeSyncCache.set(win.id, { ovKey, rgnKey });
+    shapeSyncCache.set(win.id, { ovKey: ready ? ovKey : (prev?.ovKey || ''), rgnKey });
   } catch { /* 窗口销毁竞态忽略 */ }
 }
 
@@ -1179,7 +1205,7 @@ function readSettings(): AppSettings {
   delete (merged as any).encSecret;
   if (!['off', 'brief', 'detailed', 'full'].includes(String(merged.hintLevel))) merged.hintLevel = 'detailed';
   merged.textChannel = normalizeTextChannel(merged.textChannel);
-  merged.updateChannel = merged.updateChannel === 'stable' ? 'stable' : 'dev';
+  merged.updateChannel = merged.updateChannel === 'dev' ? 'dev' : 'stable';
   merged.haomi = normalizeHaomiSettings(merged.haomi);
   setHaomiRuntimePrefs(merged.haomi);
   return merged;
@@ -1352,8 +1378,9 @@ async function createWindow(): Promise<BrowserWindow> {
   ipcMain.removeHandler('set-titlebar-theme');
   ipcMain.handle('set-titlebar-theme', (_e, theme: 'light' | 'dark') => {
     nativeTheme.themeSource = theme === 'dark' ? 'dark' : 'light';
-    for (const w of nativeChromeWins) {
+    for (const w of [...nativeChromeWins, ...macShapeWins]) {
       if (w && !w.isDestroyed()) {
+        try { w.setBackgroundColor(theme === 'dark' ? '#000000' : '#f2f5fc'); } catch { /* 忽略 */ }
         shapeSyncCache.delete(w.id);
         syncWinNativeShape(w);
       }
@@ -1433,7 +1460,7 @@ function notify(title: string, body: string): void {
 
 /** 更新检测：启动后首次 + 定时 + 手动；自动检测时同一版本只主动弹一次 */
 async function doCheckUpdate(manual: boolean): Promise<UpdateInfo> {
-  const info = await checkUpdate(isPortable, undefined, readSettings().updateChannel === 'stable' ? 'stable' : 'dev');
+  const info = await checkUpdate(isPortable, undefined, readSettings().updateChannel === 'dev' ? 'dev' : 'stable');
   lastUpdate = info;
   if (!manual && info.hasUpdate && info.latest !== notifiedVersion) {
     notifiedVersion = info.latest;
@@ -1448,6 +1475,13 @@ async function bootstrap(): Promise<void> {
   syncStartupIconCache();
   const discovery = new DiscoveryService();
   peers = new PeerManager(store, discovery);
+  try {
+    const prof = store.readJson<{ name?: string; avatar?: string }>('profile.json', {});
+    if (prof && prof.name && prof.name.trim()) {
+      peers.setSelfProfile(prof.name.trim(), prof.avatar || '');
+      discovery.selfName = prof.name.trim();
+    }
+  } catch { /* 忽略 */ }
 
   const ai = new AiService(store, peers, {
     version: APP_VERSION,
@@ -1471,7 +1505,7 @@ async function bootstrap(): Promise<void> {
     setSettings: (s: Partial<AppSettings>) => {
       const prev = readSettings();
       const next: AppSettings = { ...prev, ...s };
-    next.updateChannel = next.updateChannel === 'stable' ? 'stable' : 'dev';
+    next.updateChannel = next.updateChannel === 'dev' ? 'dev' : 'stable';
       // appearance 深合并：部分字段更新（如仅改圆角）不得冲掉主题色/背景/材质/主题样式等其余外观设置
       if (s.appearance && typeof s.appearance === 'object') {
         next.appearance = { ...(prev.appearance || {}), ...(s.appearance as object) } as AppSettings['appearance'];
@@ -1484,8 +1518,13 @@ async function bootstrap(): Promise<void> {
       setHaomiRuntimePrefs(next.haomi);
       if (s.simpleTheme || s.simpleSchedule || s.simpleMode !== undefined) applySimpleNativeTheme();
       if (s.appearance) {
+        const isDarkNow = resolveThemeMain(next.appearance.theme, next.appearance) === 'dark';
         for (const w of [...nativeChromeWins, ...macShapeWins]) {
-          if (w && !w.isDestroyed()) scheduleNativeShapeSync(w, true);
+          if (w && !w.isDestroyed()) {
+            try { w.setBackgroundColor(isDarkNow ? '#000000' : '#f2f5fc'); } catch { /* 忽略 */ }
+            shapeSyncCache.delete(w.id);
+            scheduleNativeShapeSync(w, true);
+          }
         }
       }
       applyAutoStart(next.autoStart);
@@ -1513,8 +1552,18 @@ async function bootstrap(): Promise<void> {
       mainWindow.webContents.send('contacts:updated', filterUiContacts(withPeerAvatars(list)));
     }
   });
+  const lastReqPayloads = new Map<string, any>();
   initProfileSync(peers, store, () => {
     try { (peers as any).emitContacts?.(); } catch { /* 忽略 */ }
+    try {
+      const inc = (peers as any).incomingReq as Map<string, unknown> | undefined;
+      if (inc && mainWindow && !mainWindow.isDestroyed()) {
+        for (const id of inc.keys()) {
+          const cached = lastReqPayloads.get(String(id)) || { id, name: '', host: '', port: 0 };
+          mainWindow.webContents.send('friend:request', enrichRequestPayload(cached));
+        }
+      }
+    } catch { /* 忽略 */ }
   });
   peers.on('chat', (msg) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1528,10 +1577,16 @@ async function bootstrap(): Promise<void> {
     mainWindow?.webContents.send('chat:status', s);
   });
   peers.on('friendreq', (req) => {
+    lastReqPayloads.set(String(req.id), req);
+    const out = enrichRequestPayload(req);
+    lastReqPayloads.set(String(req.id), out);
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('friend:request', req);
+      mainWindow.webContents.send('friend:request', out);
     }
-    notify('好友申请', req.keyRequired ? `${req.name} 请求添加你为好友（需输入连接密钥）` : `${req.name} 请求添加你为好友`);
+    notify('好友申请', req.keyRequired ? `${out.name} 请求添加你为好友（需输入连接密钥）` : `${out.name} 请求添加你为好友`);
+    kickProfileSync();
+    setTimeout(() => kickProfileSync(), 450);
+    setTimeout(() => kickProfileSync(), 1200);
   });
   peers.on('friendaccept', (info) => {
     mainWindow?.webContents.send('friend:accepted', info);

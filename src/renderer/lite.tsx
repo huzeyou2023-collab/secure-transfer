@@ -531,7 +531,7 @@ const ChatPane: React.FC<ChatProps> = ({ contact, contacts, messages, transfers,
   return (
     <div className="chat" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <div className="chat-head">
-        <button className="lite-btn" onClick={onBack}>‹ 返回</button>
+        <button type="button" className="lite-btn lite-back-icon" onClick={onBack} title="返回" aria-label="返回"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
         <b className="chat-name">{contact.name}</b>
         <span className={`chat-state ${contact.online ? 'on' : contact.connecting ? 'wait' : ''}`}>
           {contact.online ? '在线' : contact.connecting ? '连接中…' : '离线'}
@@ -888,10 +888,8 @@ function LiteApp() {
       setGate(c);
       return;
     }
-    if (chatOpen && selectedId === c.id) { setChatOpen(false); setView('chat'); return; }
-    if (!chatOpen && selectedId === c.id) { setChatOpen(true); setView('chat'); return; }
     setSelectedId(c.id);
-    setChatOpen(false);
+    setChatOpen(true);
     setView('chat');
   };
 
@@ -1163,7 +1161,7 @@ function LiteApp() {
             onThemeChange={(mode, schedule) => { setThemeMode(mode); setThemeSchedule(schedule); }}
           />
         ) : chatOpen && isAiSelected ? (
-          <AiChatPane variant="lite" onBackHome={() => setChatOpen(false)} onDeleteDone={() => { setSelectedId(null); setChatOpen(false); }} />
+          <AiChatPane variant="lite" onBackHome={() => { setChatOpen(false); setSelectedId(null); }} onDeleteDone={() => { setSelectedId(null); setChatOpen(false); }} />
         ) : chatOpen && selected ? (
           <ChatPane
             key={selected.id}
@@ -1176,23 +1174,9 @@ function LiteApp() {
             onSend={(t) => sendText(selected.id, t)}
             onFile={sendFile}
             onConnect={(id) => window.api.connectPeer(id)}
-            onBack={() => setChatOpen(false)}
+            onBack={() => { setChatOpen(false); setSelectedId(null); }}
             headerExtra={headerMenus}
           />
-        ) : (selected || isAiSelected) ? (
-          <>
-            <div className="lite-set-head">
-              <b>安全传输</b>
-              <span className="flex1" />
-              {headerMenus}
-            </div>
-            <div className="lite-home-panel" data-lite-home-for={isAiSelected ? AI_FRIEND_ID : selected!.id} style={{ padding: '22px 18px' }}>
-              <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>{isAiSelected ? 'AI 助手' : (contactMeta.items[selected!.id]?.remark || selected!.name)}</div>
-              <div style={{ fontSize: '12.5px', color: '#555', marginBottom: '16px' }}>{isAiSelected ? 'AI 助手' : (selected!.online ? '在线' : '离线')}{!isAiSelected && selected?.host ? ` · ${selected.host}` : ''}</div>
-              <button type="button" className="lite-btn primary" onClick={() => setChatOpen(true)} style={{ padding: '7px 18px' }}>进入聊天</button>
-              <div style={{ fontSize: '11.5px', color: '#777', marginTop: '10px' }}>再点击一次左侧该好友即可进入聊天</div>
-            </div>
-          </>
         ) : (
           <>
             <div className="lite-set-head">

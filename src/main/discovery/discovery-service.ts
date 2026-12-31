@@ -73,7 +73,7 @@ interface Announce {
 
 export class DiscoveryService extends EventEmitter {
   readonly selfId: string = getOrCreatePeerId();
-  readonly selfName: string = hostName();
+  selfName: string = hostName();
   private port = 0;
   private peers = new Map<string, Peer & { lastSeen: number }>();
   private socket: dgram.Socket | null = null;

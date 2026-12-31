@@ -210,7 +210,7 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
   return (
     <div className={cls} data-ai-theme={dark ? 'dark' : 'light'}>
       <div className={`ai-head ${variant === 'lite' ? 'lite-head' : ''}`}>
-        {onBackHome && <button type="button" className="ai-back-home-btn glass-btn" onClick={onBackHome} title="返回主页面">‹ 返回</button>}
+        {onBackHome && <button type="button" className="ai-back-home-btn glass-btn nav-back-btn" onClick={onBackHome} title="返回主页面" aria-label="返回主页面"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>}
         <div className="ai-head-title">
           <span className={`ai-avatar ${configured ? 'on' : ''}`}><Icon name="bot" size={18} /></span>
           <div>
@@ -219,7 +219,7 @@ export const AiChatPane: React.FC<Props> = ({ variant, standalone = false, onDel
           </div>
         </div>
         <div className="ai-head-btns">
-          {view !== 'chat' && <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn text-back' : ''}`} onClick={() => setView('chat')} title="返回对话">对话</button>}
+          {view !== 'chat' && <button type="button" className={`ai-hbtn nav-back-btn ${variant === 'full' ? 'glass-btn' : ''}`} onClick={() => setView('chat')} title="返回对话" aria-label="返回对话"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>}
           {!standalone && (
             <button type="button" className={`ai-hbtn ${variant === 'full' ? 'glass-btn icon-only' : ''}`} onClick={() => void api.ai.openWindow()} title="在独立窗口中打开 AI">
               <Icon name="external" size={14} />

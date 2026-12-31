@@ -533,7 +533,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               </div>
             )}
           </div>
-          <button
+          {(focused || expanded) && <button
               type="button"
               className="chat-expand"
               onClick={(e) => { e.stopPropagation(); toggleExpand(); }}
@@ -553,7 +553,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   </>
                 )}
               </svg>
-            </button>
+            </button>}
         </div>
 
         {pending.length > 0 && (

@@ -38,11 +38,11 @@ export const GlassSwitch: React.FC<GlassSwitchProps> = ({ checked, onChange, ari
     const s = sRef.current;
     const el = knobRef.current;
     if (!el) return;
-    const boost = isWinSkin() ? 0 : s.boost;
-    const sx = Math.max(0.76, Math.min(1.42, 1 + s.sq)) * (1 + boost);
-    const sy = (1 / Math.sqrt(Math.max(0.76, 1 + s.sq))) * (1 + boost * 0.42);
-    el.style.setProperty('--knob-tf', `translate3d(${s.x.toFixed(3)}px, 0, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`);
+    const sc = isWinSkin() ? 1 : Math.max(0.97, Math.min(1.05, 1 + s.sq * 0.2));
+    el.style.setProperty('--knob-tf', `translate3d(${s.x.toFixed(3)}px, 0, 0) scale(${sc.toFixed(4)}, ${sc.toFixed(4)})`);
     el.setAttribute('data-knob-x', s.x.toFixed(2));
+    const prog = Math.max(0, Math.min(1, s.x / TRAVEL));
+    if (btnRef.current) btnRef.current.style.setProperty('--sw-p', `${(prog * 100).toFixed(3)}%`);
   };
 
   const step = (now: number) => {
@@ -55,7 +55,7 @@ export const GlassSwitch: React.FC<GlassSwitchProps> = ({ checked, onChange, ari
     const classic = isWinSkin();
     const k = classic ? 480 : (s.dragging ? 900 : 430);
     const c = classic ? 32 : (s.dragging ? 54 : 23);
-    const wantBoost = classic || !s.pressed ? 0 : 0.3;
+    const wantBoost = 0;
     for (let i = 0; i < steps; i++) {
       s.v += (k * (s.target - s.x) - c * s.v) * h;
       s.x += s.v * h;
@@ -159,7 +159,6 @@ export const GlassSwitch: React.FC<GlassSwitchProps> = ({ checked, onChange, ari
     if (raw < MIN_X) s.target = MIN_X + (raw - MIN_X) * 0.22;
     else if (raw > TRAVEL) s.target = TRAVEL + (raw - TRAVEL) * 0.22;
     else s.target = raw;
-    s.boost = Math.min(0.28, s.boost + Math.min(0.04, Math.abs(dx) * 0.0005));
     startLoop();
   };
 

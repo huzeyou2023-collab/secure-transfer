@@ -138,7 +138,7 @@ function findExeAsset(rel: any, want: string, wantAscii: string): any {
  * 检测更新：channel='dev' 跟随第 4 位构建号更新（默认）；channel='stable' 仅在 Major.Minor.Build 前三位升级时推送。
  * targetVersion 指定时取该版本发布（同版本修复用，不做渠道过滤）。
  */
-export async function checkUpdate(isPortable: boolean, targetVersion?: string, channel: UpdateChannel = 'dev'): Promise<UpdateInfo> {
+export async function checkUpdate(isPortable: boolean, targetVersion?: string, channel: UpdateChannel = 'stable'): Promise<UpdateInfo> {
   const current = app.getVersion();
   const want = isPortable ? '便携版' : '安装程序';
   // GitHub 会把资产名里的非 ASCII 字符替换成点，故同时接受 ASCII 名称

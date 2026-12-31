@@ -96,7 +96,7 @@ const ContactRow: React.FC<{
       {canManage && onOpenMenu && (
         <button
           ref={moreRef}
-          className={`contact-more-btn${menuOpen || keepNear ? ' menu-open' : ''}`}
+          className={`contact-more-btn${menuOpen || keepNear ? ' menu-open' : ''}${menuOpen ? ' menu-open-now' : ''}`}
           title="置顶 / 隐藏 / 备注"
           onClick={(e) => { e.stopPropagation(); onOpenMenu(e); }}
         >
@@ -251,6 +251,8 @@ export default function App() {
     const doc = document.documentElement;
     if ((window as any).api?.platform === 'win32' && winControls === 'win') doc.dataset.nativeOverlay = '1';
     else delete doc.dataset.nativeOverlay;
+    if ((window as any).api?.platform === 'win32') doc.dataset.rgnClip = '1';
+    else delete doc.dataset.rgnClip;
   }, [winControls]);
 
   useEffect(() => {
@@ -433,10 +435,8 @@ export default function App() {
       setReqTarget(c);
       return;
     }
-    if (chatOpen && selectedId === c.id) { setChatOpen(false); return; }
-    if (!chatOpen && selectedId === c.id) { setChatOpen(true); return; }
     setSelectedId(c.id);
-    setChatOpen(false);
+    setChatOpen(true);
   };
 
   const sendFile = async (filePath: string, opts?: { kind?: 'voice'; secs?: number }): Promise<boolean> => {
@@ -798,7 +798,7 @@ export default function App() {
 
         <div className="main-pane glass-panel">
           {chatOpen && isAiSelected ? (
-            <AiChatPane variant="full" onBackHome={() => setChatOpen(false)} onDeleteDone={() => { setSelectedId(null); setChatOpen(false); }} />
+            <AiChatPane variant="full" onBackHome={() => { setChatOpen(false); setSelectedId(null); }} onDeleteDone={() => { setSelectedId(null); setChatOpen(false); }} />
           ) : chatOpen && selected ? (
             <ChatView
               key={selected.id}
@@ -808,31 +808,11 @@ export default function App() {
               transfers={transfers}
               sendKeyMode={sendKey}
               myStrength={myStrength}
-              onBack={() => setChatOpen(false)}
+              onBack={() => { setChatOpen(false); setSelectedId(null); }}
               onSend={(t) => sendText(selected.id, t)}
               onFile={sendFile}
               onConnect={(id) => (window.api as any).connectPeer(id)}
             />
-          ) : selected ? (
-            <div className="contact-home-view" data-home-for={selected.id}>
-              <div className="contact-home-card">
-                <div
-                  className={`avatar ch-home-avatar ${isAiSelected ? 'ai-row-avatar' : ''}`}
-                  style={!isAiSelected && selected.avatar
-                    ? { backgroundImage: `url("${selected.avatar}"), ${getAvatarGradient(selected.name)}`, backgroundSize: 'cover', backgroundPosition: 'center' }
-                    : { background: isAiSelected ? 'color-mix(in srgb, var(--accent) 16%, transparent)' : getAvatarGradient(selected.name), color: isAiSelected ? 'var(--accent)' : '#fff' }}
-                >
-                  {isAiSelected ? <Icon name="bot" size={30} /> : (selected.avatar ? null : getInitials(selected.name))}
-                </div>
-                <div className="ch-home-name">{contactMeta.items[selected.id]?.remark || selected.name}</div>
-                <div className="ch-home-sub">{isAiSelected ? 'AI 助手' : (selected.online ? '在线' : '离线')}{selected.host ? ` · ${selected.host}` : ''}</div>
-                <div className="ch-home-actions">
-                  <button type="button" className="btn btn-primary ch-home-enter" onClick={() => setChatOpen(true)}>进入聊天</button>
-                  {isAiSelected && <button type="button" className="btn glass-btn ch-home-open-ai" onClick={() => { void (window.api as any).ai?.openWindow?.(); }}>独立窗口打开</button>}
-                </div>
-                <div className="ch-home-tip">再点击一次左侧该好友即可进入聊天</div>
-              </div>
-            </div>
           ) : (
             <div className="empty-pane">
               <img className="empty-brand" src={brandIcon} alt="" draggable={false} />

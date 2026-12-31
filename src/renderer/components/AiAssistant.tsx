@@ -105,7 +105,7 @@ export const ContactActionPopover: React.FC<{
             onKeyDown={(e) => { if (e.key === 'Enter') { onSave({ remark }); onClose(); } }}
           />
           <div className="cp-remark-actions">
-            <button type="button" className="ai-btn small" onClick={() => setEditRemark(false)}>返回</button>
+            <button type="button" className="ai-btn small" onClick={() => setEditRemark(false)}>取消</button>
             <button type="button" className="ai-btn small primary" onClick={() => { onSave({ remark }); onClose(); }}>保存</button>
           </div>
         </div>

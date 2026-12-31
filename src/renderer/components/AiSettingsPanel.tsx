@@ -40,7 +40,7 @@ export const PinSeparatorSettings: React.FC<{ variant?: 'full' | 'lite' }> = ({ 
   };
   return (
     <div className={`ai-set ${variant === 'lite' ? 'lite-form' : ''}`}>
-      <label className="ai-field">
+      <div className="ai-field">
         <span>置顶分隔方式</span>
         {variant === 'lite' ? (
           <select value={sepStyle} onChange={(e) => { setSepStyle(e.target.value); void saveSep({ style: e.target.value }); }}>
@@ -54,7 +54,7 @@ export const PinSeparatorSettings: React.FC<{ variant?: 'full' | 'lite' }> = ({ 
             onChange={(v) => { const s = String(v); setSepStyle(s); void saveSep({ style: s }); }}
           />
         )}
-      </label>
+      </div>
       {(sepStyle === 'note' || sepStyle === 'both') && (
         <label className="ai-field">
           <span>分隔文字备注</span>
@@ -276,7 +276,7 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
         </div>
 
         <div className="ai-grid-2">
-          <label className="ai-field">
+          <div className="ai-field">
             <span>服务商预设</span>
             {variant === 'lite' ? (
               <select value={presetId} onChange={(e) => onPreset(e.target.value)}>
@@ -292,7 +292,7 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
                 onChange={(v) => onPreset(String(v))}
               />
             )}
-          </label>
+          </div>
           <label className="ai-field">
             <span>接口地址（Base URL）</span>
             <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.deepseek.com/v1" />

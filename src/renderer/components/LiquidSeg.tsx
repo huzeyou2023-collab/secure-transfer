@@ -156,6 +156,14 @@ export function LiquidSeg<T extends string | number = string>({ options, value, 
       if (p.raf) { cancelAnimationFrame(p.raf); p.raf = 0; }
       p.activeDrag = false; p.moved = false; setDragging(false); setPressing(false);
       cleanupWindow();
+      const g = boxes[activeIdx];
+      const el = thumbRef.current;
+      if (g && el) {
+        el.style.width = `${g.w.toFixed(2)}px`;
+        el.style.height = `${g.h.toFixed(2)}px`;
+        el.style.transform = `translate3d(${g.x.toFixed(2)}px, ${g.y.toFixed(2)}px, 0)`;
+        el.setAttribute('data-thumb-x', g.x.toFixed(2));
+      }
       return;
     }
     if (!boxes[activeIdx]) return;
@@ -238,7 +246,7 @@ export function LiquidSeg<T extends string | number = string>({ options, value, 
   return (
     <div
       ref={wrapRef}
-      className={`segmented liquid-seg${winClassic ? ' classic-seg' : ''}${dragging ? ' dragging' : ''}${className ? ` ${className}` : ''}`}
+      className={`segmented liquid-seg${winClassic ? ' win-click-seg' : ''}${dragging ? ' dragging' : ''}${className ? ` ${className}` : ''}`}
       role="radiogroup"
       aria-label={ariaLabel}
       onPointerDown={winClassic ? undefined : (e) => {
@@ -256,10 +264,10 @@ export function LiquidSeg<T extends string | number = string>({ options, value, 
         window.addEventListener('keydown', onKeyDown);
       }}
     >
-      {!winClassic && boxes.length > 0 && (
+      {boxes.length > 0 && (
         <div
           ref={thumbRef}
-          className={`liquid-seg-thumb${pressing || dragging ? ' is-lens' : ''}`}
+          className={`liquid-seg-thumb${!winClassic && (pressing || dragging) ? ' is-lens' : ''}`}
           aria-hidden="true"
         />
       )}

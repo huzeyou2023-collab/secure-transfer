@@ -36,7 +36,7 @@ export const GlassSelect: React.FC<Props> = ({ value, options, onChange, ariaLab
     const spaceAbove = r.top - 10;
     const up = spaceBelow < Math.min(estH, 160) && spaceAbove > spaceBelow;
     const maxH = Math.max(96, Math.min(296, up ? spaceAbove : spaceBelow));
-    const width = Math.max(r.width, 140);
+    const width = Math.round(r.width);
     const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
     if (up) setPos({ left, bottom: window.innerHeight - r.top + 5, width, maxH });
     else setPos({ left, top: r.bottom + 5, width, maxH });
@@ -121,7 +121,7 @@ export const GlassSelect: React.FC<Props> = ({ value, options, onChange, ariaLab
           ref={menuRef}
           className="plus-menu glass-select-menu"
           role="listbox"
-          style={{ position: 'fixed', left: pos.left, top: pos.top ?? 'auto', bottom: pos.bottom ?? 'auto', width: pos.width, maxHeight: pos.maxH }}
+          style={{ position: 'fixed', boxSizing: 'border-box', left: pos.left, top: pos.top ?? 'auto', bottom: pos.bottom ?? 'auto', width: pos.width, minWidth: 0, maxHeight: pos.maxH }}
           onClick={(e) => e.stopPropagation()}
         >
           {options.map((o, i) => {

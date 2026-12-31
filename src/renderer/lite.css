@@ -536,3 +536,9 @@ html[data-lite-theme='dark'] .ai-set.lite-form .ai-key-delete-row { border-top-c
 @supports (corner-shape: superellipse(2.5)) {
   .lite-btn, .lite-head-chip, .cd-card, .cd-btn, .lite-input, .lite-field input, .lite-field select { corner-shape: superellipse(2.5) !important; }
 }
+
+.lite-btn.lite-back-icon, .ai-root.lite .nav-back-btn {
+  width: 32px !important; height: 32px !important; min-width: 32px !important; min-height: 32px !important;
+  padding: 0 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  border-radius: 8px !important; color: inherit !important; font-size: 0 !important; flex: 0 0 auto !important;
+}

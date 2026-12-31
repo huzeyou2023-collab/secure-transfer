@@ -532,7 +532,7 @@ export const ChatView: React.FC<Props> = ({ contact, contacts, messages, transfe
         window.dispatchEvent(new CustomEvent('st-composer-drop-files', { detail: { sessionKey: contact.id, files } }));
       }}>
       <div className="chat-header">
-        <button className="btn btn-sm btn-ghost me-2 back-btn" onClick={onBack}>‹ 好友</button>
+        <button type="button" className="btn btn-sm btn-ghost me-2 back-btn nav-back-btn" onClick={onBack} title="返回" aria-label="返回"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
         <div
           className={`avatar ${contact.avatar ? 'has-img' : ''}`}
           style={contact.avatar

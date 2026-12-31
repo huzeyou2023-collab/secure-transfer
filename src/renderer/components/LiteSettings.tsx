@@ -66,7 +66,7 @@ export const LiteSettings: React.FC<Props> = ({
   const [repairBusy, setRepairBusy] = useState(false);
   const [repairPct, setRepairPct] = useState<number | null>(null);
   const [repairErr, setRepairErr] = useState('');
-  const [updateChannel, setUpdateChannel] = useState<'dev' | 'stable'>('dev');
+  const [updateChannel, setUpdateChannel] = useState<'dev' | 'stable'>('stable');
 
   useEffect(() => {
     const api = window.api as any;
@@ -76,7 +76,7 @@ export const LiteSettings: React.FC<Props> = ({
       setSchedule({ dayStart: '07:00', nightStart: '19:00', useSunTimes: false, ...(r.settings?.simpleSchedule || {}) });
       setAutoStart(!!r.settings?.autoStart);
       setMinToTray(!!r.settings?.minimizeToTray);
-      setUpdateChannel(r.settings?.updateChannel === 'stable' ? 'stable' : 'dev');
+      setUpdateChannel(r.settings?.updateChannel === 'dev' ? 'dev' : 'stable');
       setStrength(r.settings?.encStrength || DEFAULT_ENCRYPTION_STRENGTH);
     });
     api.getCacheInfo().then((c: any) => setCache(c)).catch(() => { /* 忽略 */ });
@@ -189,7 +189,7 @@ export const LiteSettings: React.FC<Props> = ({
   return (
     <>
       <div className="lite-set-head">
-        <button className="lite-btn" onClick={onClose}>‹ 返回</button>
+        <button type="button" className="lite-btn lite-back-icon" onClick={onClose} title="返回" aria-label="返回"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
         <b>设置</b>
       </div>
       <div className="lite-set">

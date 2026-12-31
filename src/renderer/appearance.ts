@@ -90,20 +90,20 @@ export const BACKGROUND_PRESETS: ColorPreset[] = [
 
 /** 强调色预设（macOS 26/27 系统色，浅色模式） */
 export const ACCENT_PRESETS: ColorPreset[] = [
-  { id: 'blue', name: '系统蓝', hex: '#0088ff' },
-  { id: 'indigo', name: '靛蓝', hex: '#6155f5' },
-  { id: 'purple', name: '紫', hex: '#cb30e0' },
-  { id: 'pink', name: '粉', hex: '#ff2d55' },
-  { id: 'red', name: '红', hex: '#ff383c' },
-  { id: 'orange', name: '橙', hex: '#ff8d28' },
-  { id: 'yellow', name: '黄', hex: '#ffcc00' },
-  { id: 'green', name: '绿', hex: '#34c759' },
-  { id: 'mint', name: '薄荷', hex: '#00c8b3' },
-  { id: 'teal', name: '青绿', hex: '#00c3d0' },
-  { id: 'cyan', name: '青', hex: '#00c0e8' },
-  { id: 'brown', name: '棕', hex: '#ac7f5e' },
-  { id: 'graphite', name: '石墨', hex: '#8e8e93' },
-  { id: 'brand', name: '品牌蓝', hex: '#5b7cfa' },
+  { id: 'blue', name: '系统蓝', hex: '#3b5dfe' },
+  { id: 'indigo', name: '靛蓝', hex: '#6c7cf2' },
+  { id: 'purple', name: '紫', hex: '#9b6ef3' },
+  { id: 'pink', name: '粉', hex: '#f26d7d' },
+  { id: 'red', name: '红', hex: '#ef6a5b' },
+  { id: 'orange', name: '橙', hex: '#f59e52' },
+  { id: 'yellow', name: '黄', hex: '#e5b53a' },
+  { id: 'green', name: '绿', hex: '#46b97a' },
+  { id: 'mint', name: '薄荷', hex: '#35b8aa' },
+  { id: 'teal', name: '青绿', hex: '#3eb5c6' },
+  { id: 'cyan', name: '青', hex: '#4aa3e8' },
+  { id: 'brown', name: '棕', hex: '#b59484' },
+  { id: 'graphite', name: '石墨', hex: '#8e95a5' },
+  { id: 'brand', name: '品牌蓝', hex: '#6e8ef7' },
 ];
 
 /** 旧版（v4.2）预设 id → 新马卡龙色 */
@@ -121,7 +121,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   opacity: 1,
   blur: 30,
   radius: 20,
-  accent: '#007aff',
+  accent: '#3b5dfe',
   specular: 76,
   shadow: 58,
   theme: 'light',
@@ -149,6 +149,28 @@ function normHex(v: unknown, fallback: string): string {
 }
 
 /** 补全 / 夹取外观参数（兼容 v4.2 旧 settings.json） */
+const LEGACY_ACCENT_MAP: Record<string, string> = {
+  '#0088ff': '#3b5dfe',
+  '#6155f5': '#3b5dfe',
+  '#cb30e0': '#9b6ef3',
+  '#ff2d55': '#f26d7d',
+  '#ff383c': '#ef6a5b',
+  '#ff8d28': '#f59e52',
+  '#ffcc00': '#e5b53a',
+  '#34c759': '#46b97a',
+  '#00c8b3': '#35b8aa',
+  '#00c3d0': '#3eb5c6',
+  '#00c0e8': '#4aa3e8',
+  '#ac7f5e': '#b59484',
+  '#8e8e93': '#8e95a5',
+  '#5b7cfa': '#6e8ef7',
+  '#007aff': '#3b5dfe'
+};
+
+function migrateAccent(hex: string): string {
+  return LEGACY_ACCENT_MAP[String(hex || '').toLowerCase()] || hex;
+}
+
 export function normalizeAppearance(a?: Partial<Appearance> | null): Appearance {
   const src: any = a || {};
   let background = normHex(src.background, '');
@@ -165,7 +187,7 @@ export function normalizeAppearance(a?: Partial<Appearance> | null): Appearance 
     opacity: clamp(pick(src.opacity, DEFAULT_APPEARANCE.opacity), 0.2, 1),
     blur: clamp(pick(src.blur, DEFAULT_APPEARANCE.blur), 0, 60),
     radius: clamp(pick(src.radius, DEFAULT_APPEARANCE.radius), 8, 48),
-    accent: normHex(src.accent, DEFAULT_APPEARANCE.accent),
+    accent: migrateAccent(normHex(src.accent, DEFAULT_APPEARANCE.accent)),
     specular: clamp(pick(src.specular, DEFAULT_APPEARANCE.specular), 0, 100),
     shadow: clamp(pick(src.shadow, DEFAULT_APPEARANCE.shadow), 0, 100),
     theme: theme === 'dark' || theme === 'system' || theme === 'time' ? theme : 'light',
