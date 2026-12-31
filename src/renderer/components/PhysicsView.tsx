@@ -9,6 +9,7 @@ import {
 } from '../physics';
 import { getShaderBg } from '../appearance';
 import { Hint } from './Hint';
+import { GlassSwitch } from './GlassSwitch';
 
 interface Props {
   value: PhysicsSettings;
@@ -122,14 +123,7 @@ export const PhysicsView: React.FC<Props> = ({ value, onChange }) => {
           <div className="switch-label">启用物理引擎</div>
           <Hint as="span" brief="开启后光影随物理模拟运动。" detailed="开启后玻璃高光、波纹与光尘由物理模拟实时驱动，窗口动画仍走系统原生。" full="开启后所有光影（含 Liquid Glass 高光、波纹、光尘）由物理模拟实时驱动；窗口最小化、最大化与还原动画仍使用系统原生动画。" />
         </div>
-        <button
-          className={`switch ${cfg.enabled ? 'on' : ''}`}
-          role="switch"
-          aria-checked={cfg.enabled}
-          onClick={() => patch({ enabled: !cfg.enabled })}
-        >
-          <span className="switch-knob" />
-        </button>
+        <GlassSwitch ariaLabel="启用物理引擎" checked={cfg.enabled} onChange={(v) => patch({ enabled: v })} />
       </div>
 
       {!cfg.enabled && (

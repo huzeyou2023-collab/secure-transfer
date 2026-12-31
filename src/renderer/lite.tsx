@@ -87,14 +87,16 @@ const LiteHeaderMenus: React.FC<{
   modePct: number | null;
   fullReady: boolean;
   onSwitchFull: () => void;
-}> = ({ transfers, modeBusy, modePct, fullReady, onSwitchFull }) => {
+  onCancelBusy: () => void;
+}> = ({ transfers, modeBusy, modePct, fullReady, onSwitchFull, onCancelBusy }) => {
   const [open, setOpen] = useState<'' | 'transfer' | 'mode'>('');
   const active = transfers.filter((t) => t.status === 'waiting' || t.status === 'transferring');
   const failed = transfers.filter((t) => t.status === 'failed').slice(-4);
   const count = active.length;
 
   const cancelMode = async () => {
-    await window.api.cancelModeDownload();
+    await window.api.cancelModeDownload().catch(() => null);
+    onCancelBusy();
     setOpen('');
   };
 
@@ -819,6 +821,7 @@ function LiteApp() {
   const [updErr, setUpdErr] = useState('');
   // 首次启动模式选择 + 完整界面自动恢复
   const [needChoice, setNeedChoice] = useState(false);
+  const [fullMissing, setFullMissing] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreErr, setRestoreErr] = useState('');
@@ -839,9 +842,9 @@ function LiteApp() {
     api.getModeInfo().then((m: any) => {
       setSimple(m.simpleMode !== false);
       setFullReady(!!m.fullUiReady);
-      if (m.notice === 'simple') setNotice('已切换到简易模式。完整界面代码已删除，如需恢复请在「设置 → 运行偏好」中重新联网下载。');
-      else if (m.notice === 'full') setNotice('已切换到完整模式，界面已重新加载。');
+      if (m.notice === 'full') setNotice('已切换到完整模式，界面已重新加载。');
       if (m.needModeChoice) setNeedChoice(true);
+      if (m.pendingFullDownload && !m.fullUiReady) setFullMissing(true);
       setRestoring(!!m.restoringFull);
       setRestoreErr(m.restoreError || '');
       if (m.update?.hasUpdate) { setUpd(m.update); setUpdOpen(true); }
@@ -930,35 +933,46 @@ function LiteApp() {
     setModeBusy(true);
     setModePct(0);
     setModeErr('');
-    const r = await window.api.setMode(toSimple);
-    // 成功后主进程会重启应用；只有失败才需要恢复界面
-    if (!r?.success) {
+    try {
+      const r = await window.api.setMode(toSimple);
+      if (!r?.success) {
+        setModeBusy(false);
+        setModePct(null);
+        if (!(r as any).canceled) setModeErr(r?.error || '切换失败');
+      }
+    } catch (e: any) {
       setModeBusy(false);
       setModePct(null);
-      setModeErr(r?.error || '切换失败');
+      setModeErr(e?.message || '切换失败');
     }
   };
 
   /** 首次启动界面选择：直接落盘；选完整界面时主进程下载完成后自动重启 */
   const chooseMode = async (simpleMode: boolean) => {
     setModeErr('');
-    setModeBusy(true);
-    setModePct(0);
-    const r = await window.api.chooseStartMode(simpleMode);
-    if (!r?.success) {
+    if (!simpleMode) { setModeBusy(true); setModePct(0); }
+    try {
+      const r = await window.api.chooseStartMode(simpleMode);
       setModeBusy(false);
       setModePct(null);
-      setModeErr(r?.error || '操作失败');
-      return;
+      if (r?.success) {
+        if (!r.restarting) { setNeedChoice(false); setFullMissing(false); }
+        return;
+      }
+      if (!(r as any).canceled) setModeErr(r?.error || '操作失败');
+    } catch (e: any) {
+      setModeBusy(false);
+      setModePct(null);
+      setModeErr(e?.message || '操作失败');
     }
-    if (!r.restarting) setNeedChoice(false);
   };
 
   const cancelFirstDownload = async () => {
-    await window.api.cancelModeDownload?.();
+    await (window.api as any).cancelModeDownload?.().catch(() => null);
     setModeBusy(false);
     setModePct(null);
-    setModeErr('已取消下载，临时文件已清理。');
+    setRestoring(false);
+    setRestoreErr('');
   };
 
   const finishGuide = async () => {
@@ -970,8 +984,8 @@ function LiteApp() {
     setRestoreErr('');
     setModePct(0);
     const r = await window.api.retryRestoreFull();
-    if (!r?.success) setRestoreErr(r?.error || '重试失败');
-    else setRestoring(true);
+    if (!r?.success) setRestoreErr(r?.error || '下载失败');
+    else { setFullMissing(false); setRestoring(true); }
   };
 
   const checkUpdate = async () => {
@@ -1030,6 +1044,7 @@ function LiteApp() {
       modePct={modePct}
       fullReady={fullReady}
       onSwitchFull={() => { setModeErr(''); setModeAsk('full'); }}
+      onCancelBusy={() => { setModeBusy(false); setModePct(null); setRestoring(false); setRestoreErr(''); }}
     />
   );
 
@@ -1043,7 +1058,7 @@ function LiteApp() {
         key={c.id}
         className={`contact ${selectedId === c.id ? 'active' : ''} ${online ? 'on' : c.connecting ? 'wait' : ''}`}
         onClick={() => pickContact(c)}
-        onContextMenu={(e) => { e.preventDefault(); setMenuState({ x: e.clientX, y: e.clientY, id: c.id, name: c.name }); }}
+        onContextMenu={(e) => { if (c.friend === false) return; e.preventDefault(); setMenuState({ x: e.clientX, y: e.clientY, id: c.id, name: c.name }); }}
       >
         <span className="dot" />
         <span className="contact-name" title={m.remark ? `备注：${m.remark}（原名：${c.name}）` : c.name}>{m.remark || c.name}</span>
@@ -1051,12 +1066,14 @@ function LiteApp() {
         {isAi && <span className="contact-tag">AI</span>}
         {!isAi && m.hidden && <span className="contact-tag">隐藏</span>}
         {!isAi && c.lan && <span className="contact-tag">{c.friend === false ? '未通过申请' : '局域网'}</span>}
-        <button
-          className="lite-row-menu"
-          title="置顶 / 隐藏 / 备注"
-          onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget.parentElement || e.currentTarget).getBoundingClientRect(); setMenuState({ x: r.left, y: r.bottom + 4, id: c.id, name: c.name }); }}
-        >⋯</button>
-        {(isAi || !c.lan) && (
+        {c.friend !== false && (
+          <button
+            className="lite-row-menu"
+            title="置顶 / 隐藏 / 备注"
+            onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget.parentElement || e.currentTarget).getBoundingClientRect(); setMenuState({ x: r.left, y: r.bottom + 4, id: c.id, name: c.name }); }}
+          >⋯</button>
+        )}
+        {(isAi || (!c.lan && c.friend !== false)) && (
           <button
             className="contact-del"
             title={isAi ? '删除 AI（清除本地 API 配置）' : '删除好友'}
@@ -1192,7 +1209,7 @@ function LiteApp() {
       </div>
 
       <ContactActionPopover
-        open={!!menuState}
+        open={!!menuState && contacts.find((x: any) => x.id === menuState!.id)?.friend !== false}
         x={menuState?.x || 0}
         y={menuState?.y || 0}
         name={menuState?.name || ''}
@@ -1350,7 +1367,7 @@ function LiteApp() {
         seconds={5}
         danger
         title="切换到简易模式？"
-        description="完整界面的全部代码将被删除，且不可恢复；之后若要恢复，只能重新联网下载。确认前请确认已不需要完整界面。"
+        description="确认后删除本机缓存的完整界面资源并切到简易模式（好友、聊天记录、密钥与接收的文件均保留）。之后切回完整模式需联网重新下载。"
         confirmText="删除并切换"
         onCancel={() => setModeAsk(null)}
         onConfirm={() => void applyMode()}
@@ -1391,7 +1408,7 @@ function LiteApp() {
             <div className="cd-progress">{modeBusy ? `正在下载… ${modePct ?? 0}%` : ''}</div>
             <div className="cd-actions">
               {modeBusy ? (
-                <button className="cd-btn danger" onClick={() => void cancelFirstDownload()}>取消并清理缓存</button>
+                <button className="cd-btn danger" onClick={() => void cancelFirstDownload()}>取消下载</button>
               ) : (
                 <>
                   <button className="cd-btn" onClick={() => void chooseMode(true)}>使用简易模式</button>
@@ -1418,19 +1435,42 @@ function LiteApp() {
         </div>
       )}
 
-      {/* 完整界面自动恢复：下载中 / 失败重试 */}
+      {/* 完整界面手动下载确认（不自动下载） */}
+      <CountdownDialog
+        open={fullMissing && !needChoice}
+        seconds={0}
+        title="下载完整界面资源"
+        description="完整界面资源尚未下载或与当前版本不匹配。你可以主动下载完整界面资源，或继续使用轻量省资源的简易模式。"
+        confirmText="下载并使用完整界面"
+        cancelText="使用简易模式"
+        onCancel={() => void chooseMode(true)}
+        onConfirm={() => void retryRestore()}
+      />
+
+      {/* 完整界面下载进度 / 失败重试：取消不重启 */}
       {(restoring || restoreErr) && !needChoice && (
         <div className="cd-mask">
           <div className="cd-card">
-            <div className="cd-title">{restoreErr ? '完整界面恢复失败' : '正在恢复完整界面'}</div>
+            <div className="cd-title">{restoreErr && !restoring ? '完整界面下载失败' : '正在下载完整界面'}</div>
             <div className="cd-desc">
-              {restoreErr
-                ? restoreErr + '。可重试，或改用简易模式（简易模式代码会保留完整界面设置，下次可再下载）。'
-                : `完整界面资源缺失或与当前版本不匹配，正在重新下载（${modePct ?? 0}%），完成后自动重启。`}
+              {restoreErr && !restoring
+                ? restoreErr + '。可重新下载，或继续使用简易模式。'
+                : `正在下载完整界面资源包（${modePct ?? 0}%），完成后自动重启进入完整界面。`}
             </div>
             <div className="cd-actions">
-              <button className="cd-btn" onClick={() => void window.api.setMode(true)}>改用简易模式</button>
-              <button className="cd-btn primary" onClick={() => void retryRestore()} disabled={restoring}>重试</button>
+              <button
+                className="cd-btn"
+                onClick={() => {
+                  void (window.api as any).cancelModeDownload?.();
+                  setRestoring(false);
+                  setModePct(null);
+                  void window.api.setSettings({ simpleMode: true });
+                  void chooseMode(true);
+                }}
+              >取消下载并使用简易模式</button>
+              {(!restoring || !!restoreErr) && (
+                <button className="cd-btn primary" onClick={() => void retryRestore()}>重新下载</button>
+              )}
             </div>
           </div>
         </div>

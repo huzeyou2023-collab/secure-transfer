@@ -31,7 +31,39 @@ const ContactRow: React.FC<{
   isAi?: boolean;
   aiReady?: boolean;
   onOpenMenu?: (e: React.MouseEvent) => void;
-}> = ({ c, active, onSelect, onRemove, pinned, remark, isAi, aiReady, onOpenMenu }) => {
+  menuOpen?: boolean;
+}> = ({ c, active, onSelect, onRemove, pinned, remark, isAi, aiReady, onOpenMenu, menuOpen = false }) => {
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const [keepNear, setKeepNear] = useState(false);
+  const ptrRef = useRef({ x: -999, y: -999 });
+  const prevOpenRef = useRef(menuOpen);
+  const nearBtn = (margin = 12) => {
+    const r = moreRef.current?.getBoundingClientRect();
+    if (!r) return false;
+    const { x, y } = ptrRef.current;
+    return x >= r.left - margin && x <= r.right + margin && y >= r.top - margin && y <= r.bottom + margin;
+  };
+  useEffect(() => {
+    const track = (e: PointerEvent) => { ptrRef.current = { x: e.clientX, y: e.clientY }; };
+    window.addEventListener('pointermove', track, true);
+    return () => window.removeEventListener('pointermove', track, true);
+  }, []);
+  useEffect(() => {
+    if (menuOpen) { setKeepNear(true); prevOpenRef.current = true; return; }
+    if (prevOpenRef.current) { setKeepNear(nearBtn(14)); prevOpenRef.current = false; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuOpen]);
+  useEffect(() => {
+    if (!keepNear || menuOpen) return;
+    const onMove = (e: PointerEvent) => {
+      ptrRef.current = { x: e.clientX, y: e.clientY };
+      if (!nearBtn(10)) setKeepNear(false);
+    };
+    window.addEventListener('pointermove', onMove, true);
+    return () => window.removeEventListener('pointermove', onMove, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepNear, menuOpen]);
+  const canManage = !!onOpenMenu && c.friend !== false;
   const lan = c.lan && !isAi;
   const stateText = isAi ? (aiReady ? '在线' : '未接入 API') : (c.online ? '在线' : c.connecting ? '连接中…' : '离线');
   const stateCls = isAi ? (aiReady ? 'on' : 'off') : (c.online ? 'on' : c.connecting ? 'connecting' : 'off');
@@ -39,7 +71,7 @@ const ContactRow: React.FC<{
     <div
       className={`contact-row ${active ? 'active' : ''}`}
       onClick={onSelect}
-      onContextMenu={(e) => { if (onOpenMenu) { e.preventDefault(); onOpenMenu(e); } }}
+      onContextMenu={(e) => { if (canManage && onOpenMenu) { e.preventDefault(); onOpenMenu(e); } }}
     >
       <div
         className={`avatar ${isAi ? 'ai-row-avatar' : ''} ${!isAi && c.avatar ? 'has-img' : ''}`}
@@ -61,9 +93,10 @@ const ContactRow: React.FC<{
           <span className="dot" />{stateText}
         </div>
       </div>
-      {onOpenMenu && (
+      {canManage && onOpenMenu && (
         <button
-          className="contact-more-btn"
+          ref={moreRef}
+          className={`contact-more-btn${menuOpen || keepNear ? ' menu-open' : ''}`}
           title="置顶 / 隐藏 / 备注"
           onClick={(e) => { e.stopPropagation(); onOpenMenu(e); }}
         >
@@ -130,6 +163,25 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [menuState, setMenuState] = useState<{ x: number; y: number; id: string; name: string } | null>(null);
   const [sepPopOpen, setSepPopOpen] = useState(false);
+  const sepPopRef = useRef<HTMLDivElement>(null);
+  const sepMoreBtnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!sepPopOpen) return;
+    const onDown = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (!t || typeof t.closest !== 'function') return;
+      if (sepPopRef.current?.contains(t) || sepMoreBtnRef.current?.contains(t)) return;
+      if (t.closest('.glass-select-menu')) return;
+      setSepPopOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSepPopOpen(false); };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [sepPopOpen]);
   const [aiDelOpen, setAiDelOpen] = useState(false);
   const { transfers } = useTransfers();
   const { requests, respond: respondRequest } = useFriendRequests();
@@ -497,9 +549,6 @@ export default function App() {
         {winControls === 'win' && (
           <div className="win-tools">
             <button className="settings-btn glass-btn" onClick={() => setShowSettings(true)} title="设置"><span className="settings-gear"><Icon name="gear" size={17} /></span></button>
-            <div className={`window-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
-              <span className="dot" />{networkOnline ? '在线' : '离线'}
-            </div>
             <button
               className={`transfer-btn glass-btn ${transferCenterOpen ? 'active' : ''}`}
               onClick={() => setTransferCenterOpen((v) => !v)}
@@ -535,9 +584,6 @@ export default function App() {
               <Icon name="resume" size={18} />
               {activeTransfers.length > 0 && <span className="transfer-badge">{activeTransfers.length}</span>}
             </button>
-            <div className={`window-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
-              <span className="dot" />{networkOnline ? '在线' : '离线'}
-            </div>
             <button className="settings-btn glass-btn" onClick={() => setShowSettings(true)} title="设置"><span className="settings-gear"><Icon name="gear" size={17} /></span></button>
           </>
         )}
@@ -591,19 +637,27 @@ export default function App() {
               onClick={() => { if (self.avatar) setAvatarZoom(true); else setShowSettings(true); }}
             >{!self.avatar && getInitials(self.name)}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="brand-name">{self.name}</div>
-              {/* 左上角只显示固定 IPv6 地址 + 复制按钮 */}
+              <div className="brand-name-row">
+                <div className="brand-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{self.name}</div>
+                <div className={`window-status brand-status ${networkOnline ? 'online' : ''}`} title={networkOnline ? '网络已连接' : '网络未连接'}>
+                  <span className="dot" />{networkOnline ? '在线' : '离线'}
+                </div>
+              </div>
+              {/* 左上角固定 IPv6：整行点击复制 */}
               {(() => {
                 const ips = self.ips || [];
                 const fixedV6 = ips.find((ip) => ip.includes(':') && !ip.toLowerCase().startsWith('fe80')) || ips.find((ip) => ip.includes(':')) || '';
                 return fixedV6 ? (
-                  <div className="brand-sub ips" title={fixedV6}>
+                  <div
+                    className="brand-sub ips"
+                    title={`固定 IPv6 地址 ${fixedV6}（点击复制）`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => copy('ipv6', fixedV6)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copy('ipv6', fixedV6); } }}
+                  >
                     <span className="ips-text">{fixedV6}</span>
-                    <span
-                      className={`chat-addr ${copied === 'ipv6' ? 'copied' : ''}`}
-                      title={`固定 IPv6 地址 ${fixedV6}（点击复制）`}
-                      onClick={(e) => { e.stopPropagation(); copy('ipv6', fixedV6); }}
-                    >
+                    <span className={`chat-addr ips-copy-hit ${copied === 'ipv6' ? 'copied' : ''}`}>
                       <span className="addr-copy">{copied === 'ipv6' ? '✓' : (
                         <svg viewBox="0 0 12 12" aria-hidden="true">
                           <rect x="3.6" y="3.6" width="7" height="7" rx="1.8" stroke="currentColor" strokeWidth="1.1" fill="none" />
@@ -631,15 +685,17 @@ export default function App() {
                 {search && <button className="search-clear" onClick={() => setSearch('')} title="清空">×</button>}
               </div>
               <button
+                ref={sepMoreBtnRef}
                 className={`side-pin-btn side-more-btn glass-btn ${sepPopOpen ? 'on' : ''}`}
                 onClick={() => setSepPopOpen((v) => !v)}
                 title="置顶分隔样式设置"
+                aria-label="置顶分隔样式设置"
               >
                 <Icon name="more" size={17} />
               </button>
             </div>
             {sepPopOpen && (
-              <div className="sep-quick-pop">
+              <div ref={sepPopRef} className="sep-quick-pop glass-pop-menu">
                 <div className="sep-quick-title">置顶分隔样式（对全部好友生效）</div>
                 <PinSeparatorSettings variant="full" />
               </div>
@@ -671,6 +727,7 @@ export default function App() {
                 remark={contactMeta.items[c.id]?.remark}
                 onSelect={() => pickContact(c)}
                 onOpenMenu={(e) => setMenuState({ x: e.clientX, y: e.clientY, id: c.id, name: c.name })}
+                menuOpen={menuState?.id === c.id}
               />
             ))}
             {listSections.pinned.length > 0 && listSections.unpinned.length > 0 && (
@@ -686,6 +743,7 @@ export default function App() {
                 remark={contactMeta.items[c.id]?.remark}
                 onSelect={() => pickContact(c)}
                 onOpenMenu={(e) => setMenuState({ x: e.clientX, y: e.clientY, id: c.id, name: c.name })}
+                menuOpen={menuState?.id === c.id}
               />
             ))}
             {listSections.pinned.length === 0 && listSections.unpinned.length === 0 && (
@@ -708,7 +766,7 @@ export default function App() {
             >
               <span className="net-label">固定 IPv6</span>
               <span className="net-value mono">{net?.fixedIpv6 || '检测中…'}</span>
-              <span className="net-action">{copied === 'ipv6' ? '已复制' : '复制'}</span>
+              <span className="net-action net-copy-icon">{copied === 'ipv6' ? '✓' : (<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="3.6" y="3.6" width="7" height="7" rx="1.8" stroke="currentColor" strokeWidth="1.1" fill="none" /><path d="M1.4 8.4V2.8A1.4 1.4 0 0 1 2.8 1.4h5.6" stroke="currentColor" strokeWidth="1.1" fill="none" strokeLinecap="round" /></svg>)}</span>
             </button>
             <button
               className={`net-row ${copied === 'pub' ? 'copied' : ''}`}
@@ -717,7 +775,7 @@ export default function App() {
             >
               <span className="net-label">公网 IPv4</span>
               <span className="net-value mono">{net?.publicIpv4 || (net ? '未获取' : '检测中…')}</span>
-              <span className="net-action">{copied === 'pub' ? '已复制' : '复制'}</span>
+              <span className="net-action net-copy-icon">{copied === 'pub' ? '✓' : (<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="3.6" y="3.6" width="7" height="7" rx="1.8" stroke="currentColor" strokeWidth="1.1" fill="none" /><path d="M1.4 8.4V2.8A1.4 1.4 0 0 1 2.8 1.4h5.6" stroke="currentColor" strokeWidth="1.1" fill="none" strokeLinecap="round" /></svg>)}</span>
             </button>
             <button
               className={`net-row ${copied === 'lan' ? 'copied' : ''}`}
@@ -726,12 +784,12 @@ export default function App() {
             >
               <span className="net-label">本机 IPv4</span>
               <span className="net-value mono">{net?.localIpv4?.slice(0, 2).join(' · ') || '检测中…'}</span>
-              <span className="net-action">{copied === 'lan' ? '已复制' : '复制'}</span>
+              <span className="net-action net-copy-icon">{copied === 'lan' ? '✓' : (<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="3.6" y="3.6" width="7" height="7" rx="1.8" stroke="currentColor" strokeWidth="1.1" fill="none" /><path d="M1.4 8.4V2.8A1.4 1.4 0 0 1 2.8 1.4h5.6" stroke="currentColor" strokeWidth="1.1" fill="none" strokeLinecap="round" /></svg>)}</span>
             </button>
           </div>
 
           <div className="sidebar-footer">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.10'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.11'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -821,7 +879,7 @@ export default function App() {
         }}
       />
       <ContactActionPopover
-        open={!!menuState}
+        open={!!menuState && contacts.find((x: any) => x.id === menuState!.id)?.friend !== false}
         x={menuState?.x || 0}
         y={menuState?.y || 0}
         name={menuState?.name || ''}

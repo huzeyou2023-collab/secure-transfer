@@ -62,8 +62,8 @@ function render(): void {
   root.style.setProperty('--ambient-color', ambient.color || FALLBACK.color);
 
   if (s <= 0.01) {
-    // 投影强度为 0 时仍保留窗口边缘高光圈（标记窗口轮廓）
-    root.style.setProperty('--win-shadow', 'inset 0 0 0 1px rgba(255, 255, 255, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.16)');
+    // 投影强度为 0 时不加四周白色描边，避免非透明窗口圆角边缘出现断续白弧
+    root.style.setProperty('--win-shadow', 'none');
     return;
   }
 
@@ -94,13 +94,8 @@ function render(): void {
     );
   }
 
-  // 接触阴影：贴近窗口的一圈更实的暗部，增强“压在桌面上”的物理感
+  // 接触阴影：贴近窗口的一圈更实的暗部，增强“压在桌面上”的物理感；外框四周不画 1px 白色内/外环
   parts.push(`0 2px 7px -1px rgba(0, 0, 0, ${(baseAlpha * 0.35).toFixed(3)})`);
-  // 环境高光：顶部受光边缘
-  parts.push(`inset 0 1px 0 rgba(255, 255, 255, ${(0.32 + 0.24 * s).toFixed(2)})`);
-  // 窗口最边缘高光圈（反馈：无论透明度多低都保留一圈淡淡高光，标出窗口轮廓）
-  parts.push('inset 0 0 0 1px rgba(255, 255, 255, 0.38)');
-  parts.push('0 0 0 1px rgba(255, 255, 255, 0.16)');
 
   root.style.setProperty('--win-shadow', parts.join(', '));
   root.style.setProperty('--win-shadow-color', `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`);

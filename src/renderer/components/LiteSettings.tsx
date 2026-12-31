@@ -11,6 +11,7 @@ import type { EncryptionStrength, SendKeyMode } from '../types';
 import { ENCRYPTION_STRENGTHS, DEFAULT_ENCRYPTION_STRENGTH } from '../types';
 import { AiSettingsPanel } from './AiAssistant';
 import { Hint } from './Hint';
+import { CountdownDialog } from './CountdownDialog';
 
 interface Props {
   self: { id: string; name: string; avatar?: string };
@@ -56,13 +57,16 @@ export const LiteSettings: React.FC<Props> = ({
   const [autoStart, setAutoStart] = useState(false);
   const [minToTray, setMinToTray] = useState(false);
   const [cache, setCache] = useState<{ path: string; size: number } | null>(null);
-  const [avatarZoom, setAvatarZoom] = useState(false);
+  const [cleanAsk, setCleanAsk] = useState(false);
+  const [resetAsk, setResetAsk] = useState(false);
+  const [cleanTip, setCleanTip] = useState('');
   const [cropSrc, setCropSrc] = useState('');
   /** 检查并修复程序代码 */
   const [repairOpen, setRepairOpen] = useState(false);
   const [repairBusy, setRepairBusy] = useState(false);
   const [repairPct, setRepairPct] = useState<number | null>(null);
   const [repairErr, setRepairErr] = useState('');
+  const [updateChannel, setUpdateChannel] = useState<'dev' | 'stable'>('dev');
 
   useEffect(() => {
     const api = window.api as any;
@@ -72,6 +76,7 @@ export const LiteSettings: React.FC<Props> = ({
       setSchedule({ dayStart: '07:00', nightStart: '19:00', useSunTimes: false, ...(r.settings?.simpleSchedule || {}) });
       setAutoStart(!!r.settings?.autoStart);
       setMinToTray(!!r.settings?.minimizeToTray);
+      setUpdateChannel(r.settings?.updateChannel === 'stable' ? 'stable' : 'dev');
       setStrength(r.settings?.encStrength || DEFAULT_ENCRYPTION_STRENGTH);
     });
     api.getCacheInfo().then((c: any) => setCache(c)).catch(() => { /* 忽略 */ });
@@ -134,17 +139,16 @@ export const LiteSettings: React.FC<Props> = ({
     window.api.setSettings(next);
   };
   const clearCache = async () => {
-    if (!window.confirm('确定清理全部缓存吗？未送达消息和未完成的传输会一并清除。')) return;
+    setCleanAsk(false);
     const r = await window.api.clearCache();
-    if (r?.success) setCache({ path: r.path || '', size: r.size ?? 0 });
-  };
-  const clearFullUiCache = async () => {
-    if (!window.confirm('清理已下载的完整界面资源和临时安装包？下次切换完整模式时需要重新下载。')) return;
-    const r = await window.api.clearFullUiCache();
-    if (!r?.success) window.alert(r?.error || '清理失败');
+    await (window.api as any).clearFullUiCache?.().catch(() => null);
+    const info = await window.api.getCacheInfo().catch(() => null);
+    if (info) setCache(info);
+    else if (r?.success) setCache({ path: r.path || '', size: r.size ?? 0 });
+    setCleanTip('缓存与完整界面资源已清理');
   };
   const resetAll = async () => {
-    if (!window.confirm('确定恢复所有设置为默认状态吗？只恢复设置，不会删除好友和聊天记录；加密强度不会被重置。')) return;
+    setResetAsk(false);
     const nextSchedule = { dayStart: '07:00', nightStart: '19:00', useSunTimes: false, lat: null, lon: null, geoLabel: '' };
     await window.api.setSettings({ autoStart: false, minimizeToTray: false, sendKey: 'enter', simpleTheme: 'light', simpleSchedule: nextSchedule });
     setAutoStart(false);
@@ -190,17 +194,17 @@ export const LiteSettings: React.FC<Props> = ({
       </div>
       <div className="lite-set">
         <div className="lite-h">个人资料</div>
-        <div className="lite-row">
-          <label>昵称</label>
-          <input className="lite-input" value={nick} onChange={(e) => setNick(e.target.value)} maxLength={24} />
-          <button className="lite-btn primary" onClick={() => void saveProfile(nick, avatar)}>保存</button>
-          <button className="lite-btn" onClick={() => void changeAvatar()}>更换头像</button>
+        <div className="lite-row lite-profile-row">
           {avatar ? (
-            <img className="lite-avatar" src={avatar} alt="当前头像" title="点击查看完整头像" onClick={() => setAvatarZoom(true)} />
+            <img className="lite-avatar lite-avatar-pick" src={avatar} alt="头像" title="点击更换头像" onClick={() => void changeAvatar()} />
           ) : (
-            <span className="lite-avatar lite-avatar-ph" style={{ background: getAvatarGradient(nick || self.name) }} title="当前头像">{getInitials(nick || self.name)}</span>
+            <span className="lite-avatar lite-avatar-ph lite-avatar-pick" style={{ background: getAvatarGradient(nick || self.name) }} title="点击更换头像" onClick={() => void changeAvatar()}>{getInitials(nick || self.name)}</span>
           )}
+          <label>昵称</label>
+          <input className="lite-input flex1" value={nick} onChange={(e) => setNick(e.target.value)} maxLength={24} />
+          <button className="lite-btn primary" onClick={() => void saveProfile(nick, avatar)} disabled={!nick.trim()}>保存</button>
         </div>
+        <div className="lite-note">点击左侧头像即可更换</div>
 
         <div className="lite-h">加密</div>
         <div className="lite-row">
@@ -292,25 +296,34 @@ export const LiteSettings: React.FC<Props> = ({
         <div className="lite-row">
           <label>程序更新</label>
           <span>当前 {version || '—'}</span>
+          <select
+            className="lite-channel-select"
+            aria-label="更新渠道"
+            value={updateChannel}
+            onChange={(e) => {
+              const ch = e.target.value === 'stable' ? 'stable' : 'dev';
+              setUpdateChannel(ch);
+              void (window.api as any).setSettings({ updateChannel: ch });
+            }}
+          >
+            <option value="dev">开发版</option>
+            <option value="stable">正式版</option>
+          </select>
           <button className="lite-btn" onClick={onCheckUpdate} disabled={modeBusy}>检查更新</button>
         </div>
+        <div className="lite-channel-note">开发版跟随第 4 位构建号更新；正式版只在前三位版本号升级时推送</div>
 
         <div className="lite-row">
           <label>缓存</label>
           <span>{fmtSize(cache?.size)}</span>
-          <button className="lite-btn" onClick={() => void clearCache()}>清理缓存</button>
+          <button className="lite-btn" onClick={() => setCleanAsk(true)}>清理缓存</button>
+          {cleanTip && <span className="lite-note" style={{ margin: 0 }}>{cleanTip}</span>}
         </div>
-        <Hint className="lite-note" brief={<>缓存目录：{cache?.path || '检测中…'}（清理不影响聊天记录）。</>} detailed={<>缓存目录 {cache?.path || '检测中…'}，存放传输临时分片与日志，清理不会删除聊天记录和已接收文件。</>} full={<>缓存目录位于 {cache?.path || '检测中…'}，包含断点续传分片、语音临时文件、未送达消息缓存、传输记录与运行日志。点「清理缓存」会清空这些临时文件以释放磁盘空间，但已保存的聊天记录与已接收完成的文件不会被删除。</>} />
-        <div className="lite-row">
-          <label>完整界面包</label>
-          <span>下载临时文件与已解压资源</span>
-          <button className="lite-btn" onClick={() => void clearFullUiCache()}>清理界面包</button>
-        </div>
+        <Hint className="lite-note" brief={<>缓存目录：{cache?.path || '检测中…'}（一并清理完整界面缓存，不影响聊天记录）。</>} detailed={<>同时清理界面缓存、已下载的完整界面资源包与临时安装文件；好友、聊天记录和设置保留。</>} full={<>同时清理传输分片、语音临时文件、运行日志、已下载的完整界面资源包及临时安装文件。聊天记录、好友列表、设置和密钥均保留；下次切回完整模式需重新联网下载。</>} />
 
         <div className="lite-h">程序维护</div>
         {!repairOpen ? (
           <div className="lite-row">
-            <label>防止程序损坏</label>
             <button className="lite-btn" onClick={() => setRepairOpen(true)}>检查并修复程序代码</button>
           </div>
         ) : (
@@ -335,9 +348,9 @@ export const LiteSettings: React.FC<Props> = ({
           </div>
         )}
 
+        <div className="lite-h">其他</div>
         <div className="lite-row">
-          <label>其他</label>
-          <button className="lite-btn" onClick={() => void resetAll()}>恢复默认设置</button>
+          <button className="lite-btn" onClick={() => setResetAsk(true)}>恢复默认设置</button>
         </div>
 
         <div className="lite-h">关于</div>
@@ -354,14 +367,24 @@ export const LiteSettings: React.FC<Props> = ({
         </div>
       </div>
 
-      {avatarZoom && avatar && (
-        <div className="cd-mask" onClick={() => setAvatarZoom(false)}>
-          <div className="cd-card" onClick={(e) => e.stopPropagation()}>
-            <div className="cd-title">完整头像</div>
-            <img src={avatar} alt="完整头像" style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
-          </div>
-        </div>
-      )}
+      <CountdownDialog
+        open={cleanAsk}
+        seconds={0}
+        title="清理缓存"
+        description="将同时清理界面缓存、完整界面资源包与临时安装文件。聊天记录、好友和设置不受影响。"
+        confirmText="确认清理"
+        onCancel={() => setCleanAsk(false)}
+        onConfirm={() => void clearCache()}
+      />
+      <CountdownDialog
+        open={resetAsk}
+        seconds={0}
+        title="恢复默认设置"
+        description="只恢复应用设置为默认状态，不会删除好友和聊天记录；加密强度不会被重置。"
+        confirmText="恢复默认设置"
+        onCancel={() => setResetAsk(false)}
+        onConfirm={() => void resetAll()}
+      />
       {cropSrc && <AvatarCropModal src={cropSrc} onCancel={() => setCropSrc('')} onConfirm={(png) => void confirmCrop(png)} />}
     </>
   );

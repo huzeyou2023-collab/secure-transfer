@@ -7,6 +7,7 @@ export interface UpdateInfoLike {
   notes?: string;
   size?: number;
   error?: string;
+  channel?: 'dev' | 'stable';
 }
 
 interface Props {
@@ -30,6 +31,7 @@ function fmtSize(n?: number): string {
 export const UpdateDialog: React.FC<Props> = ({ open, info, busy, progress, error, onUpdate, onCancel, onClose }) => {
   if (!open || !info) return null;
   const has = !!info.hasUpdate;
+  const stable = info.channel === 'stable';
   return (
     <div className="cd-mask" onClick={busy ? undefined : onClose} role="dialog" aria-modal="true">
       <div className="cd-card" onClick={(e) => e.stopPropagation()}>
@@ -38,8 +40,8 @@ export const UpdateDialog: React.FC<Props> = ({ open, info, busy, progress, erro
           {error
             ? `检测失败：${error}`
             : has
-              ? `当前 v${info.current}，可更新到 v${info.latest}${fmtSize(info.size) ? `（${fmtSize(info.size)}）` : ''}。`
-              : `当前 v${info.current} 已是最新版本。`}
+              ? `当前 v${info.current}（${stable ? '正式版' : '开发版'}渠道），可更新到 v${info.latest}${fmtSize(info.size) ? `（${fmtSize(info.size)}）` : ''}。`
+              : `当前 v${info.current} 已是最新${stable ? '正式版（仅前三位版本号升级时推送）' : '开发版'}。`}
           {has && info.notes && <div className="cd-notes">{info.notes}</div>}
           {has && !error && (
             <div className="cd-notes">

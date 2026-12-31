@@ -1,0 +1,1051 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   v7.1.0.11 收口：超椭圆透镜开关与分段、GlassSelect 参照物材质、输入框光圈、
+   外观预览重构、Windows 专属细节、深色高光收敛、空状态黄金分割。
+   所有规则带 triple :not(#st7108a/#b/#c) 前缀，位于 refine-7108.css 之后加载。
+   不修改 .plus-menu / .plus-item 参照物原规则，仅在自有类上复用参数。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* 1. 窗口外形与四角：原生 overlay 交给系统 Rgn 裁剪，非原生保留超椭圆外形，去掉白弧 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .app-root,
+html[data-theme-style='windows']:not(#st7108a):not(#st7108b):not(#st7108c) .app-root:not(.maximized),
+html[data-theme-style='macos']:not(#st7108a):not(#st7108b):not(#st7108c) .app-root:not(.maximized) {
+  box-shadow: var(--win-shadow) !important;
+}
+html:not([data-native-overlay='1'])[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .app-root:not(.maximized) {
+  border-radius: var(--app-radius) !important;
+  corner-shape: superellipse(2.5) !important;
+}
+html[data-native-overlay='1'][data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .app-root {
+  border-radius: 0 !important;
+  corner-shape: round !important;
+  box-shadow: none !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) {
+  background: transparent !important;
+}
+
+/* 2. 顶栏标题「安全传输」颜色与预览完全一致（浅 rgba(30,40,60,.55) / 深 rgba(230,236,248,.6)），Windows 主页补回居中标题 */
+html[data-theme='light']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) > .window-title {
+  color: rgba(30, 40, 60, 0.55) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) > .window-title {
+  color: rgba(230, 236, 248, 0.6) !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) > .window-title {
+  display: block !important;
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.3px !important;
+  z-index: 3 !important;
+  pointer-events: none !important;
+}
+
+/* 3. 昵称旁「在线」胶囊、昵称行、IPv6 整行复制热区与底部复制小图标 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .brand-name-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  min-width: 0 !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .brand-name-row .brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-status.brand-status {
+  margin: 0 !important;
+  position: relative !important;
+  flex: 0 0 auto !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 8px !important;
+  font-size: 10.5px !important;
+  line-height: 1 !important;
+  border-radius: 999px !important;
+  corner-shape: superellipse(2.5) !important;
+  -webkit-app-region: no-drag !important;
+  transform: none !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-status.brand-status:hover { transform: scale(1.04) !important; }
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .brand-sub.ips { cursor: pointer !important; }
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ips-copy-hit {
+  display: inline-block !important;
+  padding: 2px 6px !important;
+  margin: -2px -4px !important;
+  border-radius: 7px !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ips-copy-hit:hover {
+  background: rgba(var(--w-rgb), 0.55) !important;
+  color: var(--accent) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .net-row .net-action.net-copy-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 20px !important;
+  width: 20px !important;
+  font-size: 12px !important;
+  color: var(--text-2) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .net-row.copied .net-action.net-copy-icon { color: var(--accent) !important; }
+
+/* 4. 保存昵称未改动/已保存禁用时无任何悬停或按压反馈 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .nick-input-wrap .nick-save-btn:disabled,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .nick-input-wrap .nick-save-btn:disabled:hover,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .nick-input-wrap .nick-save-btn:disabled:active,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .nick-input-wrap .nick-save-btn.is-saved:disabled {
+  pointer-events: none !important;
+  transform: translateY(-50%) !important;
+  background: rgba(var(--w-rgb), 0.42) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-3, var(--text-2)) !important;
+  opacity: 0.6 !important;
+  cursor: default !important;
+}
+
+/* 5. 设置齿轮内孔居中；Windows 仅主页左上角齿轮逆时针，其余（Mac/AI面板/独立AI窗口）保持顺时针 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) .settings-btn,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  line-height: 0 !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) .settings-btn .settings-gear,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn .settings-gear {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 16px !important;
+  height: 16px !important;
+  position: relative !important;
+  margin: 0 !important;
+  flex: 0 0 16px !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) .settings-btn .settings-gear svg,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-settings-gear-btn .settings-gear svg {
+  display: block !important;
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+  flex: 0 0 16px !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) .settings-btn:hover .settings-gear {
+  transform: rotate(-60deg) scale(1.12) !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar:not(.ai-standalone-bar) .settings-btn:active .settings-gear {
+  transform: rotate(-60deg) scale(1.05) !important;
+}
+
+/* 6. Windows 专属：左上角图钉镜像朝右下；其余圆键参照顶栏/IPv6 框稍方（Mac 一律不动，顶栏左三键不动，参照物不动） */
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .win-tools .pin-btn svg,
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .window-bar .ai-standalone-tools .pin-btn svg {
+  transform: scaleX(-1) !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) :is(.side-pin-btn, .side-more-btn, .btn-add, .btn-requests, .add-row .btn, .settings-close, .cd-close, .transfer-center-x, .connect-btn) {
+  border-radius: 11px !important;
+  corner-shape: round !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) :is(.ai-root.full .ai-btn:not(.send-btn), .ai-root.full .ai-settings-gear-btn, .ai-root.full .ai-hbtn.icon-only, .ai-eye-btn, .key-eye-inline):not(.plus-item):not(.composer-model-btn) {
+  border-radius: 11px !important;
+  corner-shape: round !important;
+}
+
+/* 7. Liquid Glass 开关：更拉长轨道 + 更大超椭圆旋钮，按下/拖动膨胀成带折射的液态超椭圆胶囊，撞边软弹 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch {
+  width: 58px !important;
+  min-width: 58px !important;
+  height: 32px !important;
+  flex: 0 0 58px !important;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  position: relative !important;
+  box-sizing: border-box !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch:not(.on) {
+  background: linear-gradient(180deg, rgba(128, 138, 166, 0.42), rgba(108, 118, 148, 0.38)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.52) !important;
+  box-shadow: inset 0 2px 4px rgba(30, 40, 80, 0.14), inset 0 -1px 1px rgba(255, 255, 255, 0.22) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch.on {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #ffffff), color-mix(in srgb, var(--accent) 78%, #1e293b)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.36) !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 4px 12px -6px rgba(var(--accent-rgb, 0, 122, 255), 0.45) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch .switch-knob,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch:hover .switch-knob,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch:active .switch-knob,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch.on:active .switch-knob {
+  position: absolute !important;
+  left: 3px !important;
+  top: 3px !important;
+  width: 25px !important;
+  height: 25px !important;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  transform: var(--knob-tf, none) !important;
+  transform-origin: center center !important;
+  transition: background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(234, 240, 252, 0.9)) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  backdrop-filter: blur(8px) !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 3px 8px -2px rgba(10, 18, 40, 0.32), inset 0 1.5px 1.5px rgba(255, 255, 255, 0.95), inset 0 -1.5px 2px rgba(110, 128, 180, 0.22), inset 2px 0 3px -2px rgba(255, 255, 255, 0.85) !important;
+}
+/* 按压/拖动态：更厚更透的玻璃透镜材质，外阴影更深、折射更明显 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch.is-dragging .switch-knob {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.26)) !important;
+  border-color: rgba(255, 255, 255, 0.62) !important;
+  box-shadow: 0 9px 24px -6px rgba(10, 18, 40, 0.4), 0 2px 6px rgba(10, 18, 40, 0.14), inset 0 2px 2px rgba(255, 255, 255, 0.8), inset 0 -2px 3px rgba(70, 95, 160, 0.18), inset 2px 0 3px -1px rgba(255, 255, 255, 0.65) !important;
+}
+@supports (backdrop-filter: url(#st-lg-lens)) {
+  html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch.is-dragging .switch-knob {
+    -webkit-backdrop-filter: url(#st-lg-lens) !important;
+    backdrop-filter: url(#st-lg-lens) !important;
+  }
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch:not(.on) {
+  background: rgba(48, 53, 70, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch .switch-knob,
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch:active .switch-knob {
+  background: linear-gradient(145deg, rgba(236, 240, 250, 0.92), rgba(198, 206, 228, 0.88)) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.45), inset 0 -1.5px 2px rgba(60, 70, 105, 0.25) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch.is-dragging .switch-knob {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.1)) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6), inset 0 1.5px 2px rgba(255, 255, 255, 0.24), inset 0 -1.5px 3px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* Windows 经典开关：普通开关外观（稳定兼容，正圆实心旋钮、无透镜变形） */
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch:not(.on) {
+  background: rgba(116, 126, 154, 0.34) !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  box-shadow: inset 0 1px 2px rgba(20, 30, 60, 0.1) !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch.on {
+  background: var(--accent) !important;
+  border-color: color-mix(in srgb, var(--accent) 80%, transparent) !important;
+  box-shadow: none !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch .switch-knob,
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch:hover .switch-knob,
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch:active .switch-knob,
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch.on:active .switch-knob,
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch.is-dragging .switch-knob {
+  border-radius: 50% !important;
+  corner-shape: round !important;
+  background: #ffffff !important;
+  border: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28) !important;
+}
+html[data-win-controls='win'][data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch:not(.on) { background: rgba(255, 255, 255, 0.14) !important; }
+
+/* 8. 分段控件：统一去掉 seg-item 自身背景与涟漪，只保留一层选中泡；Windows 用经典点击切换分段 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: stretch !important;
+  gap: 4px !important;
+  padding: 4px !important;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  background: rgba(118, 128, 158, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.5) !important;
+  box-shadow: inset 0 1px 3px rgba(30, 40, 80, 0.07) !important;
+  box-sizing: border-box;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item:hover,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item:active,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.active {
+  position: relative !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  z-index: 1 !important;
+  margin: 0 !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item::after,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item::before,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .ripple {
+  display: none !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg:not(.classic-seg) .liquid-seg-thumb {
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  border: none !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.74), rgba(244, 247, 255, 0.62)) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  backdrop-filter: blur(18px) saturate(180%) !important;
+  box-shadow: 0 4px 12px -4px rgba(20, 30, 70, 0.24), inset 0 1.5px 1px rgba(255, 255, 255, 0.85), inset 0 -1px 1.5px rgba(110, 128, 180, 0.18) !important;
+  z-index: 0 !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg:not(.classic-seg) .liquid-seg-thumb.is-lens {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.28)) !important;
+  box-shadow: 0 10px 24px -6px rgba(20, 30, 70, 0.34), inset 0 2px 2px rgba(255, 255, 255, 0.8), inset 0 -1.5px 3px rgba(90, 115, 180, 0.18) !important;
+}
+@supports (backdrop-filter: url(#st-lg-lens)) {
+  html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg:not(.classic-seg) .liquid-seg-thumb.is-lens {
+    -webkit-backdrop-filter: url(#st-lg-lens) !important;
+    backdrop-filter: url(#st-lg-lens) !important;
+  }
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg {
+  background: rgba(24, 28, 40, 0.68) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg:not(.classic-seg) .liquid-seg-thumb {
+  background: linear-gradient(180deg, rgba(86, 94, 124, 0.66), rgba(62, 68, 92, 0.64)) !important;
+  border: none !important;
+  box-shadow: 0 5px 14px -4px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.13) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg:not(.classic-seg) .liquid-seg-thumb.is-lens {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08)) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6), inset 0 1.5px 2px rgba(255, 255, 255, 0.22) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item { color: var(--text-2) !important; font-weight: 500; }
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.active { color: var(--text) !important; font-weight: 600; }
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item.active { color: #f4f6ff !important; }
+
+/* Windows 经典点击分段（不滑动、无透镜，直接点击切换，整齐统一） */
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg {
+  border-radius: 13px !important;
+  corner-shape: round !important;
+  background: rgba(118, 128, 158, 0.12) !important;
+  border-color: rgba(120, 132, 168, 0.2) !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg .seg-item {
+  border-radius: 10px !important;
+  corner-shape: round !important;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  color: var(--text-2) !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg .seg-item:not(.active):hover {
+  background: rgba(var(--w-rgb), 0.42) !important;
+  color: var(--text) !important;
+}
+html[data-win-controls='win'][data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg .seg-item.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 18%, #ffffff), color-mix(in srgb, var(--accent) 11%, #ffffff)) !important;
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent) !important;
+  color: var(--accent) !important;
+  box-shadow: 0 2px 6px -3px rgba(20, 30, 70, 0.22) !important;
+}
+html[data-win-controls='win'][data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg { background: rgba(255, 255, 255, 0.05) !important; border-color: rgba(255, 255, 255, 0.1) !important; }
+html[data-win-controls='win'][data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg .seg-item:not(.active):hover { background: rgba(255, 255, 255, 0.08) !important; }
+html[data-win-controls='win'][data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg .seg-item.active {
+  background: linear-gradient(180deg, rgba(84, 94, 134, 0.62), rgba(62, 70, 102, 0.58)) !important;
+  border-color: color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.16)) !important;
+  color: #ffffff !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.strength-seg { flex-wrap: wrap; row-gap: 4px; border-radius: 14px !important; }
+
+/* 9. 全完整版文本输入框：主题色玻璃底 + 聚焦主题紫光圈（与搜索/聊天输入框一致），去除默认黑框 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='button']):not([type='submit']),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) textarea {
+  background: rgba(var(--w-rgb), 0.74) !important;
+  background-image: none !important;
+  border: 1px solid rgba(120, 132, 168, 0.3) !important;
+  color: var(--text) !important;
+  border-radius: 12px !important;
+  corner-shape: superellipse(2.5) !important;
+  outline: none !important;
+  box-shadow: inset 0 1px 2px rgba(20, 30, 70, 0.03) !important;
+  transition: border-color 0.18s ease, box-shadow 0.2s ease, background-color 0.18s ease !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='button']):not([type='submit']),
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) textarea {
+  background: rgba(28, 32, 45, 0.78) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  color: #f2f5ff !important;
+  color-scheme: dark !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='button']):not([type='submit']):focus,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='button']):not([type='submit']):focus-visible,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) textarea:focus,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) textarea:focus-visible {
+  outline: none !important;
+  border-color: var(--accent) !important;
+  background: rgba(var(--w-rgb), 0.94) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 4px 12px -6px rgba(var(--accent-rgb, 0, 122, 255), 0.3) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):focus,
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) textarea:focus {
+  background: rgba(38, 43, 60, 0.95) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+}
+/* 搜索框与聊天输入框内层不重复画外框光圈 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .side-search-box input,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .side-search-box input:focus,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card input,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .chat-input-card textarea {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+/* 豪密两个数字框容器内输入框尺寸规整 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .haomi-num-card input[type='number'] {
+  height: 36px !important;
+  padding: 6px 11px !important;
+  font-size: 13px !important;
+  box-sizing: border-box !important;
+}
+
+/* 10. GlassSelect 触发器与下拉：完全复刻参照物 plus-menu / plus-item（含加密强度、AI 服务商、置顶分隔方式） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-trigger {
+  min-height: 35px !important;
+  padding: 8px 12px !important;
+  border-radius: 12px !important;
+  corner-shape: superellipse(2.5) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(240, 245, 255, 0.58)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+  box-shadow: 0 3px 10px -6px rgba(20, 30, 70, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+  color: var(--text) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-trigger {
+  background: linear-gradient(180deg, rgba(66, 72, 94, 0.8), rgba(48, 53, 72, 0.76)) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  box-shadow: 0 3px 10px -6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-trigger.open,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-trigger:focus-visible {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent), 0 4px 12px -6px rgba(var(--accent-rgb, 0, 122, 255), 0.3) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu {
+  background: linear-gradient(165deg, rgba(252, 253, 255, 0.84), rgba(240, 245, 255, 0.78)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.86) !important;
+  box-shadow: 0 20px 46px -16px rgba(15, 24, 56, 0.28), inset 0 1px 0 #ffffff !important;
+  -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
+  backdrop-filter: blur(30px) saturate(190%) !important;
+  border-radius: var(--r-ctrl, 17.4px) !important;
+  corner-shape: superellipse(2.5) !important;
+  padding: 7px !important;
+  gap: 5px !important;
+  color: #1d1d1f !important;
+  color-scheme: light !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu {
+  background: linear-gradient(165deg, rgba(46, 50, 66, 0.88), rgba(30, 34, 46, 0.86)) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 22px 48px -16px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  color: #f4f6fc !important;
+  color-scheme: dark !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu .glass-select-option.plus-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 9px !important;
+  width: 100% !important;
+  min-height: 35px !important;
+  padding: 8px 11px !important;
+  margin: 0 !important;
+  border-radius: var(--r-ctrl, 16px) !important;
+  corner-shape: superellipse(2.5) !important;
+  background: linear-gradient(180deg, rgba(var(--w-rgb), 0.6), rgba(var(--w-rgb), 0.34)) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(165%) !important;
+  backdrop-filter: blur(14px) saturate(165%) !important;
+  border: 1px solid rgba(var(--w-rgb), 0.5) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px -3px rgba(20, 32, 70, 0.16) !important;
+  color: var(--text) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  text-align: left !important;
+  transform: none !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu .glass-select-option.highlighted:not(.selected),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu .glass-select-option:hover:not(.selected) {
+  background: linear-gradient(180deg, rgba(var(--w-rgb), 0.84), rgba(var(--w-rgb), 0.56)) !important;
+  border-color: rgba(var(--w-rgb), 0.88) !important;
+  transform: translateY(-1px) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu .glass-select-option.selected {
+  border-color: color-mix(in srgb, var(--accent) 42%, rgba(var(--w-rgb), 0.6)) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 18%, rgba(var(--w-rgb), 0.8)), color-mix(in srgb, var(--accent) 10%, rgba(var(--w-rgb), 0.6))) !important;
+  color: var(--text) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu .glass-select-option.plus-item {
+  background: linear-gradient(180deg, rgba(76, 82, 102, 0.78), rgba(52, 57, 74, 0.76)) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  color: #f4f6fc !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px -3px rgba(0, 0, 0, 0.3) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu .glass-select-option.highlighted:not(.selected),
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu .glass-select-option:hover:not(.selected) {
+  background: linear-gradient(180deg, rgba(96, 104, 130, 0.88), rgba(66, 72, 92, 0.86)) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .glass-select-menu.glass-select-menu .glass-select-option.selected {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 32%, rgba(58, 64, 86, 0.92)), color-mix(in srgb, var(--accent) 20%, rgba(44, 49, 66, 0.9))) !important;
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent) !important;
+  color: #ffffff !important;
+}
+html[data-theme] .glass-select-check { color: var(--accent) !important; font-weight: 700 !important; }
+
+/* 置顶三点弹层与好友行右键/三点菜单：同款玻璃材质与胶囊行 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .sep-quick-pop,
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .sep-quick-pop {
+  top: calc(100% + 6px) !important;
+  bottom: auto !important;
+  left: 10px !important;
+  right: 10px !important;
+  padding: 10px 11px !important;
+  border-radius: var(--r-card, 18px) !important;
+  corner-shape: superellipse(2.5) !important;
+  z-index: 120 !important;
+  background: linear-gradient(165deg, rgba(252, 253, 255, 0.88), rgba(240, 245, 255, 0.82)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.86) !important;
+  box-shadow: 0 20px 46px -16px rgba(15, 24, 56, 0.3), inset 0 1px 0 #ffffff !important;
+  -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
+  backdrop-filter: blur(30px) saturate(190%) !important;
+  color: var(--text) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .sep-quick-pop {
+  background: linear-gradient(165deg, rgba(46, 50, 66, 0.92), rgba(30, 34, 46, 0.9)) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 22px 48px -16px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+html[data-theme] .sep-quick-title { font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 8px; }
+html[data-theme] .sep-quick-pop .ai-field { margin-bottom: 8px !important; }
+html[data-theme] .sep-quick-pop .ai-field > span { font-size: 12px; color: var(--text-2); }
+html[data-theme] .contact-pop.glass-pop .cp-item,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .contact-pop.glass-pop .cp-item {
+  min-height: 35px !important;
+  padding: 8px 11px !important;
+  border-radius: 999px !important;
+  corner-shape: superellipse(2.5) !important;
+  background: linear-gradient(180deg, rgba(var(--w-rgb), 0.6), rgba(var(--w-rgb), 0.34)) !important;
+  border: 1px solid rgba(var(--w-rgb), 0.5) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 6px -3px rgba(20, 32, 70, 0.14) !important;
+  color: var(--text) !important;
+  font-size: 12.5px !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .contact-pop.glass-pop .cp-item:hover {
+  background: linear-gradient(180deg, rgba(var(--w-rgb), 0.84), rgba(var(--w-rgb), 0.56)) !important;
+  border-color: rgba(var(--w-rgb), 0.88) !important;
+  transform: translateY(-1px);
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .contact-pop.glass-pop .cp-item {
+  background: linear-gradient(180deg, rgba(76, 82, 102, 0.78), rgba(52, 57, 74, 0.76)) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  color: #f4f6fc !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .contact-pop.glass-pop .cp-item:hover {
+  background: linear-gradient(180deg, rgba(96, 104, 130, 0.88), rgba(66, 72, 92, 0.86)) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+html[data-theme] .contact-pop.glass-pop .cp-item.cp-item-danger,
+html[data-theme='dark'] .contact-pop.glass-pop .cp-item.cp-item-danger { color: #ef4444 !important; }
+
+/* 11. 好友行三点按钮：玻璃底色 + 弹层打开/鼠标仍在附近时强制保留显示 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .contact-more-btn {
+  border-radius: 9px !important;
+  corner-shape: superellipse(2.5) !important;
+  background: rgba(var(--w-rgb), 0.72) !important;
+  border: 1px solid rgba(var(--w-rgb), 0.6) !important;
+  box-shadow: 0 2px 8px -4px rgba(20, 30, 70, 0.2) !important;
+  color: var(--text-2) !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .contact-more-btn.menu-open,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .contact-row:hover .contact-more-btn.menu-open,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .contact-more-btn:hover {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  background: rgba(var(--w-rgb), 0.92) !important;
+  border-color: color-mix(in srgb, var(--accent) 36%, rgba(var(--w-rgb), 0.6)) !important;
+  color: var(--accent) !important;
+  box-shadow: 0 4px 12px -5px rgba(20, 30, 70, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .contact-more-btn {
+  background: rgba(66, 72, 92, 0.78) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #e6ebf8 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .contact-more-btn.menu-open,
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .contact-more-btn:hover {
+  background: rgba(96, 104, 130, 0.88) !important;
+  border-color: color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.2)) !important;
+  color: #ffffff !important;
+}
+
+/* 12. 模型快捷小标签芯片（deepseek-flash 等）液态玻璃材质与悬停回弹动效（仅完整版） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip:not(.lite-form .ai-chip) {
+  display: inline-flex !important;
+  align-items: center !important;
+  min-height: 28px !important;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  corner-shape: superellipse(2.5) !important;
+  background: linear-gradient(180deg, rgba(var(--w-rgb), 0.72), rgba(var(--w-rgb), 0.46)) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%) !important;
+  backdrop-filter: blur(16px) saturate(170%) !important;
+  border: 1px solid rgba(var(--w-rgb), 0.55) !important;
+  box-shadow: 0 4px 12px -6px rgba(20, 30, 70, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
+  color: var(--text) !important;
+  font-size: 12px !important;
+  transition: transform 0.24s cubic-bezier(0.2, 1.5, 0.35, 1), background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip:hover:not(.active) {
+  transform: translateY(-1.5px) scale(1.05) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(244, 248, 255, 0.78)) !important;
+  border-color: color-mix(in srgb, var(--accent) 40%, rgba(255, 255, 255, 0.8)) !important;
+  box-shadow: 0 10px 22px -10px rgba(var(--accent-rgb, 0, 122, 255), 0.32), inset 0 1px 0 #ffffff !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip:active {
+  transform: scale(0.97) !important;
+  transition-duration: 0.08s !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, 0.85)), color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, 0.72))) !important;
+  border-color: color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.5)) !important;
+  color: var(--accent) !important;
+  box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--accent) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.7) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip:not(.active) {
+  background: linear-gradient(180deg, rgba(76, 82, 104, 0.76), rgba(52, 57, 76, 0.72)) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #eef2fc !important;
+  box-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip:hover:not(.active) {
+  background: linear-gradient(180deg, rgba(98, 106, 134, 0.88), rgba(68, 74, 98, 0.84)) !important;
+  border-color: color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.2)) !important;
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 32%, rgba(54, 60, 82, 0.92)), color-mix(in srgb, var(--accent) 22%, rgba(40, 45, 62, 0.9))) !important;
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent) !important;
+  color: #ffffff !important;
+}
+
+/* 13. 深色模式白色高光收敛（按钮/图标键/卡片/弹窗/弹层；不影响参照物 plus-menu/plus-item） */
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .glass-btn:not(.btn-primary):not(.btn-danger):not(.danger-btn):not(.seg-item):not(.plus-item):not(.ai-chip):not(.glass-select-option),
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .btn:not(.btn-primary):not(.btn-danger):not(.danger-btn):not(.seg-item):not(.plus-item):not(.ai-chip):not(.cd-btn):not(.send-btn) {
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) :is(.side-pin-btn, .settings-btn, .settings-close, .cd-close, .transfer-btn, .pin-btn, .chat-expand, .search-clear, .ai-settings-gear-btn, .transfer-center-x):not(:hover) {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 4px 12px -8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) :is(.settings-card, .modal-card, .cd-card, .glass-card, .net-row, .haomi-num-card, .settings-panel) {
+  border-color: rgba(255, 255, 255, 0.11) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) :is(.settings-card, .modal-card, .cd-card) {
+  box-shadow: 0 16px 40px -20px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .btn:hover::after,
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .glass-btn:hover::after,
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .net-row:hover::after,
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .contact-row:hover::after,
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .settings-close:hover::after {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* 14. 危险按钮：全红底白字、无紫框，玻璃质感与弹性悬停（含倒计时危险键） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger.btn-danger,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .danger-btn.danger-btn,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-btn.danger.ai-btn.danger,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger.cd-btn.danger,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-danger-solid-btn.ai-danger-solid-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 42%), linear-gradient(180deg, #e5483d, #cf2e23) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  box-shadow: 0 8px 20px -8px rgba(196, 43, 28, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  transition: transform 0.22s cubic-bezier(0.2, 1.5, 0.35, 1), filter 0.16s ease, box-shadow 0.18s ease !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger.btn-danger:hover:not(:disabled),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .danger-btn.danger-btn:hover:not(:disabled),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-btn.danger:hover:not(:disabled),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:hover:not(:disabled),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-danger-solid-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 46%), linear-gradient(180deg, #ef584d, #d93428) !important;
+  color: #ffffff !important;
+  filter: brightness(1.04) !important;
+  transform: translateY(-1.5px) scale(1.03) !important;
+  box-shadow: 0 12px 26px -8px rgba(196, 43, 28, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger.btn-danger:active:not(:disabled),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .danger-btn.danger-btn:active:not(:disabled),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-btn.danger:active:not(:disabled),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:active:not(:disabled),
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-danger-solid-btn:active:not(:disabled) {
+  transform: scale(0.97) !important;
+  transition-duration: 0.08s !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger.btn-danger:focus,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger.btn-danger:focus-visible,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .danger-btn:focus,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-btn.danger:focus-visible,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:focus,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:focus-visible,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .ai-danger-solid-btn:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(213, 45, 34, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:disabled,
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger:disabled {
+  background: linear-gradient(180deg, rgba(229, 72, 61, 0.62), rgba(207, 46, 35, 0.62)) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  opacity: 1 !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+  filter: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger:not(:disabled),
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-btn.danger:not(:disabled),
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:not(:disabled),
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .ai-danger-solid-btn:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 42%), linear-gradient(180deg, #d9382d, #b8261c) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+/* 普通「取消」弹窗按钮玻璃质感与悬停 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn:not(.primary):not(.danger):not(:disabled) {
+  background: linear-gradient(180deg, rgba(var(--w-rgb), 0.8), rgba(var(--w-rgb), 0.54)) !important;
+  border: 1px solid rgba(120, 132, 168, 0.28) !important;
+  box-shadow: 0 4px 12px -6px rgba(20, 30, 70, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
+  color: var(--text) !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn:not(.primary):not(.danger):not(:disabled):hover {
+  transform: translateY(-1px) scale(1.03) !important;
+  border-color: color-mix(in srgb, var(--accent) 36%, rgba(255, 255, 255, 0.5)) !important;
+  box-shadow: 0 10px 22px -10px rgba(var(--accent-rgb, 0, 122, 255), 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
+}
+html[data-theme='dark']:not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn:not(.primary):not(.danger):not(:disabled) {
+  background: linear-gradient(180deg, rgba(70, 76, 98, 0.85), rgba(50, 55, 74, 0.82)) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 15. 外观预览重构：模拟真实应用（左栏 + 聊天区 + 标题栏），左上角真实图标，Windows 原生三键，实时跟随参数 */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-preview {
+  position: relative !important;
+  top: auto !important;
+  z-index: 1 !important;
+  height: auto !important;
+  min-height: 212px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  corner-shape: superellipse(2.5) !important;
+  box-shadow: 0 calc(var(--shadow-lift, 0.4) * 20px) 28px -16px rgba(20, 30, 70, calc(var(--shadow-float-a, 0.2) + 0.1)), inset 0 1px 0 rgba(255, 255, 255, calc(var(--glass-sheen, 0.4) + 0.1)) !important;
+}
+.settings-preview .pv-top { position: relative; height: 30px; flex: 0 0 30px; display: flex; align-items: center; padding: 0 10px; }
+.settings-preview .preview-title {
+  position: absolute !important; left: 50% !important; top: 50% !important;
+  transform: translate(-50%, -50%) !important; margin: 0 !important;
+  font-size: 11px !important; font-weight: 600 !important; letter-spacing: 0.2px !important;
+  color: rgba(30, 40, 60, 0.55) !important;
+}
+.settings-preview[data-preview-theme='dark'] .preview-title { color: rgba(230, 236, 248, 0.6) !important; }
+.settings-preview .pv-mac-lights { display: inline-flex; gap: 5px; align-items: center; }
+.settings-preview .pv-mac-right { margin-left: auto; display: inline-flex; gap: 5px; }
+.settings-preview .pv-mini-pill { width: 22px; height: 15px; border-radius: 999px; display: inline-block; }
+.settings-preview .pv-win-tools { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+.settings-preview .pv-tool {
+  width: 21px; height: 19px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(var(--w-rgb), 0.48); border: 1px solid rgba(var(--w-rgb), 0.38); font-style: normal;
+}
+.settings-preview .pv-win-caps { margin-left: auto; margin-right: -10px; align-self: stretch; display: inline-flex; align-items: stretch; }
+.settings-preview .pv-cap { width: 34px; display: inline-flex; align-items: center; justify-content: center; font-style: normal; color: rgba(30, 40, 60, 0.65); }
+.settings-preview[data-preview-theme='dark'] .pv-cap { color: rgba(230, 236, 248, 0.7); }
+.settings-preview .pv-cap.pv-cap-close:hover { background: #e81123; color: #fff; }
+.settings-preview .pv-main { flex: 1; display: flex; gap: 8px; padding: 1px 10px 10px; min-height: 0; }
+.settings-preview .pv-side {
+  flex: 0 0 31%; min-width: 0; border-radius: var(--pv-r, 12px); padding: 8px 9px;
+  display: flex; flex-direction: column; gap: 7px;
+  backdrop-filter: blur(var(--pv-blur, 14px)) saturate(170%); -webkit-backdrop-filter: blur(var(--pv-blur, 14px)) saturate(170%);
+}
+.settings-preview .pv-brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.settings-preview .preview-app-icon { width: 25px; height: 25px; flex: 0 0 25px; border-radius: 6px; display: block; }
+.settings-preview .pv-brand-lines { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.settings-preview .pv-l { display: block; height: 5.5px !important; }
+.settings-preview .pv-search {
+  display: flex; align-items: center; gap: 6px; height: 19px; padding: 0 8px; border-radius: 999px;
+}
+.settings-preview .pv-s-dot { width: 6px; height: 6px; border-radius: 50%; border: 1px solid rgba(120, 130, 160, 0.5); flex: 0 0 6px; }
+.settings-preview .pv-contact { display: flex; align-items: center; gap: 7px; padding: 5px 6px; border-radius: calc(var(--pv-r, 12px) * 0.7); }
+.settings-preview .pv-contact.active { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.settings-preview .pv-avatar { width: 15px; height: 15px; border-radius: 50%; flex: 0 0 15px; background: color-mix(in srgb, var(--accent) 68%, #ffffff); }
+.settings-preview .pv-avatar.dim { background: rgba(140, 148, 175, 0.45); }
+.settings-preview .pv-c-lines { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.settings-preview .pv-net { margin-top: auto; border-radius: calc(var(--pv-r, 12px) * 0.6); padding: 5px 7px; display: flex; justify-content: space-between; }
+.settings-preview .pv-chat {
+  flex: 1; min-width: 0; border-radius: var(--pv-r, 12px); padding: 8px 9px; position: relative;
+  display: flex; flex-direction: column; gap: 7px;
+  backdrop-filter: blur(var(--pv-blur, 14px)) saturate(170%); -webkit-backdrop-filter: blur(var(--pv-blur, 14px)) saturate(170%);
+}
+.settings-preview .pv-chat-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 2px; border-bottom: 1px solid rgba(120, 130, 160, 0.14); }
+.settings-preview .pv-mini-chip { width: 44px; height: 12px; border-radius: 999px; display: inline-block; }
+.settings-preview .pv-msgs { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; flex: 1; justify-content: center; }
+.settings-preview .pv-bubble { width: 66%; border-radius: var(--pv-r, 12px); padding: 7px 9px; display: flex; flex-direction: column; gap: 5px; }
+.settings-preview .pv-bubble.out {
+  width: 54%; align-self: flex-end; background: color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, 0.55));
+  border-radius: var(--pv-r, 12px); padding: 7px 9px;
+}
+.settings-preview .accent-line { background: color-mix(in srgb, var(--accent) 40%, transparent) !important; }
+.settings-preview .pv-float-pill {
+  position: static !important; align-self: flex-end; font-size: 8.5px !important; line-height: 1 !important;
+  padding: 4px 8px !important; height: auto !important; margin: 0 0 2px !important; border-radius: 999px !important; width: auto !important;
+}
+.settings-preview .pv-composer {
+  display: flex; align-items: center; gap: 7px; height: 25px; padding: 0 8px; border-radius: 999px;
+}
+.settings-preview .pv-plus {
+  width: 16px; height: 16px; flex: 0 0 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(var(--w-rgb), 0.6); border: 1px solid rgba(var(--w-rgb), 0.4); font-size: 11px; line-height: 1; color: var(--text-2);
+}
+.settings-preview .pv-send {
+  margin-left: auto; width: 22px; height: 16px; border-radius: 999px; flex: 0 0 22px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));
+}
+
+/* 16. 空状态（选择一个好友开始聊天）：图标中心对齐上黄金分割 38.2%、文字中心对齐下黄金分割 61.8%，稍放大（Mac/Win 同步） */
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .empty-pane {
+  position: relative !important;
+  display: block !important;
+  min-height: 260px;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .empty-pane .empty-brand {
+  position: absolute !important;
+  left: 50% !important;
+  top: 44.5% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  width: 98px !important;
+  height: 98px !important;
+}
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .empty-pane .empty-title {
+  position: absolute !important;
+  left: 50% !important;
+  top: 55.5% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+}
+
+/* 更新渠道分段对齐 */
+.update-channel-label { font-weight: 600; }
+
+/* 17. 圆角几何修正（corner-shape round 真圆，不再出方角块）、预览玻璃化、AI 芯片玻璃、倒计时弹窗玻璃 */
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg { border-radius: 999px !important; corner-shape: round !important; }
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg { border-radius: 13px !important; }
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg.classic-seg .seg-item { border-radius: 10px !important; corner-shape: round !important; }
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg .seg-item,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .liquid-seg:not(.classic-seg) .liquid-seg-thumb { border-radius: 999px !important; corner-shape: round !important; }
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch .switch-knob,
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .switch.glass-switch .switch-knob { corner-shape: round !important; }
+
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) :is(.side-pin-btn, .side-more-btn, .btn-add, .btn-requests, .add-row .btn, .settings-close, .cd-close, .transfer-center-x, .connect-btn) {
+  border-radius: 11px !important; corner-shape: round !important;
+}
+
+/* 倒计时/确认弹窗：玻璃卡片 + 玻璃取消键 + 干净红玻璃危险键（白字，无紫框，白高光收敛） */
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-card {
+  border-radius: 22px !important; corner-shape: round !important;
+  background: linear-gradient(165deg, rgba(252, 253, 255, 0.9), rgba(240, 245, 255, 0.85)) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.82) !important;
+  box-shadow: 0 24px 60px -22px rgba(15, 24, 56, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-card {
+  background: linear-gradient(165deg, rgba(36, 40, 56, 0.9), rgba(26, 30, 44, 0.9)) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 24px 60px -22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn:not(.primary):not(.danger),
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn:not(.primary):not(.danger):hover {
+  border-radius: 999px !important; corner-shape: round !important;
+  -webkit-backdrop-filter: blur(16px) saturate(175%) !important;
+  backdrop-filter: blur(16px) saturate(175%) !important;
+  box-shadow: 0 4px 12px -6px rgba(20, 30, 70, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+}
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.primary {
+  border-radius: 999px !important; corner-shape: round !important;
+  -webkit-backdrop-filter: blur(14px) saturate(170%) !important;
+  backdrop-filter: blur(14px) saturate(170%) !important;
+}
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger.btn-danger,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .danger-btn.danger-btn,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-btn.danger.ai-btn.danger,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger.cd-btn.danger,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-danger-solid-btn.ai-danger-solid-btn {
+  background: linear-gradient(180deg, #e5483d, #c42b1c) !important;
+  background-color: #c42b1c !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(214, 58, 46, 0.72) !important;
+  border-radius: 999px !important; corner-shape: round !important;
+  box-shadow: 0 8px 20px -8px rgba(196, 43, 28, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger:not(:disabled),
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-btn.danger:not(:disabled),
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:not(:disabled),
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-danger-solid-btn:not(:disabled) {
+  background: linear-gradient(180deg, #dc3f33, #c42b1c) !important;
+  background-color: #c42b1c !important;
+  border-color: rgba(232, 78, 64, 0.45) !important;
+  box-shadow: 0 8px 22px -8px rgba(196, 43, 28, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger.btn-danger:hover:not(:disabled),
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .danger-btn.danger-btn:hover:not(:disabled),
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-btn.danger:hover:not(:disabled),
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:hover:not(:disabled),
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-danger-solid-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ef584d, #cf2e23) !important;
+  border-color: rgba(232, 78, 64, 0.65) !important;
+  filter: brightness(1.03) !important;
+}
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:disabled,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger:disabled {
+  background: linear-gradient(180deg, #d6382c, #c42b1c) !important;
+  background-color: #c42b1c !important;
+  color: #ffffff !important;
+  border-color: rgba(214, 58, 46, 0.5) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .btn-danger:focus-visible, html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:focus, html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .cd-btn.danger:focus-visible {
+  box-shadow: 0 0 0 3px rgba(213, 45, 34, 0.22) !important;
+}
+
+/* AI 模型芯片 Liquid Glass（参照物不动；简易版由 :not([data-lite-theme]) 与自身 CSS 保证纯平面） */
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-set:not(.lite-form) .ai-chip,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip {
+  display: inline-flex !important; align-items: center !important;
+  padding: 4px 11px !important;
+  border-radius: 999px !important; corner-shape: round !important;
+  background: linear-gradient(180deg, rgba(var(--w-rgb, 255, 255, 255), 0.78), rgba(var(--w-rgb, 255, 255, 255), 0.5)) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(175%) !important;
+  backdrop-filter: blur(18px) saturate(175%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.68) !important;
+  box-shadow: 0 4px 12px -6px rgba(20, 32, 72, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+  color: var(--text) !important;
+  transition: transform 0.2s cubic-bezier(0.2, 1.4, 0.35, 1), box-shadow 0.2s ease, background 0.18s ease !important;
+}
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-set:not(.lite-form) .ai-chip:hover,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip:hover {
+  transform: translateY(-1px) scale(1.03) !important;
+  box-shadow: 0 10px 20px -8px rgba(20, 32, 72, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-set:not(.lite-form) .ai-chip.active,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-set:not(.lite-form) .ai-chip.on,
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 24%, rgba(255, 255, 255, 0.72)), color-mix(in srgb, var(--accent) 15%, rgba(255, 255, 255, 0.56))) !important;
+  border-color: color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.5)) !important;
+  color: var(--accent) !important;
+}
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-set:not(.lite-form) .ai-chip,
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip {
+  background: linear-gradient(180deg, rgba(70, 76, 98, 0.76), rgba(48, 53, 72, 0.68)) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
+  color: #f4f6fc !important;
+}
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-set:not(.lite-form) .ai-chip.active,
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-set:not(.lite-form) .ai-chip.on,
+html[data-theme='dark']:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .ai-root.full .ai-chip.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 32%, rgba(58, 64, 86, 0.85)), color-mix(in srgb, var(--accent) 20%, rgba(44, 49, 66, 0.85))) !important;
+  border-color: color-mix(in srgb, var(--accent) 52%, rgba(255, 255, 255, 0.14)) !important;
+  color: #ffffff !important;
+}
+
+/* 外观预览：内层玻璃材质与真圆角，跟随圆角参数实时变化 */
+html[data-theme]:not([data-lite-theme]):not(#st7108a):not(#st7108b):not(#st7108c) .settings-preview { corner-shape: round !important; }
+.settings-preview .pv-side,
+.settings-preview .pv-chat {
+  border-radius: var(--pv-r, 14px) !important; corner-shape: round !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.22)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.5) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
+}
+.settings-preview[data-preview-theme='dark'] .pv-side,
+.settings-preview[data-preview-theme='dark'] .pv-chat {
+  background: linear-gradient(180deg, rgba(64, 70, 94, 0.38), rgba(42, 47, 66, 0.34)) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+.settings-preview .pv-search, .settings-preview .pv-composer {
+  border-radius: 999px !important; corner-shape: round !important;
+  background: rgba(255, 255, 255, 0.34) !important;
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  backdrop-filter: blur(var(--pv-blur, 14px)) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(var(--pv-blur, 14px)) saturate(170%) !important;
+}
+.settings-preview[data-preview-theme='dark'] .pv-search,
+.settings-preview[data-preview-theme='dark'] .pv-composer {
+  background: rgba(30, 35, 50, 0.42) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+.settings-preview .pv-bubble, .settings-preview .pv-bubble.out {
+  border-radius: var(--pv-r, 14px) !important; corner-shape: round !important;
+}
+.settings-preview .pv-bubble {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.36)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  backdrop-filter: blur(calc(var(--pv-blur, 14px) * 0.6)) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(calc(var(--pv-blur, 14px) * 0.6)) saturate(165%) !important;
+}
+.settings-preview[data-preview-theme='dark'] .pv-bubble {
+  background: linear-gradient(180deg, rgba(86, 94, 124, 0.4), rgba(58, 64, 88, 0.36)) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+.settings-preview .pv-bubble.out {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 32%, rgba(255, 255, 255, 0.4)), color-mix(in srgb, var(--accent) 24%, rgba(255, 255, 255, 0.28))) !important;
+  border-color: color-mix(in srgb, var(--accent) 36%, rgba(255, 255, 255, 0.3)) !important;
+}
+.settings-preview .pv-contact { border-radius: calc(var(--pv-r, 14px) * 0.75) !important; corner-shape: round !important; }
+.settings-preview .pv-float-pill {
+  padding: 5px 10px !important; font-size: 9.5px !important; line-height: 1.2 !important;
+  border-radius: 999px !important; corner-shape: round !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.52)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.7) !important;
+  box-shadow: 0 6px 16px -8px rgba(20, 30, 70, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+}
+
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-preview .preview-title { color: rgba(30, 40, 60, 0.55) !important; }
+html[data-theme]:not(#st7108a):not(#st7108b):not(#st7108c) .settings-preview[data-preview-theme='dark'] .preview-title { color: rgba(230, 236, 248, 0.6) !important; }

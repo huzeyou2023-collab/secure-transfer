@@ -55,11 +55,10 @@ export const ModeSelect: React.FC<Props> = ({ simple, fullReady, busy, progress,
           </div>
         </div>
       </div>
-      <Hint className="mode-warn" brief="切到简易模式会清掉已下载的完整界面资源，切回需重新下载。" detailed="切换到简易模式后，已下载到本机的完整界面资源包会被清除以释放空间；之后想切回完整模式需要重新联网下载，但聊天记录和好友设置不会丢失。" full="注意：确认切换到简易模式时，程序会删除本机缓存的完整界面代码（释放磁盘空间且不可本地恢复）；之后若要切回完整模式，必须重新联网下载完整界面资源包。该操作只清理界面资源文件，不会删除你的好友列表、聊天记录、密钥或接收的文件。" />
       {busy && (
         <div className="mode-progress-row">
           <div className="mode-progress">正在下载完整界面资源包… {progress ?? 0}%</div>
-          <button type="button" className="btn btn-sm glass-btn" onClick={onCancel}>取消并清理缓存</button>
+          <button type="button" className="btn btn-sm glass-btn mode-cancel-btn" onClick={onCancel}>取消下载</button>
         </div>
       )}
     </>

@@ -91,6 +91,8 @@ interface AppSettings {
   modeNotice?: '' | 'simple' | 'full' | 'missing';
   /** 界面功能提示详细程度 */
   hintLevel?: 'off' | 'brief' | 'detailed' | 'full';
+  /** 更新渠道：dev 开发版（跟随第 4 位构建号），stable 正式版（只跟随前三位版本号升级） */
+  updateChannel?: 'dev' | 'stable';
 }
 
 const DEFAULT_PHYSICS: PhysicsSettings = {
@@ -145,6 +147,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   simpleTheme: 'light',
   simpleSchedule: { dayStart: '07:00', nightStart: '19:00', useSunTimes: false, lat: null, lon: null, geoLabel: '' },
   hintLevel: 'detailed',
+  updateChannel: 'dev',
 };
 
 // 便携版：resources/app 下存在 portable.flag 或由 electron-builder portable 启动器注入环境变量。
@@ -216,7 +219,7 @@ function fullChromeOptions(themeStyle: 'windows' | 'macos', dark: boolean, width
       frame: true,
       titleBarStyle: 'hiddenInset',
       trafficLightPosition: { x: 14, y: 17 },
-      backgroundColor: dark ? '#000000' : '#e8ecf8',
+      backgroundColor: dark ? '#000000' : '#f2f5fc',
       opacity: clampOpacityMain(opacity),
       roundedCorners: true,
       hasShadow: true,
@@ -226,7 +229,7 @@ function fullChromeOptions(themeStyle: 'windows' | 'macos', dark: boolean, width
     // macOS 皮肤在 Windows：保留自绘红绿灯与超椭圆外框，但不透明 thickFrame 窗口才能调起系统原生 Aero Snap/最大化/半屏
     return {
       width, height, minWidth, minHeight,
-      backgroundColor: dark ? '#1b2030' : '#e8ecf8',
+      backgroundColor: dark ? '#14161d' : '#f2f5fc',
       transparent: false,
       frame: false,
       thickFrame: true,
@@ -248,7 +251,7 @@ function fullChromeOptions(themeStyle: 'windows' | 'macos', dark: boolean, width
     roundedCorners: true,
     thickFrame: true,
     hasShadow: true,
-    backgroundColor: dark ? '#000000' : '#e8ecf8',
+    backgroundColor: dark ? '#000000' : '#f2f5fc',
     opacity: clampOpacityMain(opacity),
   };
 }
@@ -306,12 +309,13 @@ function ensureShapeHelper(): import('child_process').ChildProcess | null {
       '    uint dpi = 0; try { dpi = GetDpiForWindow(hwnd); } catch {}',
       '    double scale = dpi > 0 ? dpi / 96.0 : 1.0;',
       '    int noRound = 1; try { DwmSetWindowAttribute(hwnd, 33, ref noRound, 4); } catch {}',
-      '    double inset = Math.Max(0.75, Math.Min(1.6, scale * 0.9));',
+      '    int noBorder = -2; try { DwmSetWindowAttribute(hwnd, 34, ref noBorder, 4); } catch {}',
+      '    double inset = 0.0;',
       '    double x0 = ox + inset, y0 = oy + inset;',
       '    double iw = cw - 2.0 * inset, ih = ch - 2.0 * inset;',
       '    double rmax = Math.Min(iw, ih) / 2.0;',
-      '    double R0 = Math.Min(Math.Max(1.0, r * scale - 0.5), rmax);',
-      '    double R1 = Math.Min(Math.Max(1.0, rtr * scale - 0.5), rmax);',
+      '    double R0 = Math.Min(Math.Max(2.0, (r + 2.4) * scale), rmax);',
+      '    double R1 = Math.Min(Math.Max(2.0, (rtr + 2.4) * scale), rmax);',
       '    double p = 0.8;',
       '    var pts = new List<PT>(208);',
       '    double[] rs = { R0, R1, R0, R0 };',
@@ -331,7 +335,7 @@ function ensureShapeHelper(): import('child_process').ChildProcess | null {
       '    if (rgn == IntPtr.Zero) return;',
       '    if (!SetWindowRgn(hwnd, rgn, true)) DeleteObject(rgn);',
       '  }',
-      '  public static void Clear(long hwndVal) { IntPtr hwnd = new IntPtr(hwndVal); int defRound = 0; try { DwmSetWindowAttribute(hwnd, 33, ref defRound, 4); } catch {} SetWindowRgn(hwnd, IntPtr.Zero, true); }',
+      '  public static void Clear(long hwndVal) { IntPtr hwnd = new IntPtr(hwndVal); int defRound = 0; int defBorder = -1; try { DwmSetWindowAttribute(hwnd, 33, ref defRound, 4); } catch {} try { DwmSetWindowAttribute(hwnd, 34, ref defBorder, 4); } catch {} SetWindowRgn(hwnd, IntPtr.Zero, true); }',
       '}',
     ].join('\n');
     const psContent = `$ProgressPreference='SilentlyContinue'\nAdd-Type -TypeDefinition @'\n${ps1}\n'@\nwhile (($line = [Console]::In.ReadLine()) -ne $null) { try { $j = $line | ConvertFrom-Json; if ($j.clear) { [StWinShape]::Clear([long]::Parse([string]$j.hwnd)) } else { $rtr = if ($null -ne $j.rtr) { [int]$j.rtr } else { [int]$j.r }; [StWinShape]::Apply([long]::Parse([string]$j.hwnd), [int]$j.r, $rtr) } } catch {} }\n`;
@@ -482,6 +486,9 @@ let restoreState: { on: boolean; error: string } = { on: false, error: '' };
 let downloadCtl: AbortController | null = null;
 let fullUiCtl: AbortController | null = null;
 let modeSwitching = false;
+let modeOpSeq = 0;
+let fullUiMissingPrompt = false;
+const modeChoiceFile = () => path.join(app.getPath('userData'), 'mode-choice.json');
 
 // 独立原生进度窗：放在主窗口旁边，覆盖下载、清理和重启阶段。
 interface ModeProgressView { title: string; detail: string; percent: number; done: boolean; error: boolean }
@@ -684,28 +691,39 @@ function publishModeDownload(p: Progress) {
   updateModeProgress({ percent: p.percent, detail: `正在下载完整界面资源… ${p.percent}%` });
 }
 
-/** 后台自动补下完整界面资源包：成功后自动重启回完整界面，失败保留简易界面并提示可重试 */
+/** 用户主动触发的完整界面下载（确认下载或重试）：取消不报错，下载成功后才落盘 simpleMode=false 并重启 */
 function startFullUiRestore(): void {
-  if (modeSwitching || restoreState.on) return;
-  modeSwitching = true;
+  if (modeSwitching || restoreState.on || fullUiCtl) return;
+  const op = ++modeOpSeq;
   restoreState = { on: true, error: '' };
   const ctl = new AbortController();
   fullUiCtl = ctl;
-  showModeProgress(false, '正在准备恢复完整界面资源…');
-  installFullUi(fullUiDir(), app.getVersion(), publishModeDownload, ctl.signal)
+  showModeProgress(false, '正在下载完整界面资源包…');
+  installFullUi(fullUiDir(), app.getVersion(), (p) => {
+    if (op === modeOpSeq) publishModeDownload(p);
+  }, ctl.signal)
     .then(() => {
+      if (op !== modeOpSeq || ctl.signal.aborted) { closeModeProgress(); return; }
+      const s = readSettings();
+      s.simpleMode = false;
+      writeSettings(s);
+      fullUiMissingPrompt = false;
       restoreState = { on: false, error: '' };
+      modeSwitching = false;
       completeModeProgress('完整界面已就绪，正在重新启动…');
       setTimeout(relaunchApp, 650);
     })
     .catch((e: any) => {
-      modeSwitching = false;
-      restoreState = { on: false, error: ctl.signal.aborted ? '' : (e?.message || '下载失败') };
-      if (ctl.signal.aborted) closeModeProgress();
-      else {
-        failModeProgress(restoreState.error);
-        sendToRenderer('restore:error', restoreState.error);
+      restoreState = { on: false, error: '' };
+      if (op !== modeOpSeq || ctl.signal.aborted) {
+        closeModeProgress();
+        return;
       }
+      modeSwitching = false;
+      const msg = e?.message || '下载失败';
+      restoreState = { on: false, error: msg };
+      failModeProgress(msg);
+      sendToRenderer('restore:error', msg);
     })
     .finally(() => { if (fullUiCtl === ctl) fullUiCtl = null; });
 }
@@ -1161,6 +1179,7 @@ function readSettings(): AppSettings {
   delete (merged as any).encSecret;
   if (!['off', 'brief', 'detailed', 'full'].includes(String(merged.hintLevel))) merged.hintLevel = 'detailed';
   merged.textChannel = normalizeTextChannel(merged.textChannel);
+  merged.updateChannel = merged.updateChannel === 'stable' ? 'stable' : 'dev';
   merged.haomi = normalizeHaomiSettings(merged.haomi);
   setHaomiRuntimePrefs(merged.haomi);
   return merged;
@@ -1414,7 +1433,7 @@ function notify(title: string, body: string): void {
 
 /** 更新检测：启动后首次 + 定时 + 手动；自动检测时同一版本只主动弹一次 */
 async function doCheckUpdate(manual: boolean): Promise<UpdateInfo> {
-  const info = await checkUpdate(isPortable);
+  const info = await checkUpdate(isPortable, undefined, readSettings().updateChannel === 'stable' ? 'stable' : 'dev');
   lastUpdate = info;
   if (!manual && info.hasUpdate && info.latest !== notifiedVersion) {
     notifiedVersion = info.latest;
@@ -1452,6 +1471,7 @@ async function bootstrap(): Promise<void> {
     setSettings: (s: Partial<AppSettings>) => {
       const prev = readSettings();
       const next: AppSettings = { ...prev, ...s };
+    next.updateChannel = next.updateChannel === 'stable' ? 'stable' : 'dev';
       // appearance 深合并：部分字段更新（如仅改圆角）不得冲掉主题色/背景/材质/主题样式等其余外观设置
       if (s.appearance && typeof s.appearance === 'object') {
         next.appearance = { ...(prev.appearance || {}), ...(s.appearance as object) } as AppSettings['appearance'];
@@ -1539,7 +1559,12 @@ async function bootstrap(): Promise<void> {
   applyAutoStart(readSettings().autoStart);
 
   // 完整界面缺失时保留用户模式选择：窗口先以简易界面打开，后台自动补下资源包，成功后自动重启回完整界面
-  if (readSettings().simpleMode === false && !fullUiReady()) startFullUiRestore();
+  if (readSettings().simpleMode === false && !fullUiReady()) {
+    const s = readSettings();
+    s.simpleMode = true;
+    writeSettings(s);
+    fullUiMissingPrompt = true;
+  }
 
   ipcMain.handle('get-mode-info', () => {
     const s = readSettings();
@@ -1556,93 +1581,138 @@ async function bootstrap(): Promise<void> {
       notice,
       update: lastUpdate,
       needModeChoice: modeChoicePending,
+      pendingFullDownload: fullUiMissingPrompt,
       restoringFull: restoreState.on,
       restoreError: restoreState.error,
     };
   });
 
-  // 首次启动界面模式选择：写入选择并标记完成；选完整界面则下载资源后重启
+  // 首次启动界面模式选择：选简易立即落定不重启；选完整只在下载成功后才写入 simpleMode=false
   ipcMain.handle('choose-start-mode', async (_e, simple: boolean) => {
-    if (modeSwitching || restoreState.on) return { success: false, error: '已有界面切换任务进行中' };
-    modeSwitching = true;
-    const s = readSettings();
-    modeChoicePending = false;
-    try { fs.writeFileSync(path.join(app.getPath('userData'), 'mode-choice.json'), JSON.stringify({ chosen: true })); } catch { /* 忽略 */ }
     if (simple) {
+      modeOpSeq++;
+      fullUiCtl?.abort();
+      fullUiCtl = null;
+      restoreState = { on: false, error: '' };
+      modeSwitching = false;
+      fullUiMissingPrompt = false;
+      closeModeProgress();
+      const s = readSettings();
       s.simpleMode = true;
       writeSettings(s);
-      modeSwitching = false;
+      try { fs.writeFileSync(modeChoiceFile(), JSON.stringify({ chosen: true })); } catch { /* 忽略 */ }
+      modeChoicePending = false;
       return { success: true, restarting: false };
     }
-    s.simpleMode = false;
-    writeSettings(s);
+    if (modeSwitching || fullUiCtl) return { success: false, error: '已有界面切换任务进行中' };
+    const op = ++modeOpSeq;
+    modeSwitching = true;
     const ctl = new AbortController();
     fullUiCtl = ctl;
-    showModeProgress(false, '正在准备完整界面资源…');
     try {
-      await installFullUi(fullUiDir(), app.getVersion(), publishModeDownload, ctl.signal);
-    } catch (e: any) {
+      showModeProgress(false, '正在下载完整界面资源包…');
+      await installFullUi(fullUiDir(), app.getVersion(), (p) => {
+        if (op === modeOpSeq) publishModeDownload(p);
+      }, ctl.signal);
+      if (op !== modeOpSeq || ctl.signal.aborted) throw new Error('已取消下载');
+      const s = readSettings();
+      s.simpleMode = false;
+      writeSettings(s);
+      fullUiMissingPrompt = false;
+      try { fs.writeFileSync(modeChoiceFile(), JSON.stringify({ chosen: true })); } catch { /* 忽略 */ }
+      modeChoicePending = false;
       modeSwitching = false;
-      const aborted = ctl.signal.aborted;
-      const error = aborted ? '已取消下载，临时文件已清理' : (e?.message || '下载失败');
-      if (aborted) {
-        s.simpleMode = true;
-        writeSettings(s);
-        try { fs.rmSync(path.join(app.getPath('userData'), 'mode-choice.json'), { force: true }); } catch { /* 忽略 */ }
-        modeChoicePending = true;
+      completeModeProgress('完整界面已就绪，正在进入…');
+      setTimeout(relaunchApp, 650);
+      return { success: true, restarting: true };
+    } catch (e: any) {
+      const msg = String(e?.message || e);
+      const canceled = op !== modeOpSeq || ctl.signal.aborted || msg.includes('取消');
+      if (op === modeOpSeq) {
+        modeSwitching = false;
         closeModeProgress();
-      } else failModeProgress(error);
-      return { success: false, canceled: aborted, error };
+        if (canceled) {
+          const s = readSettings();
+          s.simpleMode = true;
+          writeSettings(s);
+          fullUiMissingPrompt = false;
+          try { fs.writeFileSync(modeChoiceFile(), JSON.stringify({ chosen: true })); } catch { /* 忽略 */ }
+          modeChoicePending = false;
+        } else {
+          failModeProgress(msg);
+          sendToRenderer('restore:error', msg);
+        }
+      }
+      return canceled ? { success: false, canceled: true, error: '已取消下载，临时文件已清理' } : { success: false, error: msg };
     } finally {
       if (fullUiCtl === ctl) fullUiCtl = null;
     }
-    completeModeProgress('完整界面已就绪，正在重新启动…');
-    setTimeout(relaunchApp, 650);
-    return { success: true, restarting: true };
   });
 
   ipcMain.handle('retry-restore-full', () => {
-    if (restoreState.on) return { success: false, error: '正在下载中' };
+    if (restoreState.on || fullUiCtl || modeSwitching) return { success: false, error: '正在下载中' };
+    fullUiMissingPrompt = false;
     startFullUiRestore();
     return { success: true };
   });
 
   ipcMain.handle('set-mode', async (_e, simple: boolean) => {
-    if (modeSwitching || restoreState.on) return { success: false, error: '已有界面切换任务进行中' };
-    modeSwitching = true;
-    const s = readSettings();
-    showModeProgress(simple, simple ? '正在移除完整界面资源并保留聊天数据…' : '正在准备完整界面资源…');
     if (simple) {
-      // 仅删除界面资源，settings、好友、消息与下载目录均保留。
+      modeOpSeq++;
+      fullUiCtl?.abort();
+      fullUiCtl = null;
+      restoreState = { on: false, error: '' };
+      modeSwitching = false;
+      fullUiMissingPrompt = false;
+      closeModeProgress();
       try { fs.rmSync(fullUiDir(), { recursive: true, force: true }); } catch { /* 忽略 */ }
+      const s = readSettings();
       s.simpleMode = true;
-      s.modeNotice = 'simple';
+      s.modeNotice = '';
       writeSettings(s);
-      completeModeProgress('简易模式已就绪，正在重新启动…');
-      setTimeout(relaunchApp, 650);
+      try { fs.writeFileSync(modeChoiceFile(), JSON.stringify({ chosen: true })); } catch { /* 忽略 */ }
+      modeChoicePending = false;
+      setTimeout(relaunchApp, 250);
       return { success: true, restarting: true };
     }
-    if (!fullUiReady()) {
-      const ctl = new AbortController();
-      fullUiCtl = ctl;
-      try {
-        await installFullUi(fullUiDir(), app.getVersion(), publishModeDownload, ctl.signal);
-      } catch (e: any) {
-        modeSwitching = false;
-        const error = ctl.signal.aborted ? '已取消下载' : (e?.message || '下载失败');
-        if (ctl.signal.aborted) closeModeProgress();
-        else failModeProgress(error);
-        return { success: false, canceled: ctl.signal.aborted, error };
-      } finally {
-        if (fullUiCtl === ctl) fullUiCtl = null;
+    if (modeSwitching || fullUiCtl) return { success: false, error: '已有界面切换任务进行中' };
+    const op = ++modeOpSeq;
+    modeSwitching = true;
+    try {
+      if (!fullUiReady()) {
+        const ctl = new AbortController();
+        fullUiCtl = ctl;
+        showModeProgress(false, '正在下载完整界面资源包…');
+        try {
+          await installFullUi(fullUiDir(), app.getVersion(), (p) => {
+            if (op === modeOpSeq) publishModeDownload(p);
+          }, ctl.signal);
+        } finally {
+          if (fullUiCtl === ctl) fullUiCtl = null;
+        }
       }
+      if (op !== modeOpSeq) { closeModeProgress(); return { success: false, canceled: true, error: '已取消下载' }; }
+      const s = readSettings();
+      s.simpleMode = false;
+      s.modeNotice = 'full';
+      writeSettings(s);
+      fullUiMissingPrompt = false;
+      try { fs.writeFileSync(modeChoiceFile(), JSON.stringify({ chosen: true })); } catch { /* 忽略 */ }
+      modeChoicePending = false;
+      modeSwitching = false;
+      completeModeProgress('完整模式已就绪，正在重新启动…');
+      setTimeout(relaunchApp, 650);
+      return { success: true, restarting: true };
+    } catch (e: any) {
+      const msg = String(e?.message || e);
+      const canceled = op !== modeOpSeq || msg.includes('取消');
+      if (op === modeOpSeq) {
+        modeSwitching = false;
+        if (canceled) closeModeProgress();
+        else failModeProgress(msg);
+      }
+      return canceled ? { success: false, canceled: true, error: '已取消下载，临时文件已清理' } : { success: false, error: msg };
     }
-    s.simpleMode = false;
-    s.modeNotice = 'full';
-    writeSettings(s);
-    completeModeProgress('完整模式已就绪，正在重新启动…');
-    setTimeout(relaunchApp, 650);
-    return { success: true, restarting: true };
   });
 
   ipcMain.handle('check-update', () => doCheckUpdate(true));
@@ -1673,7 +1743,22 @@ async function bootstrap(): Promise<void> {
   });
 
   ipcMain.handle('cancel-mode-download', () => {
+    modeOpSeq++;
     fullUiCtl?.abort();
+    fullUiCtl = null;
+    restoreState = { on: false, error: '' };
+    modeSwitching = false;
+    closeModeProgress();
+    setTimeout(() => {
+      if (fullUiCtl) return;
+      try {
+        for (const n of fs.readdirSync(os.tmpdir())) {
+          if (n.startsWith('secure-transfer-full-ui-')) {
+            try { fs.rmSync(path.join(os.tmpdir(), n), { recursive: true, force: true }); } catch { /* 忽略 */ }
+          }
+        }
+      } catch { /* 忽略 */ }
+    }, 1200);
     return { success: true };
   });
 

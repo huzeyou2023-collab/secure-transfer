@@ -18,6 +18,8 @@ const UA = 'secure-transfer-updater';
 
 export interface Progress { received: number; total: number; percent: number }
 
+export type UpdateChannel = 'dev' | 'stable';
+
 export interface UpdateInfo {
   current: string;
   latest: string;
@@ -29,6 +31,7 @@ export interface UpdateInfo {
   size: number;
   assetName: string;
   source: string;
+  channel?: UpdateChannel;
   error?: string;
 }
 
@@ -117,57 +120,117 @@ function apiHeaders(url: string): Record<string, string> {
   return /^https:\/\/api\.github\.com\//.test(url) ? { Accept: 'application/octet-stream' } : {};
 }
 
-/** 检测更新：优先 GitHub Releases API，失败则回落到资源仓库 manifest.json；targetVersion 指定时取该版本发布（同版本修复用） */
-export async function checkUpdate(isPortable: boolean, targetVersion?: string): Promise<UpdateInfo> {
+/** 只比前三段 Major.Minor.Build（正式版渠道忽略第 4 位构建号差异） */
+export function cmpTriple(a: string, b: string): number {
+  const x = parseVer(a), y = parseVer(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return 0;
+}
+
+function findExeAsset(rel: any, want: string, wantAscii: string): any {
+  return (rel?.assets || []).find((a: any) => {
+    const n = String(a.name || '');
+    return /\.exe$/i.test(n) && (n.includes(want) || n.toLowerCase().includes(wantAscii));
+  });
+}
+
+/**
+ * 检测更新：channel='dev' 跟随第 4 位构建号更新（默认）；channel='stable' 仅在 Major.Minor.Build 前三位升级时推送。
+ * targetVersion 指定时取该版本发布（同版本修复用，不做渠道过滤）。
+ */
+export async function checkUpdate(isPortable: boolean, targetVersion?: string, channel: UpdateChannel = 'dev'): Promise<UpdateInfo> {
   const current = app.getVersion();
   const want = isPortable ? '便携版' : '安装程序';
   // GitHub 会把资产名里的非 ASCII 字符替换成点，故同时接受 ASCII 名称
   const wantAscii = isPortable ? 'portable' : 'setup';
-  const base: UpdateInfo = { current, latest: current, hasUpdate: false, notes: '', url: '', size: 0, assetName: '', source: 'none' };
+  const mode: UpdateChannel = channel === 'stable' ? 'stable' : 'dev';
+  const base: UpdateInfo = { current, latest: current, hasUpdate: false, notes: '', url: '', size: 0, assetName: '', source: 'none', channel: mode };
   const tag = targetVersion ? String(targetVersion).replace(/^v/i, '') : '';
-  const relUrl = tag
-    ? `https://api.github.com/repos/${REPO_APP}/releases/tags/v${tag}`
-    : `https://api.github.com/repos/${REPO_APP}/releases/latest`;
-  try {
-    const rel = await getJson(relUrl);
-    const latest = String(rel.tag_name || '').replace(/^v/i, '');
-    const asset = (rel.assets || []).find((a: any) => {
-      const n = String(a.name || '');
-      return /\.exe$/i.test(n) && (n.includes(want) || n.toLowerCase().includes(wantAscii));
-    });
-    if (!latest || !asset) throw new Error('发布包缺少' + want + '文件');
-    // 优先走 api.github.com 资产地址：github.com 在部分网络下不可达
+  const manifestUrl = `https://raw.githubusercontent.com/${REPO_RES}/main/manifest.json?t=${Date.now()}`;
+
+  const buildFromRelease = (rel: any, effectiveChannel: UpdateChannel): UpdateInfo | null => {
+    const latest = String(rel?.tag_name || '').replace(/^v/i, '');
+    const asset = findExeAsset(rel, want, wantAscii);
+    if (!latest || !asset) return null;
     const apiUrl = Number(asset.id) ? `https://api.github.com/repos/${REPO_APP}/releases/assets/${asset.id}` : '';
+    const newer = effectiveChannel === 'stable' ? cmpTriple(latest, current) > 0 : cmpVer(latest, current) > 0;
     return {
       current,
       latest,
-      hasUpdate: cmpVer(latest, current) > 0,
+      hasUpdate: targetVersion ? cmpVer(latest, current) > 0 : newer,
       notes: String(rel.body || '').slice(0, 600),
       url: apiUrl || String(asset.browser_download_url),
       fallbackUrl: apiUrl ? String(asset.browser_download_url) : '',
       size: Number(asset.size) || 0,
       assetName: String(asset.name),
       source: 'github',
+      channel: effectiveChannel,
     };
+  };
+
+  const buildFromManifest = (entry: any, effectiveChannel: UpdateChannel, fallbackNotes?: string): UpdateInfo | null => {
+    if (!entry?.version) return null;
+    const url = isPortable ? entry.portable : entry.installer;
+    const latest = String(entry.version).replace(/^v/i, '');
+    if (!url) return null;
+    const urlName = decodeName(String(url));
+    const newer = effectiveChannel === 'stable' ? cmpTriple(latest, current) > 0 : cmpVer(latest, current) > 0;
+    return {
+      current,
+      latest,
+      hasUpdate: targetVersion ? cmpVer(latest, current) > 0 : newer,
+      notes: String(entry.notes || fallbackNotes || '').slice(0, 600),
+      url: String(url),
+      size: Number(isPortable ? entry.portableSize : entry.installerSize) || 0,
+      assetName: /\.exe$/i.test(urlName) ? urlName : `secure-transfer-${isPortable ? 'portable' : 'setup'}-v${latest}.exe`,
+      source: 'mirror',
+      channel: effectiveChannel,
+    };
+  };
+
+  if (mode === 'stable' && !tag) {
+    // 正式版渠道：优先按资源清单的 stable 指针锁定正式版 Release，保证不会下载到更新的构建号开发版
+    let m: any = null;
+    try { m = await getJson(manifestUrl); } catch { /* 下面回退 GitHub 最新正式标签 */ }
+    const stableEntry = m?.stable && typeof m.stable === 'object' ? m.stable : (m?.stableVersion ? { version: m.stableVersion } : null);
+    if (stableEntry?.version) {
+      const sv = String(stableEntry.version).replace(/^v/i, '');
+      try {
+        const rel = await getJson(`https://api.github.com/repos/${REPO_APP}/releases/tags/v${sv}`);
+        const fromRel = buildFromRelease(rel, 'stable');
+        if (fromRel && fromRel.latest === sv) return fromRel;
+      } catch { /* 回落清单内地址 */ }
+      const fromMirror = buildFromManifest(stableEntry, 'stable');
+      if (fromMirror && fromMirror.latest === sv) return fromMirror;
+    }
+    // 清单无 stable 字段时的兼容回退：仍只按前三位判断是否提示更新，下载地址也只在前三位确实有新版时才可用
+    try {
+      const rel = await getJson(`https://api.github.com/repos/${REPO_APP}/releases/latest`);
+      const fromRel = buildFromRelease(rel, 'stable');
+      if (fromRel) return fromRel;
+    } catch { /* 继续尝试清单 latest */ }
+    try {
+      const m2 = m || await getJson(manifestUrl);
+      const fromMirror = buildFromManifest(m2?.latest, 'stable');
+      if (fromMirror) return fromMirror;
+    } catch { /* 忽略 */ }
+    return { ...base, error: '正式版更新源暂时不可用' };
+  }
+
+  try {
+    const relUrl = tag
+      ? `https://api.github.com/repos/${REPO_APP}/releases/tags/v${tag}`
+      : `https://api.github.com/repos/${REPO_APP}/releases/latest`;
+    const rel = await getJson(relUrl);
+    const out = buildFromRelease(rel, 'dev');
+    if (!out) throw new Error('发布包缺少' + want + '文件');
+    return out;
   } catch (e: any) {
     try {
-      const m = await getJson(`https://raw.githubusercontent.com/${REPO_RES}/main/manifest.json?t=${Date.now()}`);
-      const L = m?.latest;
-      const url = isPortable ? L?.portable : L?.installer;
-      if (!L?.version || !url) throw new Error('备用更新源不可用');
-      const latest = String(L.version).replace(/^v/i, '');
-      // 备用源用 API 资产地址，地址末尾不是文件名，需自行补一个 .exe 名
-      const urlName = decodeName(String(url));
-      return {
-        current,
-        latest,
-        hasUpdate: cmpVer(latest, current) > 0,
-        notes: String(L.notes || '').slice(0, 600),
-        url: String(url),
-        size: Number(isPortable ? L.portableSize : L.installerSize) || 0,
-        assetName: /\.exe$/i.test(urlName) ? urlName : `secure-transfer-${isPortable ? 'portable' : 'setup'}-v${latest}.exe`,
-        source: 'mirror',
-      };
+      const m = await getJson(manifestUrl);
+      const out = buildFromManifest(m?.latest, 'dev');
+      if (!out) throw new Error('备用更新源不可用');
+      return out;
     } catch {
       return { ...base, error: e?.message || '检测失败' };
     }
@@ -312,6 +375,7 @@ export async function installFullUi(
     fs.rmSync(tmp, { recursive: true, force: true });
     await expandZip(zip, tmp);
     if (!fs.existsSync(path.join(tmp, 'index.html'))) throw new Error('完整界面包内容不完整');
+    if (signal?.aborted) throw new Error('已取消下载');
     fs.rmSync(destDir, { recursive: true, force: true });
     fs.mkdirSync(path.dirname(destDir), { recursive: true });
     copyDir(tmp, destDir);

@@ -3,6 +3,7 @@ import { CountdownDialog } from './CountdownDialog';
 import { Icon } from './Icons';
 import { Hint } from './Hint';
 import { GlassSelect } from './GlassSelect';
+import { GlassSwitch } from './GlassSwitch';
 import './AiAssistant.css';
 
 interface Props {
@@ -73,6 +74,8 @@ export const PinSeparatorSettings: React.FC<{ variant?: 'full' | 'lite' }> = ({ 
   );
 };
 
+const modelIdOf = (x: any): string => { const v = typeof x === 'string' ? x.trim() : String(x?.id || x?.model || x?.name || '').trim(); return v && !v.includes('[object Object]') ? v : ''; };
+
 export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
   const api = (window as any).api;
   const [cfg, setCfg] = useState<any>(null);
@@ -100,8 +103,8 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
     setCfg(c);
     setPresetId(c.presetId || 'deepseek');
     setBaseUrl(c.baseUrl || '');
-    setModel(c.model || 'deepseek-flash');
-    setModelsText((c.models || []).join(', '));
+    setModel(modelIdOf(c.model) || 'deepseek-flash');
+    setModelsText((c.models || []).map(modelIdOf).filter(Boolean).join(', '));
     setTemperature(String(c.temperature ?? 0.3));
     setShowInList(c.showInList !== false);
     setModEnabled(!!c.workspaceRoot);
@@ -128,8 +131,8 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
     const p = cfg?.presets?.find((x: any) => x.id === id);
     if (p) {
       setBaseUrl(p.baseUrl || '');
-      setModelsText((p.models || []).join(', '));
-      setModel(p.models?.[0] || model);
+      setModelsText((p.models || []).map(modelIdOf).filter(Boolean).join(', '));
+      setModel(modelIdOf(p.models?.[0]) || model);
     }
     setMsg(null);
     setTestResult(null);
@@ -137,7 +140,7 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
   };
 
   const buildPatch = () => {
-    const modelsArr = modelsText.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
+    const modelsArr = modelsText.split(/[,，]+/).map((s) => s.trim()).filter(Boolean);
     const patch: any = {
       presetId, baseUrl: baseUrl.trim(), model: model.trim(),
       models: Array.from(new Set([model.trim(), ...modelsArr].filter(Boolean))),
@@ -188,7 +191,7 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
     try {
       const r = await api.ai.test(draftPayload());
       if (r?.ok) {
-        setTestResult({ ok: true, text: `连接成功（${r.latencyMs ?? '-'}ms）${r.reply ? ' · ' + r.reply : ''}（本次测试未保存配置）` });
+        setTestResult({ ok: true, text: `连接成功（${r.latencyMs ?? '-'}ms）` });
       } else {
         setTestResult({ ok: false, text: `连接失败：${r?.error || '请检查接口地址、模型与 API Key'}（未保存配置）` });
       }
@@ -205,7 +208,7 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
     try {
       const r = await api.ai.listModels(draftPayload());
       if (r?.success === false) throw new Error(r?.error || '拉取模型失败');
-      const list: string[] = Array.isArray(r?.models) ? r.models : [];
+      const list: string[] = Array.from(new Set<string>((Array.isArray(r?.models) ? r.models : []).map(modelIdOf).filter(Boolean)));
       if (!list.length) throw new Error('未返回模型');
       setModelsText(list.join(', '));
       setModel((m) => (list.includes(m) ? m : list[0]));
@@ -257,10 +260,9 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
 
   const presets = cfg?.presets || [];
   const presetObj = presets.find((p: any) => p.id === presetId);
-  const modelOptions = Array.from(new Set<string>([
-    ...((presetObj?.models || []) as string[]),
-    ...(modelsText.split(/[,，\s]+/).filter(Boolean)),
-  ])).filter((m: string) => !(presetId === 'deepseek' && (m === 'deepseek-chat' || m === 'deepseek-reasoner')));
+  const modelOptions = Array.from(new Set<string>(
+    [...(presetObj?.models || []), ...modelsText.split(/[,，]+/)].map(modelIdOf).filter(Boolean)
+  )).filter((m) => !(presetId === 'deepseek' && (m === 'deepseek-chat' || m === 'deepseek-reasoner')));
 
   return (
     <div className={`ai-set ${variant === 'lite' ? 'lite-form' : ''} ai-settings-panel`}>
@@ -380,16 +382,11 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
         ) : (
           <div className="switch-row ai-show-in-list-row">
             <span className="switch-label">在好友列表显示 AI 助手</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={showInList}
-              aria-label="在好友列表显示 AI 助手"
-              className={`switch${showInList ? ' on' : ''}`}
-              onClick={() => { const v = !showInList; setShowInList(v); void save({ showInList: v }); }}
-            >
-              <span className="switch-knob" />
-            </button>
+            <GlassSwitch
+              ariaLabel="在好友列表显示 AI 助手"
+              checked={showInList}
+              onChange={(v) => { setShowInList(v); void save({ showInList: v }); }}
+            />
           </div>
         )}
         <Hint className="ai-hint" brief="关掉后不在好友列表里显示 AI，这里还能用。" detailed="关闭后 AI 好友从左侧列表隐藏，但仍可在本设置页或独立 AI 窗口对话；普通好友同样支持右键或「⋯」置顶、隐藏与备注。" full="关闭后 AI 好友条目不再出现在左侧好友列表中，但你依然可以在当前设置页直接切换回对话，或通过独立 AI 窗口与它聊天，不会清除历史对话或已保存的密钥。所有普通好友和 AI 好友在好友列表中都支持右键或「⋯」菜单进行置顶、隐藏与备注。" />
@@ -401,16 +398,26 @@ export const AiSettingsPanel: React.FC<Props> = ({ variant, onSaved }) => {
               <div className="ai-field-title">修改软件</div>
               <Hint className="ai-hint" brief="允许 AI 读取和修改本软件的代码。" detailed="开启后 AI 可以读取并修改本软件源码、执行构建命令；关闭时只能普通聊天和使用只读工具。" full="开启后 AI 获得写入权限，可在下方定位的软件工作目录中查看与修改源码、运行构建/打包命令（执行高风险修改前工具会说明操作内容）；关闭后 AI 只保留普通对话、联网搜索与软件状态查询等只读能力，无法改写代码。开启或关闭均需 5 秒倒计时确认。" />
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={modEnabled}
-              className={`mod-switch${modEnabled ? ' on' : ''}`}
-              onClick={() => toggleModifySoftware(!modEnabled)}
-              title={modEnabled ? '点击关闭「修改软件」' : '点击开启「修改软件」（需 5 秒确认）'}
-            >
-              <span className="mod-switch-knob" />
-            </button>
+            {variant === 'lite' ? (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={modEnabled}
+                className={`mod-switch${modEnabled ? ' on' : ''}`}
+                onClick={() => toggleModifySoftware(!modEnabled)}
+                title={modEnabled ? '点击关闭「修改软件」' : '点击开启「修改软件」（需 5 秒确认）'}
+              >
+                <span className="mod-switch-knob" />
+              </button>
+            ) : (
+              <GlassSwitch
+                className="mod-glass-switch"
+                ariaLabel="修改软件"
+                checked={modEnabled}
+                title={modEnabled ? '点击关闭「修改软件」' : '点击开启「修改软件」（需 5 秒确认）'}
+                onChange={() => toggleModifySoftware(!modEnabled)}
+              />
+            )}
           </div>
           <label className="ai-field" style={{ marginBottom: 0 }}>
             <span>工作目录（自动定位）</span>

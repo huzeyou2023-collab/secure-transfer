@@ -119,9 +119,9 @@ export const GlassSelect: React.FC<Props> = ({ value, options, onChange, ariaLab
       {open && createPortal(
         <div
           ref={menuRef}
-          className="glass-select-menu"
+          className="plus-menu glass-select-menu"
           role="listbox"
-          style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxH }}
+          style={{ position: 'fixed', left: pos.left, top: pos.top ?? 'auto', bottom: pos.bottom ?? 'auto', width: pos.width, maxHeight: pos.maxH }}
           onClick={(e) => e.stopPropagation()}
         >
           {options.map((o, i) => {
@@ -132,7 +132,7 @@ export const GlassSelect: React.FC<Props> = ({ value, options, onChange, ariaLab
                 type="button"
                 role="option"
                 aria-selected={sel}
-                className={`glass-select-option${sel ? ' selected' : ''}${i === hi ? ' highlighted' : ''}`}
+                className={`plus-item glass-select-option${sel ? ' selected active-model' : ''}${i === hi ? ' highlighted' : ''}`}
                 onMouseEnter={() => setHi(i)}
                 onClick={() => { onChange(o.value); setOpen(false); btnRef.current?.focus(); }}
               >

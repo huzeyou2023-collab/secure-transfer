@@ -47,6 +47,27 @@ export function originOf(baseUrl: string): string {
   try { return new URL(baseUrl).origin; } catch { return ''; }
 }
 
+export function normModelId(m: unknown): string {
+  if (m && typeof m === 'object') {
+    const o = m as Record<string, unknown>;
+    const v = o.id ?? o.model ?? o.name ?? o.value;
+    return typeof v === 'string' ? v.trim() : '';
+  }
+  return typeof m === 'string' ? m.trim() : '';
+}
+
+function normModelList(arr: unknown): string[] {
+  if (!Array.isArray(arr)) return [];
+  const out: string[] = [];
+  for (const raw of arr) {
+    for (const part of normModelId(raw).split(/[,，]+/)) {
+      const t = part.trim();
+      if (t && !t.includes('[object Object]') && !out.includes(t)) out.push(t);
+    }
+  }
+  return out;
+}
+
 function defaultConfig(): AiConfig {
   const p = getPreset('deepseek');
   return {
@@ -87,10 +108,12 @@ export class AiConfigStore {
     this.raw = {
       ...d,
       ...(saved || {}),
-      models: Array.isArray(saved?.models) && saved!.models!.length ? saved!.models! : d.models,
+      models: (() => { const clean = normModelList(saved?.models); return clean.length ? clean : d.models; })(),
     };
     // 旧配置的地址若已不合规，退回默认值，避免启动后被异常地址卡死
     try { this.raw.baseUrl = normalizeBaseUrl(this.raw.baseUrl); } catch { this.raw.baseUrl = d.baseUrl; }
+    this.raw.model = normModelId(this.raw.model) || this.raw.models[0];
+    if (!this.raw.models.includes(this.raw.model)) this.raw.models = [this.raw.model, ...this.raw.models];
     this.raw.temperature = Math.min(1.5, Math.max(0, Number(this.raw.temperature) || 0.3));
     this.raw.showInList = saved?.showInList !== false;
     // DeepSeek 旧模型 deepseek-chat / deepseek-reasoner 已弃用，迁移到当前 deepseek-flash / deepseek-v4-pro
@@ -157,9 +180,14 @@ export class AiConfigStore {
       }
     }
     if (patch.baseUrl !== undefined) next.baseUrl = normalizeBaseUrl(String(patch.baseUrl));
-    if (patch.model !== undefined) next.model = String(patch.model).trim();
+    if (patch.model !== undefined) {
+      const pm = normModelId(patch.model);
+      if (pm && !pm.includes('[object Object]')) next.model = pm;
+    }
     if (patch.models !== undefined && Array.isArray(patch.models)) {
-      next.models = Array.from(new Set(patch.models.map((m) => String(m).trim()).filter(Boolean))).slice(0, 200);
+      const clean = normModelList(patch.models as unknown[]);
+      if (clean.length) next.models = clean.slice(0, 200);
+      if (!next.models.includes(next.model)) next.model = next.models[0];
     }
     if (patch.workspaceRoot !== undefined) {
       const w = String(patch.workspaceRoot).trim();

@@ -1,70 +1,516 @@
-/* 简易模式 v7.1.0.8 圆润化与超椭圆胶囊收口（仅作用于简易版，不影响完整版） */
-.lite-btn,
-.cd-btn {
-  border-radius: 999px !important;
-  corner-shape: superellipse(1.2) !important;
-  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+/* 简易版性能优先平面样式：去 Glass、去模糊、去阴影、去动画、纯蓝主按钮与纯蓝 2px 焦点框、纯红危险按钮 */
+html[data-lite-theme] body * {
+  transition: none !important;
+  animation: none !important;
 }
-.lite-btn:hover,
-.cd-btn:hover {
-  box-shadow: 0 2px 10px -4px rgba(0, 120, 215, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+
+/* 弹层遮罩去模糊 */
+html[data-lite-theme][data-lite-theme] .cd-mask,
+html[data-lite-theme][data-lite-theme] .avatar-crop-mask {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
-.lite-btn:active,
-.cd-btn:active { transform: scale(0.97); }
-.lite-btn.tool-btn { padding-left: 0 !important; padding-right: 0 !important; }
-.lite-head-chip,
-.search-clear {
-  border-radius: 999px !important;
-  corner-shape: superellipse(1.2) !important;
+
+/* 卡片、菜单、弹窗平面直角小圆角，无阴影无超椭圆 */
+html[data-lite-theme][data-lite-theme] .cd-card,
+html[data-lite-theme][data-lite-theme] .lite-modal-card,
+html[data-lite-theme][data-lite-theme] .lite-menu-pop,
+html[data-lite-theme][data-lite-theme] .sep-quick-pop,
+html[data-lite-theme][data-lite-theme] .mode-cards,
+html[data-lite-theme][data-lite-theme] .avatar-crop-card {
+  border-radius: 12px !important;
+  corner-shape: round !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-image: none !important;
 }
-.lite-btn.primary,
-.cd-btn.primary {
-  border-radius: 999px !important;
-  corner-shape: superellipse(1.2) !important;
-  background: linear-gradient(180deg, color-mix(in srgb, #0078d7 88%, #ffffff), color-mix(in srgb, #0078d7 68%, #ffffff)) !important;
-  box-shadow: 0 8px 20px -8px rgba(0, 120, 215, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4) !important;
+html[data-lite-theme='dark'][data-lite-theme='dark'] .avatar-crop-card {
+  background: #202020 !important;
+  color: #f0f0f0 !important;
+  border-color: #555 !important;
 }
-.lite-btn.primary:disabled,
-.cd-btn.primary:disabled {
-  background: #e6f0fa !important;
-  color: #8c99a8 !important;
-  border-color: rgba(130, 145, 165, 0.5) !important;
+
+/* 所有按钮：无动画、无位移、无缩放、无阴影、无白高光、无蓝色外框 */
+html[data-lite-theme][data-lite-theme] button {
+  border-radius: 8px !important;
+  corner-shape: round !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-image: none !important;
+  outline: none !important;
+}
+html[data-lite-theme][data-lite-theme] button:active {
+  transform: none !important;
+}
+
+/* 普通平面按钮（默认/悬浮/聚焦均无蓝框蓝底高光） */
+html[data-lite-theme][data-lite-theme] .lite-btn,
+html[data-lite-theme][data-lite-theme] .cd-btn,
+html[data-lite-theme][data-lite-theme] .lite-head-chip,
+html[data-lite-theme][data-lite-theme] .mode-cancel-btn,
+html[data-lite-theme][data-lite-theme] .ai-root.lite .ai-btn,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-btn,
+html[data-lite-theme][data-lite-theme] .avatar-crop-btn {
+  background: #f3f3f3 !important;
+  border: 1px solid #a8a8a8 !important;
+  color: #1b1b1b !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-btn:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .cd-btn:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .lite-head-chip:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .mode-cancel-btn:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .ai-root.lite .ai-btn:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-btn:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .avatar-crop-btn:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .lite-btn:focus:not(:disabled),
+html[data-lite-theme][data-lite-theme] .cd-btn:focus:not(:disabled),
+html[data-lite-theme][data-lite-theme] .lite-head-chip:focus:not(:disabled) {
+  background: #e6e6e6 !important;
+  border-color: #8a8a8a !important;
+  color: #111111 !important;
+  box-shadow: none !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .lite-btn:not(.primary):not(.danger),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .cd-btn:not(.primary):not(.danger),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .lite-head-chip,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .mode-cancel-btn,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-root.lite .ai-btn:not(.primary):not(.danger):not(.stop-btn),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-set.lite-form .ai-btn:not(.primary):not(.danger),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .avatar-crop-btn:not(.primary) {
+  background: #2b2b2b !important;
+  border-color: #666 !important;
+  color: #f0f0f0 !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .lite-btn:hover:not(:disabled):not(.primary):not(.danger),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .cd-btn:hover:not(:disabled):not(.primary):not(.danger),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .lite-head-chip:hover:not(:disabled),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-root.lite .ai-btn:hover:not(:disabled):not(.primary):not(.danger):not(.stop-btn),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .avatar-crop-btn:hover:not(:disabled):not(.primary) {
+  background: #3a3a3a !important;
+  border-color: #777 !important;
+  color: #ffffff !important;
+}
+
+/* 纯蓝主按钮：纯色实底白字 */
+html[data-lite-theme][data-lite-theme] .lite-btn.primary,
+html[data-lite-theme][data-lite-theme] .cd-btn.primary,
+html[data-lite-theme][data-lite-theme] .lite-menu-item.primary,
+html[data-lite-theme][data-lite-theme] .ai-root.lite .ai-btn.primary,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-btn.primary,
+html[data-lite-theme][data-lite-theme] .avatar-crop-btn.primary {
+  background: #0078d7 !important;
+  border: 1px solid #0078d7 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-btn.primary:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .cd-btn.primary:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .lite-menu-item.primary:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .ai-root.lite .ai-btn.primary:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-btn.primary:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .avatar-crop-btn.primary:hover:not(:disabled) {
+  background: #006cbd !important;
+  border-color: #006cbd !important;
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-btn.primary:disabled,
+html[data-lite-theme][data-lite-theme] .cd-btn.primary:disabled,
+html[data-lite-theme][data-lite-theme] .avatar-crop-btn.primary:disabled {
+  background: #8cc0e8 !important;
+  border-color: #8cc0e8 !important;
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+
+/* 危险按钮：从开始到可用都是纯红实底白字，无白条、无半透明粉、无光圈 */
+html[data-lite-theme][data-lite-theme] .cd-btn.danger,
+html[data-lite-theme][data-lite-theme] .cd-btn.danger:disabled,
+html[data-lite-theme][data-lite-theme] .lite-btn.danger,
+html[data-lite-theme][data-lite-theme] .ai-root.lite .ai-btn.danger,
+html[data-lite-theme][data-lite-theme] .ai-root.lite .ai-btn.stop-btn,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-btn.danger {
+  background: #c42b1c !important;
+  border: 1px solid #a82316 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  background-image: none !important;
+  opacity: 1 !important;
+}
+html[data-lite-theme][data-lite-theme] .cd-btn.danger::before,
+html[data-lite-theme][data-lite-theme] .cd-btn.danger::after {
+  display: none !important;
+  content: none !important;
+}
+html[data-lite-theme][data-lite-theme] .cd-btn.danger:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .lite-btn.danger:hover:not(:disabled),
+html[data-lite-theme][data-lite-theme] .ai-root.lite .ai-btn.danger:hover:not(:disabled) {
+  background: #d83424 !important;
+  border-color: #b02318 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-btn:disabled:not(.primary):not(.danger),
+html[data-lite-theme][data-lite-theme] .cd-btn:disabled:not(.primary):not(.danger),
+html[data-lite-theme][data-lite-theme] .ai-btn:disabled:not(.primary):not(.danger) {
+  background: #efefef !important;
+  border-color: #ccc !important;
+  color: #8a8a8a !important;
+  opacity: 1 !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .lite-btn:disabled:not(.primary):not(.danger),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .cd-btn:disabled:not(.primary):not(.danger) {
+  background: #262626 !important;
+  border-color: #444 !important;
+  color: #888 !important;
+}
+
+/* 好友行小按钮：方角小按钮，无圆胶囊无阴影 */
+html[data-lite-theme][data-lite-theme] .lite-row-menu,
+html[data-lite-theme][data-lite-theme] .contact-del {
+  background: #ffffff !important;
+  border: 1px solid #b5b5b5 !important;
+  border-radius: 6px !important;
+  color: #333 !important;
+  box-shadow: none !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .lite-row-menu,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .contact-del {
+  background: #2b2b2b !important;
+  border-color: #666 !important;
+  color: #eee !important;
+}
+html[data-lite-theme][data-lite-theme] .cd-close {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  color: inherit !important;
+}
+html[data-lite-theme][data-lite-theme] .cd-close:hover {
+  background: #e6e6e6 !important;
+  border-color: #ccc !important;
+}
+
+/* 芯片：平面无玻璃 */
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-chip,
+html[data-lite-theme][data-lite-theme] .ai-root.lite .ai-chip,
+html[data-lite-theme][data-lite-theme] .chip {
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  background: #ffffff !important;
+  border-color: #a8a8a8 !important;
+  color: #1b1b1b !important;
+}
+html[data-lite-theme][data-lite-theme] .ai-chip.active,
+html[data-lite-theme][data-lite-theme] .ai-chip.active-model {
+  background: #0078d7 !important;
+  border-color: #0078d7 !important;
+  color: #ffffff !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-chip {
+  background: #262626 !important;
+  border-color: #555 !important;
+  color: #eee !important;
+}
+
+/* 所有文本输入框与下拉：统一 2px 边框，聚焦纯蓝 #0078d7 加粗框，无橙框无半透明光圈 */
+html[data-lite-theme][data-lite-theme] .lite-input,
+html[data-lite-theme][data-lite-theme] .lite-root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not(.ai-textarea),
+html[data-lite-theme][data-lite-theme] .lite-root select,
+html[data-lite-theme][data-lite-theme] .cd-card input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+html[data-lite-theme][data-lite-theme] .cd-card select,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-field input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-field select,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-field textarea,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-inline input,
+html[data-lite-theme][data-lite-theme] .ai-model-select,
+html[data-lite-theme][data-lite-theme] .lite-channel-select {
+  border: 2px solid #9a9a9a !important;
+  border-radius: 8px !important;
+  corner-shape: round !important;
+  background: #ffffff !important;
+  color: #111111 !important;
+  box-shadow: none !important;
+  background-image: none !important;
+  outline: none !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-input:focus,
+html[data-lite-theme][data-lite-theme] .lite-input:focus-visible,
+html[data-lite-theme][data-lite-theme] .lite-root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not(.ai-textarea):focus,
+html[data-lite-theme][data-lite-theme] .lite-root select:focus,
+html[data-lite-theme][data-lite-theme] .cd-card input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):focus,
+html[data-lite-theme][data-lite-theme] .cd-card select:focus,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-field input:focus,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-field select:focus,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-field textarea:focus,
+html[data-lite-theme][data-lite-theme] .ai-set.lite-form .ai-inline input:focus,
+html[data-lite-theme][data-lite-theme] .ai-model-select:focus,
+html[data-lite-theme][data-lite-theme] .lite-channel-select:focus {
+  border: 2px solid #0078d7 !important;
+  border-color: #0078d7 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .lite-input,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .lite-root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not(.ai-textarea),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .lite-root select,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .cd-card input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .cd-card select,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-set.lite-form .ai-field input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-set.lite-form .ai-field select,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-set.lite-form .ai-field textarea,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-model-select {
+  background: #1b1b1b !important;
+  color: #f0f0f0 !important;
+  border-color: #777 !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-compose,
+html[data-lite-theme][data-lite-theme] .side-search-box {
+  border: 2px solid #9a9a9a !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-compose:focus-within,
+html[data-lite-theme][data-lite-theme] .side-search-box:focus-within {
+  border-color: #0078d7 !important;
   box-shadow: none !important;
 }
 
-/* 模态框超椭圆圆角 */
-.cd-card,
-.lite-modal-card {
-  border-radius: 16px !important;
-  corner-shape: superellipse(2.5) !important;
-}
-
-/* 置顶分隔弹层覆盖内联 borderRadius:0 */
-.sep-quick-pop,
-.lite-menu-pop {
-  border-radius: 14px !important;
-  corner-shape: superellipse(2.5) !important;
-}
-.sep-quick-pop button {
+/* 开关去 Glass：平面滑块，无 blur、无内高光阴影、无动画 */
+html[data-lite-theme][data-lite-theme] .mod-switch {
   border-radius: 999px !important;
-  corner-shape: superellipse(1.2) !important;
-}
-
-/* 普通开关：超椭圆胶囊轨道 + 玻璃高光 + 正圆旋钮 */
-.mod-switch {
-  border-radius: 999px !important;
-  corner-shape: superellipse(1.2) !important;
-  backdrop-filter: blur(10px) saturate(1.5) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(1.5) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.6), 0 1px 3px rgba(15, 30, 60, 0.1) !important;
-}
-.mod-switch-knob {
-  border-radius: 50% !important;
   corner-shape: round !important;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  border: 1px solid #888 !important;
+  background: #e0e0e0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  background-image: none !important;
 }
-.mod-switch.on {
-  box-shadow: inset 0 1px 3px rgba(0, 50, 110, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.35) !important;
+html[data-lite-theme][data-lite-theme] .mod-switch.on,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .mod-switch.on {
+  background: #0078d7 !important;
+  border-color: #0078d7 !important;
+  box-shadow: none !important;
+}
+html[data-lite-theme][data-lite-theme] .mod-switch-knob {
+  border-radius: 2px !important;
+  corner-shape: round !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
 }
 
-.side-pin-btn { border-radius: 50% !important; corner-shape: round !important; }
+/* 简易模式卡片与菜单项去动效 */
+html[data-lite-theme][data-lite-theme] .mode-card,
+html[data-lite-theme][data-lite-theme] .lite-menu-item,
+html[data-lite-theme][data-lite-theme] .lite-head-chip {
+  border-radius: 8px !important;
+  corner-shape: round !important;
+  box-shadow: none !important;
+}
+html[data-lite-theme][data-lite-theme] .sep-quick-pop button {
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+/* 简易版空状态：图标缩小到 80px 对齐白框上黄金分割 0.382，文字放大到 21px 对齐下黄金分割 0.618 */
+html[data-lite-theme][data-lite-theme] .lite-empty-chat {
+  position: relative !important;
+  display: block !important;
+  flex: 1 !important;
+  padding: 0 !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-empty-logo {
+  position: absolute !important;
+  left: 50% !important;
+  top: 44.5% !important;
+  transform: translate(-50%, -50%) !important;
+  width: 80px !important;
+  height: 80px !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-empty-title {
+  position: absolute !important;
+  left: 50% !important;
+  top: 55.5% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  font-size: 21px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+/* 个人资料：头像在昵称输入框左侧，点击直接换头像 */
+html[data-lite-theme][data-lite-theme] .lite-avatar {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+}
+html[data-lite-theme][data-lite-theme] .lite-avatar-ph {
+  font-size: 16px !important;
+  cursor: pointer !important;
+}
+.lite-channel-select { font-size: 12px; padding: 2px 6px; }
+.lite-channel-note { font-size: 11.5px; color: #666; margin-top: 4px; line-height: 1.45; }
+html[data-lite-theme='dark'] .lite-channel-note { color: #a8a8a8; }
+.lite-profile-row { align-items: center; }
+
+html[data-lite-theme][data-lite-theme] .side-search-box input {
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background: transparent !important;
+}
+html[data-lite-theme][data-lite-theme] .chat-text {
+  border: 2px solid #9a9a9a !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background: #ffffff !important;
+  color: #111 !important;
+}
+html[data-lite-theme][data-lite-theme] .chat-text:focus,
+html[data-lite-theme][data-lite-theme] .chat-text:focus-visible {
+  border-color: #0078d7 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .chat-text {
+  background: #1b1b1b !important;
+  color: #f0f0f0 !important;
+  border-color: #777 !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .chat-text:focus {
+  border-color: #0078d7 !important;
+}
+
+/* 简易版 ConfirmDialog 与 Portal 到 body 的备注弹层同样纯平面 */
+html[data-lite-theme][data-lite-theme] .confirm-modal {
+  border-radius: 12px !important;
+  corner-shape: round !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: 1px solid #a8a8a8 !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .confirm-modal {
+  background: #242424 !important;
+  color: #f0f0f0 !important;
+  border-color: #666 !important;
+}
+html[data-lite-theme][data-lite-theme] .confirm-modal .btn {
+  border-radius: 8px !important;
+  corner-shape: round !important;
+  background: #f3f3f3 !important;
+  background-image: none !important;
+  border: 1px solid #a8a8a8 !important;
+  color: #1b1b1b !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+html[data-lite-theme][data-lite-theme] .confirm-modal .btn:hover:not(:disabled) {
+  background: #e6e6e6 !important;
+  border-color: #8a8a8a !important;
+  box-shadow: none !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .confirm-modal .btn:not(.btn-primary) {
+  background: #2b2b2b !important;
+  border-color: #666 !important;
+  color: #f0f0f0 !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .confirm-modal .btn:not(.btn-primary):hover:not(:disabled) {
+  background: #3a3a3a !important;
+}
+html[data-lite-theme][data-lite-theme] .confirm-modal .btn.btn-primary,
+html[data-lite-theme][data-lite-theme] .confirm-modal .btn.btn-primary:hover:not(:disabled) {
+  background: #0078d7 !important;
+  background-image: none !important;
+  border: 1px solid #0078d7 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+html[data-lite-theme][data-lite-theme] .contact-pop .cp-remark-box input {
+  border: 2px solid #b8b8b8 !important;
+  border-radius: 8px !important;
+  corner-shape: round !important;
+  background: #ffffff !important;
+  color: #111111 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  outline: none !important;
+}
+html[data-lite-theme][data-lite-theme] .contact-pop .cp-remark-box input:focus,
+html[data-lite-theme][data-lite-theme] .contact-pop .cp-remark-box input:focus-visible {
+  border: 2px solid #0078d7 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .contact-pop .cp-remark-box input {
+  background: #1b1b1b !important;
+  border-color: #555 !important;
+  color: #f0f0f0 !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .contact-pop .cp-remark-box input:focus,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .contact-pop .cp-remark-box input:focus-visible {
+  border-color: #0078d7 !important;
+}
+html[data-lite-theme][data-lite-theme] .contact-pop .cp-remark-actions .btn,
+html[data-lite-theme][data-lite-theme] .contact-pop .cp-remark-actions .ai-btn {
+  border-radius: 8px !important;
+  corner-shape: round !important;
+  background: #f3f3f3 !important;
+  background-image: none !important;
+  border: 1px solid #a8a8a8 !important;
+  color: #1b1b1b !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-lite-theme][data-lite-theme] .contact-pop .cp-remark-actions .btn.primary,
+html[data-lite-theme][data-lite-theme] .contact-pop .cp-remark-actions .ai-btn.primary {
+  background: #0078d7 !important;
+  border-color: #0078d7 !important;
+  color: #ffffff !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .contact-pop .cp-remark-actions .btn:not(.primary),
+html[data-lite-theme='dark'][data-lite-theme='dark'] .contact-pop .cp-remark-actions .ai-btn:not(.primary) {
+  background: #2b2b2b !important;
+  border-color: #666 !important;
+  color: #f0f0f0 !important;
+}
+
+html[data-lite-theme][data-lite-theme] input,
+html[data-lite-theme][data-lite-theme] textarea,
+html[data-lite-theme][data-lite-theme] select {
+  transition: none !important;
+}
+
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-set.lite-form .ai-chip,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-root.lite .ai-chip,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .chip {
+  background: #262626 !important;
+  border-color: #555 !important;
+  color: #eee !important;
+}
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-set.lite-form .ai-chip.active,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-set.lite-form .ai-chip.active-model,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-chip.active,
+html[data-lite-theme='dark'][data-lite-theme='dark'] .ai-chip.active-model {
+  background: #0078d7 !important;
+  border-color: #0078d7 !important;
+  color: #ffffff !important;
+}

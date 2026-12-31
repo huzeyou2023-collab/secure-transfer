@@ -24,6 +24,9 @@ import { AiSettingsPanel, PinSeparatorSettings } from './AiAssistant';
 import { applyHintLevel, normalizeHintLevel, type HintLevel } from '../hint-level';
 import { Hint } from './Hint';
 import { LiquidSeg } from './LiquidSeg';
+import { GlassSwitch } from './GlassSwitch';
+
+const SIMPLE_MODE_WARN = '注意：确认切换到简易模式时，程序会删除本机缓存的完整界面代码（释放磁盘空间且不可本地恢复）；之后若要切回完整模式，必须重新联网下载完整界面资源包。该操作只清理界面资源文件，不会删除你的好友列表、聊天记录、密钥或接收的文件。';
 
 interface Props {
   self: { id: string; name: string; ips?: string[]; avatar?: string };
@@ -143,34 +146,81 @@ const GlassSlider: React.FC<{
 /** 外观页的实时预览（迷你窗口，跟随当前主题明暗；预览图置顶，说明文字不置顶） */
 const AppearancePreview: React.FC<{ ap: Appearance }> = ({ ap }) => {
   const theme = resolveTheme(ap.theme, ap);
+  const iconSrc = useMemo(() => drawDisplayIcon(ap.accent, 128), [ap.accent]);
+  const pvR = Math.min(18, Math.max(12, ap.radius * 0.72));
   return (
     <>
-      <div className="settings-preview" data-preview-theme={theme} style={{ background: buildBackgroundCss(ap, theme), opacity: ap.opacity }}>
-        <div className="preview-bar">
+      <div
+        className="settings-preview"
+        data-preview-theme={theme}
+        data-preview-controls={ap.windowControls}
+        style={{
+          background: buildBackgroundCss(ap, theme),
+          borderRadius: `${Math.min(30, Math.max(18, ap.radius * 0.95))}px`,
+          opacity: Math.max(0.2, Math.min(1, ap.opacity)),
+          ['--pv-r' as any]: `${pvR}px`,
+          ['--pv-blur' as any]: `${Math.min(60, ap.blur * 0.6)}px`,
+        }}
+      >
+        <div className="preview-bar pv-top">
           {ap.windowControls === 'mac' ? (
             <>
-              <span className="preview-light close" />
-              <span className="preview-light min" />
-              <span className="preview-light max" />
+              <span className="pv-mac-lights"><span className="preview-light close" /><span className="preview-light min" /><span className="preview-light max" /></span>
+              <span className="pv-mac-right"><span className="pv-mini-pill glass-demo" /><span className="pv-mini-pill glass-demo" /></span>
             </>
           ) : (
-            <span className="preview-win-keys"><i className="pwkey">—</i><i className="pwkey">□</i><i className="pwkey">×</i></span>
+            <>
+              <span className="pv-win-tools">
+                <i className="pv-tool"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></svg></i>
+                <i className="pv-tool"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M4 9h15l-3-3M20 15H5l3 3" /></svg></i>
+                <i className="pv-tool"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M9 4h6l-1 7 3 3H7l3-3zM12 14v7" /></svg></i>
+              </span>
+              <span className="pv-win-caps" aria-hidden="true">
+                <i className="pv-cap"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" strokeWidth="1" /></svg></i>
+                <i className="pv-cap"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" fill="none" stroke="currentColor" strokeWidth="1" /></svg></i>
+                <i className="pv-cap pv-cap-close"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" strokeWidth="1" /></svg></i>
+              </span>
+            </>
           )}
           <span className="preview-title">安全传输</span>
         </div>
-        <div className="preview-body">
-          <div className="preview-card glass-demo">
-            <div className="preview-chip" />
-            <div className="preview-line" style={{ width: '72%' }} />
-            <div className="preview-line" style={{ width: '46%' }} />
+        <div className="preview-body pv-main">
+          <div className="pv-side glass-demo">
+            <div className="pv-brand">
+              <img className="preview-app-icon" src={iconSrc} alt="" draggable={false} />
+              <div className="pv-brand-lines">
+                <div className="preview-line pv-l" style={{ width: '64%' }} />
+                <div className="preview-line pv-l" style={{ width: '42%' }} />
+              </div>
+            </div>
+            <div className="pv-search glass-demo"><span className="pv-s-dot" /><span className="preview-line pv-l" style={{ width: '62%' }} /></div>
+            <div className="pv-contact active">
+              <span className="pv-avatar" />
+              <div className="pv-c-lines"><div className="preview-line pv-l" style={{ width: '78%' }} /><div className="preview-line pv-l" style={{ width: '48%' }} /></div>
+            </div>
+            <div className="pv-contact">
+              <span className="pv-avatar dim" />
+              <div className="pv-c-lines"><div className="preview-line pv-l" style={{ width: '64%' }} /><div className="preview-line pv-l" style={{ width: '38%' }} /></div>
+            </div>
+            <div className="pv-net glass-demo"><span className="preview-line pv-l" style={{ width: '56%' }} /><span className="preview-line pv-l" style={{ width: '32%' }} /></div>
           </div>
-          <div className="preview-side glass-demo">
-            <div className="preview-line" style={{ width: '78%' }} />
-            <div className="preview-line" style={{ width: '58%' }} />
-            <div className="preview-line" style={{ width: '66%' }} />
+          <div className="pv-chat glass-demo">
+            <div className="pv-chat-head">
+              <span className="preview-line pv-l" style={{ width: '30%' }} />
+              <span className="pv-mini-chip glass-demo" />
+            </div>
+            <div className="pv-msgs">
+              <div className="pv-bubble glass-demo"><span className="preview-line pv-l" style={{ width: '78%' }} /><span className="preview-line pv-l" style={{ width: '50%' }} /></div>
+              <div className="pv-bubble out"><span className="preview-line pv-l accent-line" style={{ width: '62%' }} /></div>
+            </div>
+            <div className="preview-pill glass-demo pv-float-pill">悬浮玻璃按钮</div>
+            <div className="pv-composer glass-demo">
+              <span className="pv-plus">＋</span>
+              <span className="preview-line pv-l" style={{ width: '44%' }} />
+              <span className="pv-send" />
+            </div>
           </div>
         </div>
-        <div className="preview-pill glass-demo">悬浮玻璃按钮</div>
       </div>
       <Hint
         brief="这里会随你的外观设置实时变化。"
@@ -223,6 +273,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
   const [modePct, setModePct] = useState<number | null>(null);
   const [modeErr, setModeErr] = useState('');
   const [modeAsk, setModeAsk] = useState<null | 'simple' | 'full'>(null);
+  const [updateChannel, setUpdateChannel] = useState<'dev' | 'stable'>('dev');
   /** 头像大图预览 */
   const [avatarZoom, setAvatarZoom] = useState(false);
   /** 选图后的裁剪原图 */
@@ -263,6 +314,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
       setRuntime(r);
       setAutoStart(!!r.settings?.autoStart);
       setMinToTray(!!r.settings?.minimizeToTray);
+      setUpdateChannel(r.settings?.updateChannel === 'stable' ? 'stable' : 'dev');
       setSendKey(r.settings?.sendKey === 'shift-enter' ? 'shift-enter' : 'enter');
       setEncStrength(r.settings?.encStrength || DEFAULT_ENCRYPTION_STRENGTH);
       setTextChannel(normChannelLocal(r.settings?.textChannel ?? 100));
@@ -545,7 +597,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
             ))}
           </div>
           <div className="settings-nav-foot">
-            <span className="ver-tag">{runtime.version || 'v7.1.0.10'}</span>
+            <span className="ver-tag">{runtime.version || 'v7.1.0.11'}</span>
             <span className={`mode-tag ${runtime.isPortable ? 'portable' : ''}`}>
               {runtime.isPortable ? '便携版' : '安装版'}
             </span>
@@ -629,20 +681,14 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   <div className="time-schedule-box">
                     <div className="switch-row">
                       <span>跟随当地日出日落</span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={ap.useSunTimes}
-                        aria-label="跟随当地日出日落"
-                        className={`switch${ap.useSunTimes ? ' on' : ''}`}
-                        onClick={() => {
-                          const v = !ap.useSunTimes;
+                      <GlassSwitch
+                        ariaLabel="跟随当地日出日落"
+                        checked={!!ap.useSunTimes}
+                        onChange={(v) => {
                           if (v) void locateSun();
                           else updateAppearance({ useSunTimes: false });
                         }}
-                      >
-                        <span className="switch-knob" />
-                      </button>
+                      />
                     </div>
                     {ap.useSunTimes ? (
                       <div className="schedule-geo">
@@ -690,14 +736,11 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                         <div className="switch-label">最大化时隐藏任务栏</div>
                         <Hint as="span" className="settings-hint-inline" brief="最大化时连任务栏一起覆盖。" detailed="开启后点击 macOS 绿色键会铺满整个屏幕（覆盖任务栏），再点绿色键恢复普通窗口。" full="仅作用于 macOS 风格窗口的自绘绿色最大化键：开启后点击绿色键铺满整个屏幕并覆盖任务栏，再点一次绿色键恢复原来的窗口大小与位置；关闭时按普通最大化处理。" />
                       </div>
-                      <button
-                        className={`switch ${ap.hideTaskbarOnMax ? 'on' : ''}`}
-                        role="switch"
-                        aria-checked={ap.hideTaskbarOnMax}
-                        onClick={() => updateAppearance({ hideTaskbarOnMax: !ap.hideTaskbarOnMax })}
-                      >
-                        <span className="switch-knob" />
-                      </button>
+                      <GlassSwitch
+                        ariaLabel="最大化时隐藏任务栏"
+                        checked={!!ap.hideTaskbarOnMax}
+                        onChange={(v) => updateAppearance({ hideTaskbarOnMax: v })}
+                      />
                     </div>
                   </>
                 )}
@@ -930,7 +973,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 />
 
                 <div className="settings-section-title">连接密钥</div>
-                <Hint className="settings-hint" brief="每个好友的密钥在「添加好友」时设置，不再在这里填本机密钥。" detailed="本页只设全局加密强度。针对某位好友的连接密钥在「添加好友」弹窗中填写，由这段好友关系双向共用，留空则用默认加密。" full="为避免多套密钥混淆，本页不再填写全局个人连接密钥。需要自定义密钥时，在「添加好友」弹窗里为该好友填写连接密钥：由这段好友关系双向共用，对方同意申请时必须输入相同密钥才能建立连接；对方发来的申请若带密钥，你同意时也要输入相同密钥；双方都留空则直接使用默认加密，好友之间互不影响。" />
+                <Hint className="settings-hint" brief="连接时双方需输入相同的密钥才能连接，不输入则用默认密钥加密。" detailed="在连接时双方需输入相同的密钥才能连接，若不输入则用默认密钥加密，否则无法正常使用。" full="在连接时双方需输入相同的密钥才能连接，若不输入则用默认密钥加密，否则无法正常使用。" />
                 {encErr && <div className="add-err">{encErr}</div>}
 
                 <ConfirmDialog
@@ -972,32 +1015,22 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                         <div className="switch-label">开机自启动</div>
                         <Hint as="span" className="settings-hint-inline" brief="登录系统后自动启动安全传输。" detailed="开启后随 Windows 登录自动启动；便携版不提供此开关。" />
                       </div>
-                      <button
-                        type="button"
-                        aria-label="开机自启动"
-                        className={`switch ${autoStart ? 'on' : ''}`}
-                        role="switch"
-                        aria-checked={autoStart}
-                        onClick={() => toggle('autoStart', !autoStart)}
-                      >
-                        <span className="switch-knob" />
-                      </button>
+                      <GlassSwitch
+                        ariaLabel="开机自启动"
+                        checked={!!autoStart}
+                        onChange={(v) => toggle('autoStart', v)}
+                      />
                     </div>
                     <div className="switch-row">
                       <div>
                         <div className="switch-label">关闭窗口时最小化到托盘（关闭则直接退出）</div>
                         <Hint as="span" className="settings-hint-inline" brief="点关闭键后驻留托盘继续收消息，不开则直接退出。" detailed="开启后点关闭只隐藏主窗口到系统托盘，传输与收消息不中断；关闭该开关点关闭即退出程序。" />
                       </div>
-                      <button
-                        type="button"
-                        aria-label="关闭窗口时最小化到托盘"
-                        className={`switch ${minToTray ? 'on' : ''}`}
-                        role="switch"
-                        aria-checked={minToTray}
-                        onClick={() => toggle('minimizeToTray', !minToTray)}
-                      >
-                        <span className="switch-knob" />
-                      </button>
+                      <GlassSwitch
+                        ariaLabel="关闭窗口时最小化到托盘"
+                        checked={!!minToTray}
+                        onChange={(v) => toggle('minimizeToTray', v)}
+                      />
                     </div>
                     <Hint brief="安装版数据保存在 %APPDATA%\安全传输。" detailed="安装版用户数据保存在 %APPDATA%\安全传输，重装或覆盖安装默认保留。" full="安装版用户数据保存在 %APPDATA%\安全传输（好友密钥、聊天记录、外观与 AI 配置）。覆盖安装默认保留；如需彻底清空本机数据，请先导出备份再手动删除该目录。" />
                   </>
@@ -1015,9 +1048,28 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                 {modeErr && <div className="settings-err-note" style={{ color: '#d92d20', fontSize: 12, marginTop: 6 }}>{modeErr}</div>}
 
                 <div className="settings-section-title">程序更新</div>
+                <div className="settings-reset-row update-channel-row">
+                  <span className="update-channel-label">更新渠道</span>
+                  <LiquidSeg
+                    ariaLabel="更新渠道"
+                    className="update-channel-seg"
+                    value={updateChannel}
+                    options={[{ value: 'dev', label: '开发版' }, { value: 'stable', label: '正式版' }]}
+                    onChange={(v) => {
+                      const ch = v === 'stable' ? 'stable' : 'dev';
+                      setUpdateChannel(ch);
+                      void (window as any).api.setSettings({ updateChannel: ch });
+                    }}
+                  />
+                </div>
+                <Hint
+                  brief="开发版跟随第 4 位构建号更新；正式版只在前三位版本号升级时推送。"
+                  detailed={`当前为${updateChannel === 'stable' ? '正式版' : '开发版'}渠道。开发版每次第 4 位构建号更新都会推送；正式版只在 Major.Minor.Build 前三位升级时推送。`}
+                  full={`当前更新渠道：${updateChannel === 'stable' ? '正式版' : '开发版'}。开发版接收第 4 位构建号（Revision）更新（默认渠道）；正式版只接收 Major.Minor.Build 前三位版本号升级，不接收仅第 4 位变化的测试构建推送。`}
+                />
                 <div className="settings-reset-row">
                   <button className="btn glass-btn" onClick={() => onCheckUpdate?.()} disabled={modeBusy}>检查更新</button>
-                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.10'}，点此检查新版本。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.10'}。点击检查 GitHub 最新发布，发现新版本会弹窗提示，确认后直接下载并安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.10'}。手动检查与后台定时检查一样从 GitHub Releases 获取最新版本；检测到更新时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
+                  <Hint className="settings-hint-inline" brief={`当前 ${runtime.version || 'v7.1.0.11'}，点此按当前渠道检查更新。`} detailed={`当前版本 ${runtime.version || 'v7.1.0.11'}（${updateChannel === 'stable' ? '正式版渠道' : '开发版渠道'}）。点击按所选渠道检查 GitHub 发布，发现可更新版本时弹窗提示下载安装。`} full={`当前版本号 ${runtime.version || 'v7.1.0.11'}，更新渠道为${updateChannel === 'stable' ? '正式版（只在前三位版本号升级时推送）' : '开发版（跟随第 4 位构建号推送）'}。检测到可更新版本时弹出更新确认框，点「立即更新」自动下载安装包并覆盖安装（保留聊天记录与设置）。`} />
                 </div>
 
                 <div className="settings-section-title">缓存</div>
@@ -1027,7 +1079,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   ) : (
                     <div className="settings-reset-confirm">
                       <span>确定清理全部缓存吗？未送达消息和未完成的传输会一并清除。</span>
-                      <button className="btn btn-sm btn-primary" onClick={clearCache} disabled={cacheBusy}>清理</button>
+                      <button className="btn btn-sm btn-danger" onClick={clearCache} disabled={cacheBusy}>清理</button>
                       <button className="btn btn-sm glass-btn" onClick={() => setCacheConfirm(false)}>取消</button>
                     </div>
                   )}
@@ -1073,7 +1125,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   ) : (
                     <div className="settings-reset-confirm">
                       <span>确定恢复所有设置为默认状态吗？主题、外观、时间调度和简易模式设置也会一并还原。</span>
-                      <button className="btn btn-sm btn-primary" onClick={resetAllSettings}>恢复</button>
+                      <button className="btn btn-sm btn-danger" onClick={resetAllSettings}>恢复</button>
                       <button className="btn btn-sm glass-btn" onClick={() => setResetConfirm(false)}>取消</button>
                     </div>
                   )}
@@ -1096,7 +1148,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
                   </div>
                 </div>
                 <div className="about-rows">
-                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.10'}</span></div>
+                  <div className="about-row"><span>版本</span><span className="mono">{runtime.version || 'v7.1.0.11'}</span></div>
                   <div className="about-row"><span>运行模式</span><span>{runtime.isPortable ? '便携版（免安装，零残留）' : '安装版（可开机自启 / 托盘驻留）'}</span></div>
                   <div className="about-row"><span>加密</span><span>X25519 握手 · 豪密 · {encStrength} 位 / {strengthDetail(encStrength)}</span></div>
                   <div className="about-row"><span>界面</span><span>Liquid Glass · 白底马卡龙 · 圆弧窗口</span></div>
@@ -1207,7 +1259,7 @@ export const SettingsView: React.FC<Props> = ({ self, onClose, onProfileSaved, o
         seconds={5}
         danger
         title="切换到简易模式？"
-        description="完整界面的全部代码将被删除，且不可恢复；之后若要恢复，只能重新联网下载。确认前请确认已不需要完整界面。"
+        description={SIMPLE_MODE_WARN}
         confirmText="删除并切换"
         onCancel={() => setModeAsk(null)}
         onConfirm={() => void applyMode()}
